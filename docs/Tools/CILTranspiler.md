@@ -1,0 +1,308 @@
+# DESIGN: SEVM CIL Transpiler (`CILTranspiler.md`)
+
+## 1. Overview & Architecture
+
+The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler tool that translates compiled .NET assemblies (`.dll`)—produced by standard `dotnet build` / Roslyn—into standalone, Little Endian **`.sevm`** binary modules conforming to `DESIGN.md` and `INSTRUCTIONS.md`.
+
+* **Frontend (`csc` / Roslyn):** Handles C# lexing, parsing, type checking, overload resolution, constant folding, and syntax lowering (`foreach`, `switch`, pattern matching, compound assignments).
+* **Backend (`sevmciltc`):** Reads CIL bytecode via **`Mono.Cecil`** (or `System.Reflection.Metadata`), enforces the SEVM language subset, maps the CIL evaluation stack onto SEVM's 256-register file (`r0`–`r255`), lays out classes/structs/vtables in memory, and serializes the `.sevm` module.
+
+---
+
+## 2. Supported C# Subset & Validation Guardrails
+
+`sevmciltc` runs an upfront **Validation Pass** across all target types and methods prior to code generation, failing fast with file/method diagnostics when unsupported CLR constructs appear.
+
+### Supported Features
+* **Primitives:** `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double`, `bool` (lowered to `uint8` `0`/`1`), `char` (lowered to `uint16`).
+* **Types & Organization:** Namespaces, `static` classes, `struct` value types, `enum`s, single-inheritance `class`es, fields, constructors, `static` and instance methods, `virtual` / `override` methods.
+* **Arrays & Strings:** 1D zero-indexed arrays (`T[]`), string literals (`ldstr`), and host-backed string/buffer interop (`SEVM_MemMap`).
+* **By-Ref & Pointers:** `ref`, `out`, and `in` parameters (lowered to `MemPtr`).
+* **Interop Attributes:** `[SevmEntry]`, `[SevmExport]`, `[SevmImport]`, `[SevmSyscall(nsId, fnId)]`, `[SevmReadOnly]`.
+
+### Rejected Features (Compile-Time Errors)
+* `try` / `catch` / `finally` / `throw` exception blocks (use return codes or host trap syscalls).
+* Unresolved `System.*` BCL calls outside the minimal `sevmciltcore` SDK.
+* Runtime reflection (`typeof`, `GetType()`), `dynamic`, `async`/`await` state machines requiring `Task` BCL types, and multi-dimensional arrays (`T[,]`).
+* Interfaces (`interface` dispatch) in v1 (use `abstract` / `virtual` base classes).
+
+---
+
+## 3. Custom SDK Attributes (`sevmciltcore.dll`)
+
+Script projects compile with `<NoStdLib>true</NoStdLib>` against a lightweight `sevmciltcore.dll` providing core primitive stubs and custom metadata attributes:
+
+| Attribute | Target | SEVM Emission Effect |
+| :--- | :--- | :--- |
+| `[SevmEntry]` | `static` method | Sets `SYM_FLAG_ENTRY` (`0x0008`) on the method's `SYM_FUNCTION` entry. |
+| `[SevmExport("alias")]` | Method / `static` field | Sets `SYM_FLAG_EXPORT` (`0x0002`); uses `"alias"` if provided, else mangled name. |
+| `[SevmImport("libName")]` | `extern` method / field | Emits `SYM_LIBRARY` entry for `"libName"` + `SYM_FUNCTION`/`SYM_GLOBAL` with `SYM_FLAG_IMPORT` (`0x0004`). |
+| `[SevmSyscall(nsId, fnId)]` | `static extern` method | Call sites emit `SYSCALL` (`0x26`) directly with `ns_id` and `fn_id` without a Symbol Table entry. |
+| `[SevmReadOnly]` | `static` field | Sets `SYM_FLAG_READONLY` (`0x0010`) on the `SYM_GLOBAL` entry. |
+
+---
+
+## 4. Type System & Memory Layout Mapping
+
+### 4.1 Primitive Mapping (`CIL` $\rightarrow$ `SEVM dtype`)
+
+| C# / CIL Type | SEVM `dtype` | Size (bytes) | Register Representation |
+| :--- | :--- | :--- | :--- |
+| `sbyte` / `int8` | `0x01` (`int8`) | 1 | Sign-extended in 64-bit register |
+| `short` / `int16` | `0x02` (`int16`) | 2 | Sign-extended in 64-bit register |
+| `int` / `int32` | `0x03` (`int32`) | 4 | Sign-extended in 64-bit register |
+| `long` / `int64` | `0x04` (`int64`) | 8 | Raw 64-bit two's complement |
+| `byte` / `bool` | `0x05` (`uint8`) | 1 | Zero-extended in 64-bit register |
+| `ushort` / `char` | `0x06` (`uint16`) | 2 | Zero-extended in 64-bit register |
+| `uint` / `uint32` | `0x07` (`uint32`) | 4 | Zero-extended in 64-bit register |
+| `ulong` / `uint64` | `0x08` (`uint64`) | 8 | Raw 64-bit unsigned |
+| `float` / `single` | `0x09` (`single`) | 4 | IEEE 754 float32 in low 32 bits |
+| `double` | `0x0A` (`double`) | 8 | IEEE 754 float64 |
+| `class` / `T[]` / `string` / `ref` | `0x0B` (`memptr`) | 8 | `(slot_id << 32) \| offset` (`0` = `null`) |
+
+### 4.2 Object, Array, String & Host-Mapped Layouts
+
+* **1D Array (`T[]`):**
+  * Allocated via `ALLOC` (`0x15`) with byte size `4 + (length * sizeof(T))`.
+  * `[0..3]`: `uint32 Length`
+  * `[4..end]`: Contiguous elements (`element_offset = 4 + index * sizeof(T)`).
+* **String (`string`):**
+  * String literals (`ldstr`) are deduplicated and emitted into the `.sevm` **`Data Section`**, with a Relocation entry (`SymbolIndex = 0xFFFFFFFF`) patching the `DataSlotID`.
+  * `[0..3]`: `uint32 ByteLength` (UTF-8 byte count, excluding null terminator)
+  * `[4..4+ByteLength]`: UTF-8 bytes followed by `0x00` null terminator (allows zero-copy `const char*` access by C hosts at `ptr + 4`).
+* **Host-Mapped C-Strings / Buffers (`SEVM_MemMap`):**
+  * Host applications can map raw C strings (`const char*`) or buffers directly into a slot via `SEVM_MemMap(vm, ptr, len)` (returning a `slot_id` packed into `MemPtr` `(slot_id, 0)`).
+  * SDK helper methods (`SevmString.FromCStr(MemPtr cstr)` / `SevmString.AsCStr(string s)`) bridge between raw null-terminated host buffers and length-prefixed SEVM strings without forced copying.
+* **Class Instance (`class`):**
+  * Allocated via `ALLOC` (`0x15`) with byte size `8 + sum(aligned_field_sizes)`.
+  * `[0..7]`: `MemPtr vtable_ptr` (points into `Data Section`; `0` if class has no virtual methods).
+  * `[8..end]`: Instance fields laid out sequentially in inheritance order (base class fields first, then derived class fields), naturally aligned to `min(field_size, 8)`.
+* **Struct (`struct`):**
+  * **Local structs:** Scalarized into consecutive registers when small ($\le 4$ fields) or allocated in a scratch slot via `ALLOC` (freed via `FREE` before `RET`) when passed by `ref` or taking address (`ldloca`).
+  * **Embedded structs (inside classes/arrays):** Flattened inline at their field offset with no `vtable_ptr` header.
+
+---
+
+## 5. Name Mangling & VTable Emission
+
+### 5.1 Symbol Name Mangling
+To preserve namespaces, classes, and overloaded methods in SEVM's flat Symbol Table:
+* **Methods:** `<Namespace>.<Class>::<MethodName>(<ParamType1>,<ParamType2>)`
+  * Example: `Game.AI.Bot::Move(single,single)`
+* **Static Fields:** `<Namespace>.<Class>::<FieldName>`
+* **VTables:** `<Namespace>.<Class>::$vtable`
+
+### 5.2 Virtual Dispatch (`virtual` / `override`)
+For each class hierarchy defining `virtual` methods, `sevmciltc` assigns each virtual slot a 0-based index:
+1. `sevmciltc` writes a contiguous table of 8-byte placeholder `MemPtr`s into the **`Data Section`** (`slot_count * 8` bytes).
+2. For each slot `i`, `sevmciltc` appends a **Relocation Table Entry**:
+   * `DataOffset` = byte offset of slot `i` in `Data Section`
+   * `SymbolIndex` = Symbol Table index of the concrete override `SYM_FUNCTION`
+   * `Addend` = `0`
+3. At a `callvirt` site (`obj.Method(a, b)`):
+   * `LOAD memptr r_vtbl, [r_obj + 0]` (`0x13`)
+   * `LOAD memptr r_fn, [r_vtbl + slot_index * 8]` (`0x13`)
+   * Place `r_obj` in `r0`, `a` in `r1`, `b` in `r2`
+   * `CALL_PTR arg_count=3, ret_reg=..., fn_ptr_reg=r_fn` (`0x24`)
+
+---
+
+## 6. Host Syscall Binding (`[SevmSyscall]`)
+
+Methods marked with `[SevmSyscall(nsId, fnId)]` lower directly to SEVM's `SYSCALL` (`0x26`) instruction without generating a Symbol Table entry.
+
+### 6.1 SDK Attribute Definition (`sevmciltcore`)
+
+```csharp
+namespace sevmciltcore
+{
+    [AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
+    public sealed class SevmSyscallAttribute : Attribute
+    {
+        public ushort NamespaceId { get; }
+        public ushort FunctionId { get; }
+
+        public SevmSyscallAttribute(ushort nsId, ushort fnId)
+        {
+            NamespaceId = nsId;
+            FunctionId = fnId;
+        }
+    }
+}
+
+```
+
+### 6.2 Compile-Time Validation Rules
+
+* **Signature:** Target method must be `static` and `extern` (no CIL body).
+* **Namespace ID:** `nsId` must be non-zero (`0x0001`–`0x00FF` for SEVM standard runtime namespaces; `0x0100`–`0xFFFF` for host application namespaces). `0x0000` is rejected at compile time.
+* **Supported Types:** All parameter types and the return type must map to valid SEVM primitives, `MemPtr` (`string`, `T[]`, `class`), `ref`/`out` parameters, or `void` (return only).
+* **No Symbol Emission:** `sevmciltc` does not emit a `SYM_FUNCTION` or `SYM_NATIVE` entry for `[SevmSyscall]` methods.
+
+### 6.3 Call-Site Lowering & Marshaling
+
+When encountering `call <Method>` where `<Method>` carries `[SevmSyscall(nsId, fnId)]`, `sevmciltc` pops $N$ argument registers (`arg_regs[0..N-1]`) from the virtual evaluation stack and emits:
+
+1. **Direct Arguments ($N \le 16$):**
+* Emit `MOV r[i], arg_regs[i]` (`0x10`) for $i = 0 \dots N-1$.
+* Set `arg_count = N`.
+
+
+2. **Overflow Arguments ($N > 16$):**
+* Emit `MOV r[i], arg_regs[i]` (`0x10`) for $i = 0 \dots 14$.
+* Allocate `(N - 15) * 8` bytes via `SET_IMM64 r255, (N - 15) * 8` (`0x11`) + `ALLOC r255, r15` (`0x15`).
+* Emit `STORE dtype[i], [r15 + (i - 15) * 8], arg_regs[i]` (`0x14`) for $i = 15 \dots N-1$.
+* Set `arg_count = 16`.
+
+
+3. **Instruction Emission (`0x26`):**
+* Allocate `ret_reg = r[eval_sp++]` if the return type is non-`void` (otherwise `0`).
+* Emit the 64-bit `SYSCALL` (`0x26`) instruction encoding `arg_count`, `ret_reg`, `nsId` (`uint16`), and `fnId` (`uint16`).
+
+
+4. **Overflow Cleanup ($N > 16$):**
+* Immediately emit `FREE r15` (`0x16`) after `SYSCALL` returns to release the caller-owned overflow buffer.
+
+
+
+### 6.4 Reference & Pointer Semantics Across Syscalls
+
+* **Strings & Arrays:** Passed directly as 8-byte `MemPtr` values (`[uint32 length][payload]`). Host handlers read or mutate the underlying slot via `SEVM_GetMemValuePtr` / `SEVM_GetMemValuePtrWrite`.
+* **`ref` / `out` Parameters:** Lowered to `MemPtr`. If a C# local variable's address is taken (`ldloca`) for a `ref`/`out` syscall argument, `sevmciltc` promotes that local from a register (`r16..r254`) to an `ALLOC`-backed 8-byte slot on method entry and releases it via `FREE` prior to `RET`.
+
+---
+
+## 7. Transpiler Pipeline & Register Allocation
+
+```text
+  [.dll / .pdb]
+        │
+        ▼
+┌───────────────────┐
+│ 1. Loader &       │  Read assembly via Mono.Cecil; reject unsupported
+│    Validator      │  opcodes, try/catch blocks, and external BCL refs.
+└───────┬───────────┘
+        ▼
+┌───────────────────┐
+│ 2. Metadata &     │  Compute struct/class field offsets, assign virtual
+│    Layout Pass    │  slot indices, build Symbol Table & Data Section.
+└───────┬───────────┘
+        ▼
+┌───────────────────┐
+│ 3. CIL -> SEVM    │  Simulate CIL evaluation stack onto registers
+│    Codegen Pass   │  r16..r254; lower calls, branches, and memory ops.
+└───────┬───────────┘
+        ▼
+┌───────────────────┐
+│ 4. Branch & Reloc │  Resolve CIL branch targets to SEVM byte offsets;
+│    Patching Pass  │  emit Relocation Table entries for globals/vtables.
+└───────┬───────────┘
+        ▼
+┌───────────────────┐
+│ 5. Binary Writer  │  Serialize Header, Sections, Tables, and optional
+│    (.sevm)        │  SHA-256 / X.509 Code Signature.
+└───────────────────┘
+
+```
+
+### 7.1 Per-Method Register Map
+
+Following `INSTRUCTIONS.md`'s 16-register calling convention:
+
+* **`r0`–`r14`:** Incoming direct arguments (or `this` in `r0` + args `1..13`, with overflow buffer `MemPtr` in `r15` when total args $> 16$).
+* **`r16` .. `r(16 + L - 1)`:** Dedicated registers for the method's `L` CIL local variables (allocated once at method entry).
+* **`r(16 + L)` .. `r254`:** Simulated CIL evaluation stack (`eval_sp`), incremented on push and decremented on pop.
+* **`r255`:** Reserved scratch register for address arithmetic, array bounds checks, overflow buffer sizing, and vtable pointer loads.
+* *(Guardrail)* If `16 + L + max_stack_depth > 255`, `sevmciltc` reports a register-pressure error suggesting splitting the method.
+
+### 7.2 CIL-to-SEVM Instruction Lowering Summary
+
+| CIL Opcode | Lowered SEVM Sequence |
+| --- | --- |
+| `ldc.i4 <val>` / `ldc.r8 <val>` | `SET_IMM64` (`0x11`) into `r[eval_sp++]` |
+| `ldarg <i>` ($i < 15$ or total $\le 16$) | `MOV r[eval_sp++], r[i]` (`0x10`) |
+| `ldarg <i>` (overflow $i \ge 15$) | `LOAD` (`0x13`) from `[r15 + (i - 15) * 8]` into `r[eval_sp++]` |
+| `ldloc <k>` / `stloc <k>` | `MOV` (`0x10`) between `r[16 + k]` and `r[eval_sp]` |
+| `add`, `sub`, `mul`, `div`, `rem` | Pop `rhs`, `lhs`; emit `MATH2` (`0x01`) with inferred operand `dtype`; push result |
+| `ceq`, `clt`, `cgt` | Pop `rhs`, `lhs`; emit `CMP` (`0x20`); push `uint8` `0`/`1` |
+| `br <target>` | `JMP` (`0x21`) with placeholder `int32` offset backpatched in Pass 4 |
+| `brtrue` / `brfalse <target>` | Pop `cond`; emit `JMP_IF` (`0x22`) (`invert = 0` or `1`) |
+| `ldfld` / `stfld <Field>` | Pop `obj_ptr`; emit `LOAD` (`0x13`) / `STORE` (`0x14`) with `offset16 = field.Offset` |
+| `newarr <T>` | Compute `4 + count * sizeof(T)`, `ALLOC` (`0x15`), `STORE uint32 [ptr + 0], count` |
+| `ldelem` / `stelem` | Compute `offset = 4 + idx * sizeof(T)`, `ADD memptr`, `LOAD` (`0x13`) / `STORE` (`0x14`) |
+| `newobj <Ctor>` | `ALLOC` (`0x15`), `LOAD_SYM` (`0x12`) vtable, `STORE` (`0x14`) at `+0`, `CALL_SYM` (`0x23`) ctor |
+| `call <Method>` | Marshal args into `r0..r14` (+ overflow buffer in `r15` if $>16$), emit `CALL_SYM` (`0x23`) or `SYSCALL` (`0x26`), `FREE` (`0x16`) overflow buffer if used |
+| `callvirt <Method>` | Load `vtable_ptr` at `[obj + 0]`, load method `MemPtr` at `[vtable + slot * 8]`, marshal args, emit `CALL_PTR` (`0x24`) |
+| `ret` | If non-void, `MOV r0, r[--eval_sp]`; free any local stack-allocated struct/ref slots; emit `RET r0` (`0x25`) |
+
+---
+
+## 8. CLI Interface & Options
+
+```bash
+sevmciltc <input.dll> -o <output.sevm> [options]
+
+```
+
+| Flag | Description |
+| --- | --- |
+| `-o, --output <path>` | Output `.sevm` file path (defaults to `<input>.sevm`). |
+| `--name <string>` | Overrides Module Name header field (defaults to assembly name). |
+| `--author <string>` | Sets Author metadata field in `.sevm` header. |
+| `--version <string>` | Sets Version metadata field (defaults to `AssemblyVersion`). |
+| `--license <string>` | Sets License metadata field. |
+| `--url <string>` | Sets URL metadata field. |
+| `--strip-locals` | Omits `SYM_FLAG_LOCAL` symbols from the Symbol Table for smaller release binaries. |
+| `--sign <pfx_path>` | Signs the generated `.sevm` binary with an X.509 certificate and sets `IsCodeSigned = 1`. |
+| `--sign-password <pw>` | Password for the `.pfx` signing certificate. |
+| `--dump-asm` | Emits human-readable `.sevmasm` disassembly alongside the binary for debugging. |
+
+
+## Native P/Invoke Binding (`[SevmDllImport]` / `[DllImport]`)
+
+`sevmciltc` compiles external native library declarations (`static extern`) into lazy-bound FFI thunks targeting the host runtime's FFI syscall namespace (`ns_id = 0x0010`).
+
+### 1. SDK Attribute & Supported Signatures
+
+In `SevmCore`, native imports use `[SevmDllImport]` (standard `[DllImport]` metadata on `MethodDefinition.PInvokeInfo` is also recognized by `sevmciltc`):
+
+```csharp
+namespace SevmCore
+{
+    [AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
+    public sealed class SevmDllImportAttribute : Attribute
+    {
+        public string LibraryName { get; }
+        public string EntryPoint { get; set; }
+
+        public SevmDllImportAttribute(string libraryName)
+        {
+            LibraryName = libraryName;
+        }
+    }
+}
+
+```
+
+* **Validation Rules:** The method must be `static extern` (no CIL body). All parameter and return types must map to valid SEVM primitives (`0x01`–`0x0A`), `MemPtr` (`string`, `T[]`, `ref`/`out` pointers), or `void` (return only).
+* **No Symbol Table Entry:** Like `[SevmSyscall]`, P/Invoke methods do not emit `SYM_IMPORT` entries; resolution happens dynamically at runtime via `ns_id = 0x0010`.
+
+### 2. Codegen Lowering Strategy
+
+For each distinct native library and imported function, `sevmciltc` emits:
+
+1. **Hidden Global Cache Slots (`Data Section`):**
+* One `uint64` slot per unique library name (`$ffi_lib_<hash>`, initialized to `0`).
+* One `uint64` slot per imported function (`$ffi_fn_<hash>`, initialized to `0`), plus a read-only `uint8[]` descriptor in `.data` containing the parameter `dtype` codes (`0x01`–`0x0B`).
+
+
+2. **Generated Wrapper Function:**
+* **Lazy Resolution Check:** On entry, loads `$ffi_fn_<hash>`. If `0`, loads `$ffi_lib_<hash>` (calling `SYSCALL 0x0010:0x0001` `ffi_load_lib` if `0`), calls `SYSCALL 0x0010:0x0002` `ffi_bind_fn` with the symbol name, return `dtype`, and parameter `dtype` array pointer, and caches the returned `call_id`.
+* **Invocation (`SYSCALL 0x0010:0x0003`):**
+* Places cached `call_id` into `r0`.
+* For $N \le 14$ user arguments: copies arguments `0..N-1` into `r1..rN` and sets `arg_count = N + 1`.
+* For $N > 14$ user arguments: copies arguments `0..13` into `r1..r14`, allocates `(N - 14) * 8` bytes via `ALLOC` (`0x15`) into `r15`, writes arguments `14..N-1` via `STORE` (`0x14`), sets `arg_count = 16`, and emits `FREE r15` (`0x16`) immediately after `SYSCALL` returns.
+
+
+* **Return:** Returns the `SYSCALL` result register via `RET` (`0x25`).
+
