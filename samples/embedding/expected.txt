@@ -1,0 +1,3 @@
+plugin: adding up
+sum = 60
+divide failed: integer division by zero

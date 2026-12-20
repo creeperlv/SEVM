@@ -1,0 +1,34 @@
+; The guest of the embedding samples. Its host provides `log`.
+symbols:
+module name "plugin"
+native func "app" .log       ; void log(char* text, int64 length)
+export .sum
+export .divide
+readonly greeting
+data:
+greeting "adding up"
+code:
+; int32 sum(int32* values, int32 count)
+.sum:
+mov $0 $16                  ; the next value
+mov $1 $17                  ; how many are left
+sym $0 greeting
+set.uint64 $1 %greeting
+call 2 $0 .log
+set.int32 $18 0             ; the sum
+set.int32 $19 1
+set.int64 $20 4
+.next:
+jz $17 .done
+load int32 $16 $21
+math2 add int32 $18 $21 $18
+math2 add uint64 $16 $20 $16
+math2 sub int32 $17 $19 $17
+jmp .next
+.done:
+ret $18
+
+; int32 divide(int32, int32)
+.divide:
+math2 div int32 $0 $1 $0
+ret $0
