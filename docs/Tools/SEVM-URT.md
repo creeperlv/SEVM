@@ -52,6 +52,7 @@ sevm-urt [options] <program.sevm> [arguments...]
   --stack-size <bytes>           slot 1 of each thread, default 65536
   --max-depth <n>                nested calls, default 4096
   --allow-unverified-signature   run signed modules without checking the signature
+  --allow-ffi                    let programs load and call native libraries
   --trace                        print every syscall to stderr
   --version
   --help

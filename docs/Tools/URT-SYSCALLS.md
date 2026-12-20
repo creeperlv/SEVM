@@ -227,4 +227,15 @@ All take `(ptr, dtype, …)`, with `int32`, `uint32`, `int64`, `uint64` or `memp
 
 # 0x0010 FFI
 
-See [DESIGN.md](../DESIGN.md). Traps unless `sevm-urt` is started with `--allow-ffi`.
+Traps unless `sevm-urt` is started with `--allow-ffi`, or if it was built without libffi. The rules for types, pointers, closures and errors are in [DESIGN.md](../DESIGN.md#sevm-urt). `std.sevmasm` has no function for `ffi_invoke`, because its number of arguments varies.
+
+| `fn_id` | Function | Notes |
+| :--- | :--- | :--- |
+| `0x01` | `ffi_load_lib(path)` | NUL-terminated. `0` on failure |
+| `0x02` | `ffi_bind_fn(lib, name, ret_dtype, param_dtypes)` | `0` on failure |
+| `0x03` | `ffi_invoke(call_id, …)` | Arguments 0 to 13 in `r1`-`r14`, the rest in an overflow buffer in `r15` |
+| `0x04` | `ffi_create_closure(fn, ret_dtype, param_dtypes)` | Native address, `0` on failure |
+| `0x05` | `ffi_free_lib(lib)` | |
+| `0x06` | `ffi_map(address, len)` | `MemPtr`, `0` on failure |
+| `0x07` | `ffi_unmap(ptr)` | |
+| `0x08` | `ffi_free_closure(address)` | |

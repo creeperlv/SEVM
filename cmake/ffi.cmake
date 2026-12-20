@@ -1,0 +1,41 @@
+# Defines the target sevm_ffi: libffi, which only sevm-urt uses.
+#   Windows: built by vcpkg, in the version that vcpkg.json pins. Set VCPKG_ROOT
+#            to use another vcpkg than the one in Visual Studio.
+#   Others:  the package of the system, for example libffi-dev.
+add_library(sevm_ffi INTERFACE)
+
+if(WIN32)
+  find_program(VCPKG_EXECUTABLE vcpkg HINTS $ENV{VCPKG_ROOT} "${CMAKE_GENERATOR_INSTANCE}/VC/vcpkg"
+    "$ENV{VSINSTALLDIR}/VC/vcpkg")
+  if(NOT VCPKG_EXECUTABLE)
+    message(FATAL_ERROR "vcpkg was not found. Set VCPKG_ROOT, or turn SEVM_URT_FFI off")
+  endif()
+  string(TOLOWER "${CMAKE_C_COMPILER_ARCHITECTURE_ID}" arch)
+  set(triplet ${arch}-windows-static-md)
+  set(root ${CMAKE_BINARY_DIR}/vcpkg_installed)
+  file(MD5 ${CMAKE_SOURCE_DIR}/vcpkg.json manifest)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/vcpkg.json)
+  if(NOT SEVM_FFI_INSTALLED STREQUAL "${manifest}-${triplet}" OR NOT EXISTS ${root}/${triplet}/include/ffi.h)
+    message(STATUS "Installing libffi with vcpkg")
+    execute_process(COMMAND ${VCPKG_EXECUTABLE} install --triplet ${triplet} --x-manifest-root=${CMAKE_SOURCE_DIR}
+      --x-install-root=${root} --disable-metrics RESULT_VARIABLE result OUTPUT_VARIABLE log ERROR_VARIABLE log)
+    if(NOT result EQUAL 0)
+      message(FATAL_ERROR "vcpkg failed:\n${log}")
+    endif()
+    set(SEVM_FFI_INSTALLED "${manifest}-${triplet}" CACHE INTERNAL "")
+  endif()
+  file(GLOB release ${root}/${triplet}/lib/*ffi*.lib)
+  file(GLOB debug ${root}/${triplet}/debug/lib/*ffi*.lib)
+  target_include_directories(sevm_ffi SYSTEM INTERFACE ${root}/${triplet}/include)
+  target_compile_definitions(sevm_ffi INTERFACE FFI_STATIC_BUILD)
+  target_link_libraries(sevm_ffi INTERFACE optimized ${release} debug ${debug})
+  set(SEVM_FFI_LICENSE ${root}/${triplet}/share/libffi/copyright)
+else()
+  find_path(FFI_INCLUDE_DIR ffi.h PATH_SUFFIXES ffi)
+  find_library(FFI_LIBRARY ffi)
+  if(NOT FFI_INCLUDE_DIR OR NOT FFI_LIBRARY)
+    message(FATAL_ERROR "libffi was not found. Install its development package, or turn SEVM_URT_FFI off")
+  endif()
+  target_include_directories(sevm_ffi SYSTEM INTERFACE ${FFI_INCLUDE_DIR})
+  target_link_libraries(sevm_ffi INTERFACE ${FFI_LIBRARY})
+endif()

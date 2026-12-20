@@ -166,6 +166,8 @@ int pal_cond_wait_until(pal_cond* c, pal_mutex* m, int64_t deadline);
 void pal_cond_signal(pal_cond* c);
 void pal_cond_broadcast(pal_cond* c);
 int pal_thread_start(pal_thread_func fn, void* arg); /* detached */
+void* pal_current(void); /* one pointer per thread, at first NULL */
+void pal_set_current(void* p);
 void pal_yield(void);
 
 /* ---- Sockets --------------------------------------------------------------------------------------- */

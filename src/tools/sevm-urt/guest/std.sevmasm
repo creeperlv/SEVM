@@ -128,6 +128,13 @@ export .info_os_version
 export .info_urt_version
 export .info_slot_count
 export .info_stack_size
+export .ffi_load_lib
+export .ffi_bind_fn
+export .ffi_create_closure
+export .ffi_free_lib
+export .ffi_map
+export .ffi_unmap
+export .ffi_free_closure
 export .write_all
 export .print
 export .print_line
@@ -512,6 +519,28 @@ ret $0
 .info_stack_size:
 syscall 0 $0 9 0x09
 ret $0
+.ffi_load_lib:
+syscall 1 $0 16 0x01
+ret $0
+.ffi_bind_fn:
+syscall 4 $0 16 0x02
+ret $0
+.ffi_create_closure:
+syscall 3 $0 16 0x04
+ret $0
+.ffi_free_lib:
+syscall 1 $0 16 0x05
+ret $0
+.ffi_map:
+syscall 2 $0 16 0x06
+ret $0
+.ffi_unmap:
+syscall 1 $0 16 0x07
+ret $0
+.ffi_free_closure:
+syscall 1 $0 16 0x08
+ret $0
+; There is no function for ffi.invoke, whose number of arguments varies.
 
 ; write_all(fd, ptr, len): repeats short writes. Returns 0 or -errno.
 .write_all:

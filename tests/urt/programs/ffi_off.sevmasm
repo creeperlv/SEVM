@@ -1,0 +1,11 @@
+; expect: exit 134
+; err: FFI is off. Start sevm-urt with --allow-ffi
+symbols:
+extern func .ffi_load_lib
+data:
+name "anything"
+code:
+.main:
+sym $0 name
+call 1 $0 .ffi_load_lib
+ret $0

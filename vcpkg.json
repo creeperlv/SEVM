@@ -1,0 +1,6 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "description": "Third-party libraries for Windows. cmake/ffi.cmake installs them into the build directory.",
+  "dependencies": [ "libffi" ],
+  "builtin-baseline": "6ade29bbd5a4c7e99439ec52adbc63c073953a57"
+}

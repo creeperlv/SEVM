@@ -3,7 +3,8 @@
 # top of its source:
 #   ; only: windows | linux     ; args: a|b|c      ; options: --x|--y
 #   ; file: name|content      (a line in a file that exists before the start)
-#   @URT@ and @BIN@ in args and options are sevm-urt and the directory with all programs.
+#   @URT@, @BIN@ and @LIB@ in args are sevm-urt, the directory with all
+#   programs, and the native library of the FFI tests.
 #   ; in: a line                ; out: a line      ; err: a part of stderr
 #   ; expect: exit <n>
 cmake_policy(VERSION 3.24)
@@ -46,6 +47,7 @@ endif()
 string(REPLACE "|" ";" options "${options}")
 get_filename_component(bin ${PROGRAM} DIRECTORY)
 string(REPLACE "@URT@" "${URT}" args "${args}")
+string(REPLACE "@LIB@" "${LIB}" args "${args}")
 string(REPLACE "@BIN@" "${bin}" args "${args}")
 string(REPLACE "@BIN@" "${bin}" options "${options}")
 set(command "execute_process(COMMAND \"${URT}\"")

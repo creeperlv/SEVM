@@ -16,13 +16,15 @@ static urt U;
 static SEVMCpu* C;
 static uint32_t offsets[256];
 static const urt_syscall* calls[256];
+static int argcs[256];
 static int call_count;
+static void (*extra_code)(Mod* m); /* more guest functions of a test */
 static uint64_t code_base;
 
 static void start_urt(void)
 {
     const urt_syscall* tables[] = { urt_core_calls, urt_io_calls, urt_fs_calls, urt_process_calls, urt_time_calls,
-                                    urt_thread_calls, urt_atomic_calls, urt_net_calls, urt_info_calls };
+                                    urt_thread_calls, urt_atomic_calls, urt_net_calls, urt_info_calls, urt_ffi_calls };
     static const char* const args[] = { "one", "zw\xC3\xB6" };
     Mod m = { 0 };
     size_t i;
@@ -34,12 +36,19 @@ static void start_urt(void)
     for (i = 0; i < sizeof tables / sizeof tables[0]; i++) {
         const urt_syscall* s;
         for (s = tables[i]; s->name; s++) {
-            calls[call_count] = s;
-            offsets[call_count++] = (uint32_t)m.code.n;
-            op_sys(&m, s->argc, 0, s->ns, s->fn);
-            op_ret(&m, 0);
+            int any = s->argc == URT_ANY_ARGC, n;
+            for (n = any ? 0 : s->argc; n <= (any ? 16 : s->argc); n++) {
+                calls[call_count] = s;
+                argcs[call_count] = n;
+                offsets[call_count++] = (uint32_t)m.code.n;
+                op_sys(&m, (uint8_t)n, 0, s->ns, s->fn);
+                op_ret(&m, 0);
+            }
         }
     }
+    if (extra_code)
+        extra_code(&m);
+    U.options.allow_ffi = 1;
     if (!urt_init(&U) || mod_load(U.vm, &m, NULL) != SEVM_OK || SEVM_PrepareCall(U.vm, &C) != SEVM_OK ||
         !(U.main_thread = urt_thread_new(&U, C, &e)) || SEVM_FindSymbol(U.vm, "base", &code_base) != SEVM_OK)
         abort();
@@ -55,9 +64,9 @@ static void stop_urt(void)
 static int64_t sys_call(const char* name, int n, const uint64_t* a)
 {
     int i, k;
-    for (i = 0; i < call_count && strcmp(calls[i]->name, name);)
+    for (i = 0; i < call_count && (strcmp(calls[i]->name, name) || argcs[i] != n);)
         i++;
-    if (i == call_count || n != calls[i]->argc) {
+    if (i == call_count) {
         fprintf(stderr, "wrong call of %s\n", name);
         abort();
     }

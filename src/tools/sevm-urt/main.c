@@ -10,6 +10,7 @@ static const char usage[] =
     "  --stack-size <bytes>           slot 1 of each thread, default 65536\n"
     "  --max-depth <n>                nested calls, default 4096\n"
     "  --allow-unverified-signature   run signed modules without checking the signature\n"
+    "  --allow-ffi                    let programs load and call native libraries\n"
     "  --trace                        print every syscall to stderr\n"
     "  --version\n"
     "  --help\n";
@@ -52,6 +53,8 @@ static int run(int argc, char** argv)
         }
         if (!strcmp(a, "--trace"))
             o.trace = pal_trace = 1;
+        else if (!strcmp(a, "--allow-ffi"))
+            o.allow_ffi = 1;
         else if (!strcmp(a, "--allow-unverified-signature"))
             o.allow_unverified = 1;
         else if (!strcmp(a, "--lib-path")) {

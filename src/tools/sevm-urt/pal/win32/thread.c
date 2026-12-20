@@ -74,3 +74,8 @@ void pal_yield(void)
 {
     SwitchToThread();
 }
+
+static __declspec(thread) void* current;
+
+void* pal_current(void) { return current; }
+void pal_set_current(void* p) { current = p; }

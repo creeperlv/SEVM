@@ -206,7 +206,8 @@ int urt_init(urt* u)
     SEVM_Config config;
     static const urt_syscall* const tables[] = { urt_core_calls,   urt_io_calls,     urt_fs_calls,
                                                  urt_process_calls, urt_time_calls,  urt_thread_calls,
-                                                 urt_atomic_calls, urt_net_calls,    urt_info_calls };
+                                                 urt_atomic_calls, urt_net_calls,    urt_info_calls,
+                                                 urt_ffi_calls };
     size_t i;
     SEVM_Status s;
     if (!(u->objects_lock = pal_mutex_new()) || !(u->threads_lock = pal_mutex_new()) ||
@@ -293,6 +294,9 @@ int urt_run(const urt_options* options, const char* program, const char* const* 
         pal_mutex_lock(u.threads_lock);
         others = u.running_threads != 0;
         pal_mutex_unlock(u.threads_lock);
+        pal_mutex_lock(u.objects_lock);
+        others |= u.closures != NULL; /* native threads may still call them */
+        pal_mutex_unlock(u.objects_lock);
         if (others) { /* they may be blocked anywhere: end without cleaning up */
             pal_restore();
             pal_exit(*exit_code);

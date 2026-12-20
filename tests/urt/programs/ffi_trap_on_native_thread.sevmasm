@@ -1,0 +1,63 @@
+; A callback on a thread of the library traps while main waits in native code.
+; options: --allow-ffi
+; args: @LIB@
+; expect: exit 134
+; err: integer division by zero
+; err: at ffi_trap_on_native_thread!divide+0x10
+symbols:
+extern func .arg
+extern func .ffi_load_lib
+extern func .ffi_bind_fn
+extern func .ffi_create_closure
+data:
+name "call_on_thread"
+types x"08 04 00"           ; uint64, int64
+code:
+.main:
+sym $0 .divide
+set.int64 $1 4
+set.uint64 $2 4             ; the type int64, as a byte in memory
+set.uint64 $17 8
+alloc $17 $18
+store uint64 $18 $2
+mov $18 $2
+call 3 $16 .ffi_create_closure
+sym $0 name
+set.int64 $1 4
+sym $2 types
+call 3 $0 .bind
+mov $16 $1
+set.int64 $2 0
+syscall 3 $0 16 3
+ret $0
+.divide:
+set.int64 $1 1
+math2 div int64 $1 $0 $1
+ret $1
+
+; bind(name, return type, parameter types): from the library in argument 0
+.bind:
+mov $0 $16
+mov $1 $17
+mov $2 $18
+set.uint64 $19 8
+alloc $19 $19
+set.int64 $0 0
+mov $19 $1
+call 2 $20 .arg
+load uint64 $19 $21
+set.uint64 $22 1
+math2 add uint64 $21 $22 $22
+alloc $22 $23               ; with a NUL at the end
+memcpy $20 $23 $21
+mov $23 $0
+call 1 $0 .ffi_load_lib
+jz $0 .bind_failed
+mov $16 $1
+mov $17 $2
+mov $18 $3
+call 4 $0 .ffi_bind_fn
+jz $0 .bind_failed
+ret $0
+.bind_failed:
+halt

@@ -1,0 +1,58 @@
+; A function of a library that was freed traps.
+; options: --allow-ffi
+; args: @LIB@
+; expect: exit 134
+; err: ffi.invoke: no valid function
+symbols:
+extern func .arg
+extern func .ffi_load_lib
+extern func .ffi_bind_fn
+extern func .ffi_free_lib
+data:
+name "count"
+align 8
+library zero 8
+none x"00"
+code:
+.main:
+sym $0 name
+set.int64 $1 0               ; void
+sym $2 none
+call 3 $16 .bind
+mov $16 $0
+syscall 1 $0 16 3            ; works
+sym $17 library
+load uint64 $17 $0
+call 1 $0 .ffi_free_lib
+mov $16 $0
+syscall 1 $0 16 3
+halt
+
+; bind(name, return type, parameter types): from the library in argument 0
+.bind:
+mov $0 $16
+mov $1 $17
+mov $2 $18
+set.uint64 $19 8
+alloc $19 $19
+set.int64 $0 0
+mov $19 $1
+call 2 $20 .arg
+load uint64 $19 $21
+set.uint64 $22 1
+math2 add uint64 $21 $22 $22
+alloc $22 $23               ; with a NUL at the end
+memcpy $20 $23 $21
+mov $23 $0
+call 1 $0 .ffi_load_lib
+sym $24 library
+store uint64 $24 $0
+jz $0 .bind_failed
+mov $16 $1
+mov $17 $2
+mov $18 $3
+call 4 $0 .ffi_bind_fn
+jz $0 .bind_failed
+ret $0
+.bind_failed:
+halt

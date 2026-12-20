@@ -95,6 +95,7 @@ struct urt {
     pal_mutex* env_lock;
     pal_mutex* children_lock;
     struct urt_child* children;
+    struct urt_closure* closures; /* protected by objects_lock */
 };
 
 /* One running syscall. Everything it holds is released after the handler. */
@@ -196,11 +197,12 @@ void urt_object_done(urt* u, urt_object* o);
 int urt_object_remove(urt* u, uint64_t handle, obj_kind kind, urt_object** out);
 urt_object* urt_object_any(urt* u); /* any remaining one, for the cleanup */
 
-/* ---- sys_thread.c, sys_process.c ------------------------------------------------------------------ */
+/* ---- sys_thread.c, sys_process.c, sys_ffi.c ------------------------------------------------------------------ */
 
 urt_thread* urt_thread_new(urt* u, SEVMCpu* cpu, int* error);
 void urt_thread_free(urt_thread* t);
 void urt_objects_free(urt* u);
 void urt_children_free(urt* u);
+void urt_library_free(urt_object* o); /* sys_ffi.c, also for functions */
 
 #endif

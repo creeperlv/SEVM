@@ -1,12 +1,12 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 3, URT · **Next task:** URT-13
+**Last updated:** 2026-12-21 · **Current phase:** 4, CIL transpiler · **Next task:** CIL-01
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
 ## Summary
 
-The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. There is no FFI and no transpiler yet.
+The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. There is no transpiler yet.
 
 ## Phases
 
@@ -15,7 +15,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 0 Foundations | Done | 5 / 5 (F-05 withdrawn) |
 | 1 VM | Done | 15 / 15 |
 | 2 ASM | Done | 7 / 7 |
-| 3 URT (POSIX, then FFI) | Started | 11 / 15 |
+| 3 URT (POSIX, then FFI) | Done | 15 / 15 |
 | 4 CIL transpiler and limited BCL | Not started | 0 / 14 |
 | 5 Bindings | Not started | 0 / 6 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
@@ -26,13 +26,11 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 | Task | State | Notes |
 | :--- | :--- | :--- |
-| URT-01 to URT-11 | done | |
-| URT-12 | todo | Final sweep after FFI |
-| URT-13 to URT-15 | doing | FFI |
+| CIL-01 to CIL-14 | todo | |
 
 ## Next steps
 
-1. URT-13 to URT-15: FFI.
+1. CIL-01 to CIL-04, up to Hello World in C#.
 
 ## Decisions
 
@@ -76,7 +74,7 @@ Rules: [AGENTS.md](AGENTS.md#stubs). Next free ID: **S-004**.
 
 Tools found on the current development machine:
 
-- **Windows:** Visual Studio 2026 with MSVC 14.52 and bundled vcpkg, CMake 4.4.3, .NET SDK 11.0.101, .NET 10 runtime. libffi is not installed (URT-13).
+- **Windows:** Visual Studio 2026 with MSVC 14.52 and bundled vcpkg, CMake 4.4.3, .NET SDK 11.0.101, .NET 10 runtime. libffi 3.8.0 comes from the pinned `vcpkg.json`; the first configuration took 7 minutes, later ones use vcpkg's cache.
 - **WSL Debian 13 (x64):** GCC, Clang, CMake, make, dotnet, libffi 3.4.8 with headers. Not installed: ninja, valgrind.
 
 ## Benchmark baseline (VM-15)
@@ -92,4 +90,5 @@ Tools found on the current development machine:
 
 ## Known problems
 
+- A native pointer returned through FFI is declared as `uint64`. On 32-bit platforms this does not match the native type. These are not verified for now.
 - Programs compiled against `SevmCore` cannot use string indexing, string `+`, or `foreach` over arrays yet, because the required declarations are missing (CIL-06, CIL-10).
