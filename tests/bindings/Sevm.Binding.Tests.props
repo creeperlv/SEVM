@@ -1,0 +1,29 @@
+<Project>
+  <!-- The tests use the native library and the modules that the CMake build made. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <SevmWindows>$([MSBuild]::IsOSPlatform('Windows'))</SevmWindows>
+    <SevmBuildDir Condition="'$(SevmBuildDir)' == '' and '$(SevmWindows)' == 'true'">$(MSBuildThisFileDirectory)../../build/msvc-x64/</SevmBuildDir>
+    <SevmBuildDir Condition="'$(SevmBuildDir)' == ''">$(MSBuildThisFileDirectory)../../build/gcc/</SevmBuildDir>
+    <SevmNative Condition="'$(SevmWindows)' == 'true'">$(SevmBuildDir)bin/Release/sevm.dll</SevmNative>
+    <SevmNative Condition="'$(SevmWindows)' != 'true'">$(SevmBuildDir)bin/libsevm.so</SevmNative>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <Using Include="Xunit" />
+    <None Include="$(SevmNative)" CopyToOutputDirectory="PreserveNewest" Visible="false" Link="%(Filename)%(Extension)" />
+    <None Include="$(SevmBuildDir)tests/bindings/guest.sevm;$(SevmBuildDir)tests/bindings/helper.sevm;$(SevmBuildDir)tests/bindings/other.sevm"
+      CopyToOutputDirectory="PreserveNewest" Visible="false" Link="%(Filename)%(Extension)" />
+    <None Include="$(MSBuildThisFileDirectory)exports.txt;$(MSBuildThisFileDirectory)../../src/SEVM/include/sevm.h"
+      CopyToOutputDirectory="PreserveNewest" Visible="false" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Target Name="CheckNative" BeforeTargets="AssignTargetPaths">
+    <Error Condition="!Exists('$(SevmNative)')" Text="$(SevmNative) does not exist. Build the native code with CMake first." />
+  </Target>
+</Project>

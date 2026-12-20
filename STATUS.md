@@ -1,12 +1,12 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 5, bindings · **Next task:** BND-03
+**Last updated:** 2026-12-21 · **Current phase:** 5, bindings · **Next task:** BND-05
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
 ## Summary
 
-The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs that use the limited BCL, and signs modules. `sevm.hpp` is the C++ wrapper.
+The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs that use the limited BCL, and signs modules. `sevm.hpp` is the C++ wrapper, and `Sevm.Binding` the C# binding.
 
 ## Phases
 
@@ -17,7 +17,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 2 ASM | Done | 7 / 7 |
 | 3 URT (POSIX, then FFI) | Done | 15 / 15 |
 | 4 CIL transpiler and limited BCL | Done | 14 / 14 |
-| 5 Bindings | In progress | 2 / 6 |
+| 5 Bindings | In progress | 4 / 6 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
 ## Tasks of the current phase
@@ -26,12 +26,12 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 | Task | State | Notes |
 | :--- | :--- | :--- |
-| BND-01, BND-02 | done | |
-| BND-03 to BND-06 | todo | |
+| BND-01 to BND-04 | done | |
+| BND-05, BND-06 | todo | |
 
 ## Next steps
 
-1. BND-03 and BND-04, the C# binding, then its package.
+1. BND-05, the NuGet package, then the samples and the embedding guide.
 
 ## Decisions
 

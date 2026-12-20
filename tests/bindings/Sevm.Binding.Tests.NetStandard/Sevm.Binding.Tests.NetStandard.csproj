@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The same tests with the netstandard2.0 build of the binding. -->
+  <Import Project="../Sevm.Binding.Tests.props" />
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);SEVM_NETSTANDARD</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Sevm.Binding.Tests/*.cs" />
+    <ProjectReference Include="../../../src/bindings/csharp/Sevm/Sevm.csproj" SetTargetFramework="TargetFramework=netstandard2.0" />
+  </ItemGroup>
+</Project>

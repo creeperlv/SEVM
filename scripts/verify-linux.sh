@@ -15,11 +15,10 @@ done | sort > "$work/files"
   comm -23 - "$work/files" | (cd "$work/src" && xargs -r -d '\n' rm -f)
 tar cf - -T "$work/files" | tar xf - -C "$work/src"
 cd "$work/src"
+dotnet=
 if [ $# -eq 0 ]; then
   set -- gcc clang asan-ubsan tsan
-  echo "== dotnet"
-  dotnet test Sevm.slnx > "$work/dotnet.log" 2>&1 || { tail -60 "$work/dotnet.log"; exit 1; }
-  grep -E '^Passed!' "$work/dotnet.log"
+  dotnet=1
 fi
 for p in "$@"; do
   echo "== $p"
@@ -29,3 +28,9 @@ for p in "$@"; do
   ctest --preset "$p" -j "$(nproc)" > "$work/$p.log" 2>&1 || { tail -80 "$work/$p.log"; exit 1; }
   tail -3 "$work/$p.log"
 done
+# After the gcc preset, because the binding tests use its libsevm.so.
+if [ "$dotnet" ]; then
+  echo "== dotnet"
+  dotnet test Sevm.slnx > "$work/dotnet.log" 2>&1 || { tail -60 "$work/dotnet.log"; exit 1; }
+  grep -E '^Passed!' "$work/dotnet.log"
+fi

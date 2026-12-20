@@ -118,7 +118,7 @@ Linux, also from Windows through WSL. Copies the working tree to `~/.cache/sevm-
 wsl -- sh scripts/verify-linux.sh
 ```
 
-C#, on both platforms:
+C#, on both platforms, after the CMake build (the tests of the C# binding use its library; on Linux that of the `gcc` preset):
 
 ```text
 dotnet test Sevm.slnx
