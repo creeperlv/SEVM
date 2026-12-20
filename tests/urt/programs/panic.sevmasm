@@ -1,0 +1,12 @@
+; expect: exit 134
+; err: SEVM_ERR_TRAP: it broke: é
+symbols:
+extern func .core_panic
+data:
+text "it broke: é"
+code:
+.main:
+sym $0 text
+set.uint64 $1 %text
+call 2 $0 .core_panic
+halt

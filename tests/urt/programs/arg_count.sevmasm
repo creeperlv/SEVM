@@ -1,0 +1,6 @@
+; expect: exit 134
+; err: io.write takes 3 arguments, not 2
+code:
+.main:
+syscall 2 $0 2 2
+halt

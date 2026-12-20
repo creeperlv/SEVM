@@ -9,7 +9,8 @@ The syscall interface of `sevm-urt`. Released numbers are never reused.
 - Input strings are `(ptr, len)`: UTF-8, length in bytes, no terminator needed. An embedded NUL gives `EINVAL`. On Windows, `/` is accepted as a separator.
 - Output strings are `(buf, cap)`. The result is the full length in bytes without a terminator, which is not written. If the result is larger than `cap`, nothing was written: retry with more space.
 - `out` pointers that are optional may be null where noted.
-- A bad guest pointer or an unknown function is a program bug and traps.
+- A bad guest pointer, an unknown function or a wrong number of arguments is a program bug and traps.
+- Flags and options that are not listed give `EINVAL`.
 - Functions that block do not stop other threads.
 
 # Constants
@@ -45,7 +46,7 @@ All little endian.
 | `fn_id` | Function | Notes |
 | :--- | :--- | :--- |
 | `0x01` | `abi_version()` | `1` |
-| `0x02` | `panic(ptr, len)` | Traps with this message. Does not return |
+| `0x02` | `panic(ptr, len)` | Traps with this message, of which the first 319 bytes are kept. Does not return |
 | `0x03` | `exit(code)` | Ends the process, whatever other threads do |
 | `0x04` | `args_count()` | Without the program name |
 | `0x05` | `arg_get(i, buf, cap)` | `EINVAL` if `i` is out of range |
@@ -56,27 +57,27 @@ All little endian.
 | :--- | :--- | :--- |
 | `0x01` | `read(fd, buf, len)` | `0` at end of file |
 | `0x02` | `write(fd, buf, len)` | May write less than `len` |
-| `0x03` | `pread(fd, buf, len, offset)` | |
-| `0x04` | `pwrite(fd, buf, len, offset)` | |
+| `0x03` | `pread(fd, buf, len, offset)` | Does not move the position |
+| `0x04` | `pwrite(fd, buf, len, offset)` | Does not move the position |
 | `0x05` | `lseek(fd, offset, whence)` | |
-| `0x06` | `close(fd)` | |
-| `0x07` | `dup(fd)` | |
+| `0x06` | `close(fd)` | An operation that another thread is doing on it still finishes |
+| `0x07` | `dup(fd)` | Both share the position and modes |
 | `0x08` | `dup2(old, new)` | |
 | `0x09` | `fsync(fd)` | |
 | `0x0A` | `ftruncate(fd, len)` | |
 | `0x0B` | `isatty(fd)` | `1` or `0` |
 | `0x0C` | `pipe(out_fds)` | Two `int32`: read end, write end |
-| `0x0D` | `poll(fds, count, timeout_ms)` | Negative timeout waits forever |
+| `0x0D` | `poll(fds, count, timeout_ms)` | Negative timeout waits forever. Entries with a negative `fd` are skipped. Files are always ready. On Windows, pipes always report `OUT` |
 | `0x0E` | `set_nonblock(fd, on)` | Sockets and pipes |
 
 # 0x0003 fs
 
 | `fn_id` | Function | Notes |
 | :--- | :--- | :--- |
-| `0x01` | `open(path, len, flags, mode)` | New descriptors are not inherited by child processes |
+| `0x01` | `open(path, len, flags, mode)` | New descriptors are not inherited by child processes. A directory gives `EISDIR`; `TRUNC` without write access gives `EINVAL` |
 | `0x02` | `stat(path, len, out)` | |
 | `0x03` | `lstat(path, len, out)` | |
-| `0x04` | `fstat(fd, out)` | |
+| `0x04` | `fstat(fd, out)` | `EOPNOTSUPP` for directories on Windows |
 | `0x05` | `mkdir(path, len, mode)` | `mode` is ignored on Windows |
 | `0x06` | `rmdir(path, len)` | |
 | `0x07` | `unlink(path, len)` | |
@@ -107,14 +108,19 @@ All little endian.
 | `0x07` | `env_get(i, buf, cap)` | `NAME=value`, `EINVAL` if out of range |
 | `0x08` | `getcwd(buf, cap)` | |
 | `0x09` | `chdir(path, len)` | |
-| `0x0A` | `spawn(desc)` | Returns the process id |
-| `0x0B` | `waitpid(pid, out_status, options)` | Only processes started with `spawn`. Returns `pid`, or `0` with option `1` (do not wait) if still running. `int32` status: exit code, or `256 + signal` |
-| `0x0C` | `kill(pid, sig)` | Signal `0` tests for existence. Windows: `TERM` and `KILL` end the process, others give `EINVAL` |
-| `0x0D` | `sig_open(mask)` | Bit `n` selects signal `n`. The descriptor yields `int32` signal numbers. Windows: `INT` and `TERM` only |
+| `0x0A` | `spawn(desc)` | Returns the process id. See below |
+| `0x0B` | `waitpid(pid, out_status, options)` | Only processes started with `spawn`. Returns `pid`, or `0` with option `1` (do not wait) if still running. `int32` status: exit code, or `256 + signal`. Each process is reported once, then `ECHILD`; also `ECHILD` while another thread waits for it |
+| `0x0C` | `kill(pid, sig)` | Signal `0` tests for existence. Windows: `TERM` and `KILL` end the process, others give `EINVAL`. The own process can get `INT` and `TERM` through `sig_open` |
+| `0x0D` | `sig_open(mask)` | Bit `n` selects signal `n`. The descriptor yields `int32` signal numbers, at least 4 bytes per `read`. `KILL` gives `EINVAL`. While any descriptor for a signal is open, it has no other effect. Windows: `INT` and `TERM` only |
 | `0x0E` | `getuid()` | `ENOSYS` on Windows |
 | `0x0F` | `getgid()` | `ENOSYS` on Windows |
 
-There is no `fork` or `exec`.
+There is no `fork` or `exec`. `spawn` starts a program:
+
+- A relative `path` is resolved before `cwd` applies. With flag `1`, a name without a separator is searched in `PATH`. Windows also tries the name with `.exe`.
+- `-1` for a standard stream means the guest's descriptor 0, 1 or 2. If that is closed, the child gets the null device. Directories and signal descriptors give `EINVAL`.
+- Arguments arrive unchanged. On Windows this holds for programs that split their command line by the usual rules. Batch files follow other rules and give `ENOEXEC`.
+- `args` or `env` without a NUL at the end give `EINVAL`.
 
 # 0x0005 time
 
@@ -127,7 +133,7 @@ There is no `fork` or `exec`.
 
 # 0x0006 thread
 
-Objects are identified by handles greater than 0. Using a destroyed or foreign handle gives `EINVAL`. Destroying an object in use gives `EBUSY`.
+Objects are identified by handles greater than 0. Using a destroyed or foreign handle gives `EINVAL`. Destroying an object in use gives `EBUSY`. Negative times give `EINVAL`.
 
 | `fn_id` | Function | Notes |
 | :--- | :--- | :--- |
@@ -145,24 +151,26 @@ Objects are identified by handles greater than 0. Using a destroyed or foreign h
 | `0x15` | `mutex_destroy(m)` | |
 | `0x20` | `cond_create()` | |
 | `0x21` | `cond_wait(c, m)` | May wake up spuriously |
-| `0x22` | `cond_timedwait(c, m, ns)` | `ETIMEDOUT` |
+| `0x22` | `cond_timedwait(c, m, ns)` | `ETIMEDOUT`. `m` is locked again in any case |
 | `0x23` | `cond_signal(c)` | |
 | `0x24` | `cond_broadcast(c)` | |
 | `0x25` | `cond_destroy(c)` | |
 | `0x30` | `rwlock_create()` | |
-| `0x31` | `rwlock_rdlock(l)` | |
+| `0x31` | `rwlock_rdlock(l)` | `EDEADLK` if this thread is the writer |
 | `0x32` | `rwlock_wrlock(l)` | |
 | `0x33` | `rwlock_unlock(l)` | |
 | `0x34` | `rwlock_destroy(l)` | |
 | `0x40` | `sem_create(initial)` | |
 | `0x41` | `sem_wait(s)` | |
 | `0x42` | `sem_timedwait(s, ns)` | `0` nanoseconds: try |
-| `0x43` | `sem_post(s)` | |
+| `0x43` | `sem_post(s)` | `EOVERFLOW` above 2147483647 |
 | `0x44` | `sem_destroy(s)` | |
 | `0x50` | `tls_create()` | |
 | `0x51` | `tls_get(key, out)` | `uint64`, initially 0 in each thread |
 | `0x52` | `tls_set(key, value)` | |
 | `0x53` | `tls_delete(key)` | |
+
+The process ends when the entry function returns, on `core.exit`, and on a trap in any thread. It does not wait for other threads.
 
 # 0x0007 atomic
 
@@ -182,21 +190,23 @@ All take `(ptr, dtype, …)`, with `int32`, `uint32`, `int64`, `uint64` or `memp
 
 # 0x0008 net
 
+`read`, `write`, `close`, `dup` and `poll` work on sockets as well. `SIGPIPE` never happens; writing to a closed connection gives `EPIPE`.
+
 | `fn_id` | Function | Notes |
 | :--- | :--- | :--- |
-| `0x01` | `socket(family, type, protocol)` | |
+| `0x01` | `socket(family, type, protocol)` | `V6ONLY` is off at first. Not inherited by child processes |
 | `0x02` | `bind(fd, addr)` | |
 | `0x03` | `listen(fd, backlog)` | |
-| `0x04` | `accept(fd, out_addr)` | `out_addr` may be null |
-| `0x05` | `connect(fd, addr)` | |
+| `0x04` | `accept(fd, out_addr)` | `out_addr` may be null. The new socket is in blocking mode |
+| `0x05` | `connect(fd, addr)` | Non-blocking: `EINPROGRESS`, then `poll` for `OUT` and read option `ERROR` |
 | `0x06` | `send(fd, buf, len, flags)` | |
-| `0x07` | `recv(fd, buf, len, flags)` | |
-| `0x08` | `sendto(fd, buf, len, flags, addr)` | |
-| `0x09` | `recvfrom(fd, buf, len, flags, out_addr)` | `out_addr` may be null |
+| `0x07` | `recv(fd, buf, len, flags)` | `EAGAIN` after `RCVTIMEO` |
+| `0x08` | `sendto(fd, buf, len, flags, addr)` | `addr` may be null on a connected socket |
+| `0x09` | `recvfrom(fd, buf, len, flags, out_addr)` | `out_addr` may be null. The rest of a longer datagram is lost |
 | `0x0A` | `shutdown(fd, how)` | |
 | `0x0B` | `getsockname(fd, out_addr)` | |
 | `0x0C` | `getpeername(fd, out_addr)` | |
-| `0x0D` | `setsockopt(fd, level, option, value)` | |
+| `0x0D` | `setsockopt(fd, level, option, value)` | `REUSEADDR` has no effect on Windows stream sockets, where its meaning would differ and is not needed |
 | `0x0E` | `getsockopt(fd, level, option, out)` | `int32` |
 | `0x0F` | `resolve(host, host_len, port, family, type, out, count)` | Writes up to `count` `sockaddr`s, returns how many exist. Unknown host: `ENOENT` |
 | `0x10` | `gethostname(buf, cap)` | |

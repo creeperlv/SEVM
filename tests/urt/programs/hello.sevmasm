@@ -1,0 +1,23 @@
+; expect: exit 0
+; out: Hello, World!
+; out: 0
+; out: -9223372036854775808
+; out: 9223372036854775807
+symbols:
+extern func .print_line
+extern func .print_int
+data:
+hello "Hello, World!"
+code:
+.main:
+sym $0 hello
+set.uint64 $1 %hello
+call 2 $0 .print_line
+set.int64 $0 0
+call 1 $0 .print_int
+set.int64 $0 -9223372036854775808
+call 1 $0 .print_int
+set.int64 $0 9223372036854775807
+call 1 $0 .print_int
+set.int64 $0 0
+ret $0

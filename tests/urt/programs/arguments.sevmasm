@@ -1,0 +1,37 @@
+; args: plain|ünï çødé 日本|with "quotes" and \|trailing\\|
+; expect: exit 5
+; out: plain
+; out: ünï çødé 日本
+; out: with "quotes" and \
+; out: trailing\\
+; out: 
+symbols:
+extern func .core_args_count
+extern func .core_arg_get
+extern func .core_exit
+extern func .print_line
+code:
+.main:
+call 0 $16 .core_args_count
+set.int64 $17 0
+set.int64 $18 1
+.next:
+mov $17 $0                  ; the size first
+set.int64 $1 0
+set.int64 $2 0
+call 3 $19 .core_arg_get
+alloc $19 $20
+mov $17 $0
+mov $20 $1
+mov $19 $2
+call 3 $19 .core_arg_get
+mov $20 $0
+mov $19 $1
+call 2 $0 .print_line
+free $20
+math2 add int64 $17 $18 $17
+cmp lt int64 $17 $16 $21
+jnz $21 .next
+mov $17 $0
+call 1 $0 .core_exit
+halt

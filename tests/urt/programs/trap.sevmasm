@@ -1,0 +1,12 @@
+; expect: exit 134
+; err: SEVM_ERR_OUT_OF_BOUNDS
+; err: null pointer
+; err: at trap!inner+0x0
+; err: at trap!main+0x0
+code:
+.main:
+call 0 $0 .inner
+ret $0
+.inner:
+load int8 $0 $1
+ret $1

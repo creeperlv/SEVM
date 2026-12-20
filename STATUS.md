@@ -1,12 +1,12 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 3, URT · **Next task:** URT-01
+**Last updated:** 2026-12-21 · **Current phase:** 3, URT · **Next task:** URT-06
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
 ## Summary
 
-The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. There is no runtime or transpiler yet.
+The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. There is no FFI and no transpiler yet.
 
 ## Phases
 
@@ -15,7 +15,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 0 Foundations | Done | 5 / 5 (F-05 withdrawn) |
 | 1 VM | Done | 15 / 15 |
 | 2 ASM | Done | 7 / 7 |
-| 3 URT (POSIX, then FFI) | Not started | 0 / 15 |
+| 3 URT (POSIX, then FFI) | Started | 5 / 15 |
 | 4 CIL transpiler and limited BCL | Not started | 0 / 14 |
 | 5 Bindings | Not started | 0 / 6 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
@@ -26,11 +26,17 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 | Task | State | Notes |
 | :--- | :--- | :--- |
-| URT-01 to URT-15 | todo | |
+| URT-01 to URT-05 | done | |
+| URT-06 | doing | SEVM parent and child still to be tested |
+| URT-07, URT-08 | doing | Tests with several threads are missing |
+| URT-09, URT-10 | doing | C tests pass, SEVM client and server are missing |
+| URT-11 | doing | `std.sevmasm` exists, samples do not |
+| URT-12 to URT-15 | todo | |
 
 ## Next steps
 
-1. URT-01 to URT-03.
+1. URT-06 to URT-11: samples and programs with several threads and processes.
+2. URT-13 to URT-15: FFI.
 
 ## Decisions
 

@@ -1,0 +1,12 @@
+; expect: exit 134
+; err: syscall cannot read memory: 1000000 bytes at 0x
+symbols:
+extern func .print
+data:
+text "short"
+code:
+.main:
+sym $0 text
+set.uint64 $1 1000000
+call 2 $0 .print
+halt

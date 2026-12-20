@@ -1,0 +1,595 @@
+; The syscalls of sevm-urt as functions, and a few helpers on top of them.
+; Assemble it together with a program and declare what you use:
+;   symbols:
+;   extern func .io_write
+; Arguments and results are those of docs/Tools/URT-SYSCALLS.md.
+symbols:
+export .core_abi_version
+export .core_panic
+export .core_exit
+export .core_args_count
+export .core_arg_get
+export .io_read
+export .io_write
+export .io_pread
+export .io_pwrite
+export .io_lseek
+export .io_close
+export .io_dup
+export .io_dup2
+export .io_fsync
+export .io_ftruncate
+export .io_isatty
+export .io_pipe
+export .io_poll
+export .io_set_nonblock
+export .fs_open
+export .fs_stat
+export .fs_lstat
+export .fs_fstat
+export .fs_mkdir
+export .fs_rmdir
+export .fs_unlink
+export .fs_rename
+export .fs_link
+export .fs_symlink
+export .fs_readlink
+export .fs_chmod
+export .fs_access
+export .fs_opendir
+export .fs_readdir
+export .fs_closedir
+export .fs_utimens
+export .fs_realpath
+export .fs_chown
+export .fs_umask
+export .process_getpid
+export .process_getppid
+export .process_getenv
+export .process_setenv
+export .process_unsetenv
+export .process_env_count
+export .process_env_get
+export .process_getcwd
+export .process_chdir
+export .process_spawn
+export .process_waitpid
+export .process_kill
+export .process_sig_open
+export .process_getuid
+export .process_getgid
+export .time_clock_gettime
+export .time_clock_getres
+export .time_nanosleep
+export .time_utc_offset
+export .thread_create
+export .thread_join
+export .thread_detach
+export .thread_self
+export .thread_yield
+export .thread_exit
+export .thread_mutex_create
+export .thread_mutex_lock
+export .thread_mutex_trylock
+export .thread_mutex_timedlock
+export .thread_mutex_unlock
+export .thread_mutex_destroy
+export .thread_cond_create
+export .thread_cond_wait
+export .thread_cond_timedwait
+export .thread_cond_signal
+export .thread_cond_broadcast
+export .thread_cond_destroy
+export .thread_rwlock_create
+export .thread_rwlock_rdlock
+export .thread_rwlock_wrlock
+export .thread_rwlock_unlock
+export .thread_rwlock_destroy
+export .thread_sem_create
+export .thread_sem_wait
+export .thread_sem_timedwait
+export .thread_sem_post
+export .thread_sem_destroy
+export .thread_tls_create
+export .thread_tls_get
+export .thread_tls_set
+export .thread_tls_delete
+export .atomic_load
+export .atomic_store
+export .atomic_exchange
+export .atomic_compare_exchange
+export .atomic_fetch_add
+export .atomic_fetch_and
+export .atomic_fetch_or
+export .atomic_fetch_xor
+export .atomic_fence
+export .net_socket
+export .net_bind
+export .net_listen
+export .net_accept
+export .net_connect
+export .net_send
+export .net_recv
+export .net_sendto
+export .net_recvfrom
+export .net_shutdown
+export .net_getsockname
+export .net_getpeername
+export .net_setsockopt
+export .net_getsockopt
+export .net_resolve
+export .net_gethostname
+export .info_os
+export .info_arch
+export .info_cpu_count
+export .info_page_size
+export .info_total_memory
+export .info_os_version
+export .info_urt_version
+export .info_slot_count
+export .info_stack_size
+export .write_all
+export .print
+export .print_line
+export .print_int
+export .print_error
+data:
+newline x"0A"
+code:
+.core_abi_version:
+syscall 0 $0 1 0x01
+ret $0
+.core_panic:
+syscall 2 $0 1 0x02
+ret $0
+.core_exit:
+syscall 1 $0 1 0x03
+ret $0
+.core_args_count:
+syscall 0 $0 1 0x04
+ret $0
+.core_arg_get:
+syscall 3 $0 1 0x05
+ret $0
+.io_read:
+syscall 3 $0 2 0x01
+ret $0
+.io_write:
+syscall 3 $0 2 0x02
+ret $0
+.io_pread:
+syscall 4 $0 2 0x03
+ret $0
+.io_pwrite:
+syscall 4 $0 2 0x04
+ret $0
+.io_lseek:
+syscall 3 $0 2 0x05
+ret $0
+.io_close:
+syscall 1 $0 2 0x06
+ret $0
+.io_dup:
+syscall 1 $0 2 0x07
+ret $0
+.io_dup2:
+syscall 2 $0 2 0x08
+ret $0
+.io_fsync:
+syscall 1 $0 2 0x09
+ret $0
+.io_ftruncate:
+syscall 2 $0 2 0x0A
+ret $0
+.io_isatty:
+syscall 1 $0 2 0x0B
+ret $0
+.io_pipe:
+syscall 1 $0 2 0x0C
+ret $0
+.io_poll:
+syscall 3 $0 2 0x0D
+ret $0
+.io_set_nonblock:
+syscall 2 $0 2 0x0E
+ret $0
+.fs_open:
+syscall 4 $0 3 0x01
+ret $0
+.fs_stat:
+syscall 3 $0 3 0x02
+ret $0
+.fs_lstat:
+syscall 3 $0 3 0x03
+ret $0
+.fs_fstat:
+syscall 2 $0 3 0x04
+ret $0
+.fs_mkdir:
+syscall 3 $0 3 0x05
+ret $0
+.fs_rmdir:
+syscall 2 $0 3 0x06
+ret $0
+.fs_unlink:
+syscall 2 $0 3 0x07
+ret $0
+.fs_rename:
+syscall 4 $0 3 0x08
+ret $0
+.fs_link:
+syscall 4 $0 3 0x09
+ret $0
+.fs_symlink:
+syscall 4 $0 3 0x0A
+ret $0
+.fs_readlink:
+syscall 4 $0 3 0x0B
+ret $0
+.fs_chmod:
+syscall 3 $0 3 0x0C
+ret $0
+.fs_access:
+syscall 3 $0 3 0x0D
+ret $0
+.fs_opendir:
+syscall 2 $0 3 0x0E
+ret $0
+.fs_readdir:
+syscall 3 $0 3 0x0F
+ret $0
+.fs_closedir:
+syscall 1 $0 3 0x10
+ret $0
+.fs_utimens:
+syscall 3 $0 3 0x11
+ret $0
+.fs_realpath:
+syscall 4 $0 3 0x12
+ret $0
+.fs_chown:
+syscall 4 $0 3 0x13
+ret $0
+.fs_umask:
+syscall 1 $0 3 0x14
+ret $0
+.process_getpid:
+syscall 0 $0 4 0x01
+ret $0
+.process_getppid:
+syscall 0 $0 4 0x02
+ret $0
+.process_getenv:
+syscall 4 $0 4 0x03
+ret $0
+.process_setenv:
+syscall 4 $0 4 0x04
+ret $0
+.process_unsetenv:
+syscall 2 $0 4 0x05
+ret $0
+.process_env_count:
+syscall 0 $0 4 0x06
+ret $0
+.process_env_get:
+syscall 3 $0 4 0x07
+ret $0
+.process_getcwd:
+syscall 2 $0 4 0x08
+ret $0
+.process_chdir:
+syscall 2 $0 4 0x09
+ret $0
+.process_spawn:
+syscall 1 $0 4 0x0A
+ret $0
+.process_waitpid:
+syscall 3 $0 4 0x0B
+ret $0
+.process_kill:
+syscall 2 $0 4 0x0C
+ret $0
+.process_sig_open:
+syscall 1 $0 4 0x0D
+ret $0
+.process_getuid:
+syscall 0 $0 4 0x0E
+ret $0
+.process_getgid:
+syscall 0 $0 4 0x0F
+ret $0
+.time_clock_gettime:
+syscall 2 $0 5 0x01
+ret $0
+.time_clock_getres:
+syscall 2 $0 5 0x02
+ret $0
+.time_nanosleep:
+syscall 1 $0 5 0x03
+ret $0
+.time_utc_offset:
+syscall 2 $0 5 0x04
+ret $0
+.thread_create:
+syscall 3 $0 6 0x01
+ret $0
+.thread_join:
+syscall 2 $0 6 0x02
+ret $0
+.thread_detach:
+syscall 1 $0 6 0x03
+ret $0
+.thread_self:
+syscall 0 $0 6 0x04
+ret $0
+.thread_yield:
+syscall 0 $0 6 0x05
+ret $0
+.thread_exit:
+syscall 1 $0 6 0x06
+ret $0
+.thread_mutex_create:
+syscall 1 $0 6 0x10
+ret $0
+.thread_mutex_lock:
+syscall 1 $0 6 0x11
+ret $0
+.thread_mutex_trylock:
+syscall 1 $0 6 0x12
+ret $0
+.thread_mutex_timedlock:
+syscall 2 $0 6 0x13
+ret $0
+.thread_mutex_unlock:
+syscall 1 $0 6 0x14
+ret $0
+.thread_mutex_destroy:
+syscall 1 $0 6 0x15
+ret $0
+.thread_cond_create:
+syscall 0 $0 6 0x20
+ret $0
+.thread_cond_wait:
+syscall 2 $0 6 0x21
+ret $0
+.thread_cond_timedwait:
+syscall 3 $0 6 0x22
+ret $0
+.thread_cond_signal:
+syscall 1 $0 6 0x23
+ret $0
+.thread_cond_broadcast:
+syscall 1 $0 6 0x24
+ret $0
+.thread_cond_destroy:
+syscall 1 $0 6 0x25
+ret $0
+.thread_rwlock_create:
+syscall 0 $0 6 0x30
+ret $0
+.thread_rwlock_rdlock:
+syscall 1 $0 6 0x31
+ret $0
+.thread_rwlock_wrlock:
+syscall 1 $0 6 0x32
+ret $0
+.thread_rwlock_unlock:
+syscall 1 $0 6 0x33
+ret $0
+.thread_rwlock_destroy:
+syscall 1 $0 6 0x34
+ret $0
+.thread_sem_create:
+syscall 1 $0 6 0x40
+ret $0
+.thread_sem_wait:
+syscall 1 $0 6 0x41
+ret $0
+.thread_sem_timedwait:
+syscall 2 $0 6 0x42
+ret $0
+.thread_sem_post:
+syscall 1 $0 6 0x43
+ret $0
+.thread_sem_destroy:
+syscall 1 $0 6 0x44
+ret $0
+.thread_tls_create:
+syscall 0 $0 6 0x50
+ret $0
+.thread_tls_get:
+syscall 2 $0 6 0x51
+ret $0
+.thread_tls_set:
+syscall 2 $0 6 0x52
+ret $0
+.thread_tls_delete:
+syscall 1 $0 6 0x53
+ret $0
+.atomic_load:
+syscall 2 $0 7 0x01
+ret $0
+.atomic_store:
+syscall 3 $0 7 0x02
+ret $0
+.atomic_exchange:
+syscall 3 $0 7 0x03
+ret $0
+.atomic_compare_exchange:
+syscall 4 $0 7 0x04
+ret $0
+.atomic_fetch_add:
+syscall 3 $0 7 0x05
+ret $0
+.atomic_fetch_and:
+syscall 3 $0 7 0x06
+ret $0
+.atomic_fetch_or:
+syscall 3 $0 7 0x07
+ret $0
+.atomic_fetch_xor:
+syscall 3 $0 7 0x08
+ret $0
+.atomic_fence:
+syscall 0 $0 7 0x09
+ret $0
+.net_socket:
+syscall 3 $0 8 0x01
+ret $0
+.net_bind:
+syscall 2 $0 8 0x02
+ret $0
+.net_listen:
+syscall 2 $0 8 0x03
+ret $0
+.net_accept:
+syscall 2 $0 8 0x04
+ret $0
+.net_connect:
+syscall 2 $0 8 0x05
+ret $0
+.net_send:
+syscall 4 $0 8 0x06
+ret $0
+.net_recv:
+syscall 4 $0 8 0x07
+ret $0
+.net_sendto:
+syscall 5 $0 8 0x08
+ret $0
+.net_recvfrom:
+syscall 5 $0 8 0x09
+ret $0
+.net_shutdown:
+syscall 2 $0 8 0x0A
+ret $0
+.net_getsockname:
+syscall 2 $0 8 0x0B
+ret $0
+.net_getpeername:
+syscall 2 $0 8 0x0C
+ret $0
+.net_setsockopt:
+syscall 4 $0 8 0x0D
+ret $0
+.net_getsockopt:
+syscall 4 $0 8 0x0E
+ret $0
+.net_resolve:
+syscall 7 $0 8 0x0F
+ret $0
+.net_gethostname:
+syscall 2 $0 8 0x10
+ret $0
+.info_os:
+syscall 0 $0 9 0x01
+ret $0
+.info_arch:
+syscall 0 $0 9 0x02
+ret $0
+.info_cpu_count:
+syscall 0 $0 9 0x03
+ret $0
+.info_page_size:
+syscall 0 $0 9 0x04
+ret $0
+.info_total_memory:
+syscall 0 $0 9 0x05
+ret $0
+.info_os_version:
+syscall 2 $0 9 0x06
+ret $0
+.info_urt_version:
+syscall 2 $0 9 0x07
+ret $0
+.info_slot_count:
+syscall 0 $0 9 0x08
+ret $0
+.info_stack_size:
+syscall 0 $0 9 0x09
+ret $0
+
+; write_all(fd, ptr, len): repeats short writes. Returns 0 or -errno.
+.write_all:
+mov $0 $16
+mov $1 $17
+mov $2 $18
+set.int64 $19 0
+.write_all_next:
+jz $18 .write_all_done
+mov $16 $0
+mov $17 $1
+mov $18 $2
+syscall 3 $20 2 0x02
+cmp lt int64 $20 $19 $21
+jnz $21 .write_all_failed
+math2 add memptr $17 $20 $17
+math2 sub uint64 $18 $20 $18
+jmp .write_all_next
+.write_all_failed:
+ret $20
+.write_all_done:
+ret $19
+
+; print(ptr, len): to standard output
+.print:
+mov $1 $2
+mov $0 $1
+set.int64 $0 1
+call 3 $0 .write_all
+ret $0
+
+; print_line(ptr, len)
+.print_line:
+call 2 $16 .print
+sym $0 newline
+set.int64 $1 1
+call 2 $0 .print
+ret $0
+
+; print_error(ptr, len): a line on standard error
+.print_error:
+mov $1 $2
+mov $0 $1
+set.int64 $0 2
+call 3 $16 .write_all
+set.int64 $0 2
+sym $1 newline
+set.int64 $2 1
+call 3 $0 .write_all
+ret $0
+
+; print_int(int64): a decimal number and a line break
+.print_int:
+mov $0 $16                  ; value
+set.uint64 $17 32
+alloc $17 $18               ; buffer, filled from the end
+set.uint64 $19 31           ; position
+set.uint64 $20 1
+set.uint64 $21 10
+set.uint8 $22 48
+set.int64 $23 0
+math2 add memptr $18 $19 $24
+store uint8 $24 $21         ; line break
+cmp lt int64 $16 $23 $25    ; negative
+jz $25 .print_int_digit
+math1 neg int64 $16 $16     ; the smallest value stays, and is right as uint64
+.print_int_digit:
+math2 mod uint64 $16 $21 $26
+math2 div uint64 $16 $21 $16
+math2 add uint8 $26 $22 $26
+math2 sub uint64 $19 $20 $19
+math2 add memptr $18 $19 $24
+store uint8 $24 $26
+jnz $16 .print_int_digit
+jz $25 .print_int_write
+math2 sub uint64 $19 $20 $19
+math2 add memptr $18 $19 $24
+set.uint8 $26 45
+store uint8 $24 $26
+.print_int_write:
+mov $24 $0
+math2 sub uint64 $17 $19 $1
+call 2 $16 .print
+free $18
+ret $16
