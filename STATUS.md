@@ -56,13 +56,11 @@ Full text: [section 2 of the plan](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-sp
 
 ## Stub registry
 
-Rules: [AGENTS.md](AGENTS.md#stubs). Next free ID: **S-004**.
+Rules: [AGENTS.md](AGENTS.md#stubs). Next free ID: **S-005**.
 
 | ID | Location | Missing | Replaced by |
 | :--- | :--- | :--- | :--- |
-| S-001 | `src/tools/SevmCore/SystemPrimitives.cs`, `String.Length` | Declaration only, rejected by any real use | CIL-06 |
-| S-002 | `src/tools/SevmCore/SystemPrimitives.cs`, `Array.Length` | Declaration only, rejected by any real use | CIL-06 |
-| S-003 | `src/tools/SevmCore/SystemPrimitives.cs`, `RuntimeHelpers.InitializeArray` | Declaration only | CIL-06, as a transpiler intrinsic |
+| S-004 | `src/tools/sevmciltcore/Attributes.cs`, every `[SevmIntrinsic]` method | `extern` declarations without code; calling one on .NET throws | CIL-03 to CIL-07, in the transpiler |
 
 ## Verified platforms
 
@@ -91,4 +89,5 @@ Tools found on the current development machine:
 ## Known problems
 
 - A native pointer returned through FFI is declared as `uint64`. On 32-bit platforms this does not match the native type. These are not verified for now.
-- Programs compiled against `SevmCore` cannot use string indexing, string `+`, or `foreach` over arrays yet, because the required declarations are missing (CIL-06, CIL-10).
+- `SevmCore` and `sevmciltcore` compile, but nothing has run their code yet, because the transpiler does not exist.
+- `src/tools/sevmciltc` has only diagnostics and type layout so far. It was never compiled and is not committed. Next: method compiler, module builder, command line (CIL-01 to CIL-04).

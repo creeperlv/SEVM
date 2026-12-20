@@ -2,5 +2,6 @@
   <Project Path="src/tools/Sevm.Format/Sevm.Format.csproj" />
   <Project Path="src/tools/asm/sevmasm.csproj" />
   <Project Path="src/tools/SevmCore/SevmCore.csproj" />
+  <Project Path="src/tools/sevmciltcore/sevmciltcore.csproj" />
   <Project Path="tests/asm/Sevm.Asm.Tests/Sevm.Asm.Tests.csproj" />
 </Solution>

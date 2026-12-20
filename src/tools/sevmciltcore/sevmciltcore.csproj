@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="Sevm.Program.props" />
+  <PropertyGroup>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+</Project>

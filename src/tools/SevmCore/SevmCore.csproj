@@ -9,7 +9,12 @@
     <Nullable>disable</Nullable>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <Optimize>true</Optimize>
+    <DefineConstants>$(DefineConstants);SEVMCORE</DefineConstants>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- SevmCore defines System.Object, so it cannot reference sevmciltcore. -->
+    <Compile Include="../sevmciltcore/Attributes.cs;../sevmciltcore/Intrinsics.cs;../sevmciltcore/Posix.cs" LinkBase="sevmciltcore" />
+  </ItemGroup>
 </Project>

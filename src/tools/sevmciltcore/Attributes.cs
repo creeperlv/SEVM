@@ -1,0 +1,90 @@
+// Also compiled into SevmCore, as internal types. The transpiler knows all of them by name.
+using System;
+
+namespace sevmciltcore
+{
+    /// <summary>The method that a program starts with, if it is not called Main.</summary>
+    [AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
+#if SEVMCORE
+    internal
+#else
+    public
+#endif
+    sealed class SevmEntryAttribute : Attribute { }
+
+    /// <summary>Other modules and hosts can use this static method or field.</summary>
+    [AttributeUsage(AttributeTargets.Method | AttributeTargets.Field, AllowMultiple = false, Inherited = false)]
+#if SEVMCORE
+    internal
+#else
+    public
+#endif
+    sealed class SevmExportAttribute : Attribute
+    {
+        public string Name { get; }
+        public SevmExportAttribute() { }
+        public SevmExportAttribute(string name) { Name = name; }
+    }
+
+    /// <summary>An extern method or a field that another module exports.</summary>
+    [AttributeUsage(AttributeTargets.Method | AttributeTargets.Field, AllowMultiple = false, Inherited = false)]
+#if SEVMCORE
+    internal
+#else
+    public
+#endif
+    sealed class SevmImportAttribute : Attribute
+    {
+        public string LibraryName { get; }
+        public string Name { get; }
+        public SevmImportAttribute(string libraryName) { LibraryName = libraryName; }
+        public SevmImportAttribute(string libraryName, string name) { LibraryName = libraryName; Name = name; }
+    }
+
+    /// <summary>An extern method that is a syscall of the host.</summary>
+    [AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
+#if SEVMCORE
+    internal
+#else
+    public
+#endif
+    sealed class SevmSyscallAttribute : Attribute
+    {
+        public ushort NamespaceId { get; }
+        public ushort FunctionId { get; }
+        public SevmSyscallAttribute(ushort nsId, ushort fnId) { NamespaceId = nsId; FunctionId = fnId; }
+    }
+
+    /// <summary>An extern method in a native library. Needs a host with FFI.</summary>
+    [AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
+#if SEVMCORE
+    internal
+#else
+    public
+#endif
+    sealed class SevmDllImportAttribute : Attribute
+    {
+        public string LibraryName { get; }
+        public string EntryPoint { get; set; }
+        public SevmDllImportAttribute(string libraryName) { LibraryName = libraryName; }
+    }
+
+    /// <summary>The VM rejects writes to this static field. Its value must be a constant.</summary>
+    [AttributeUsage(AttributeTargets.Field, AllowMultiple = false, Inherited = false)]
+#if SEVMCORE
+    internal
+#else
+    public
+#endif
+    sealed class SevmReadOnlyAttribute : Attribute { }
+
+    /* STUB(S-004): the transpiler that generates this code is CIL-03 to CIL-07 */
+    /// <summary>The transpiler generates code for this method itself.</summary>
+    [AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor, AllowMultiple = false, Inherited = false)]
+#if SEVMCORE
+    internal
+#else
+    public
+#endif
+    sealed class SevmIntrinsicAttribute : Attribute { }
+}
