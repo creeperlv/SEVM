@@ -1,0 +1,237 @@
+#ifndef SEVM_INTERNAL_H
+#define SEVM_INTERNAL_H
+
+#include "sevm.h"
+#include "sevm_atomic.h"
+
+#define SEVM_DEFAULT_STACK_SIZE 65536u
+#define SEVM_DEFAULT_MAX_DEPTH 4096u
+#define SEVM_ERROR_SIZE 384
+#define SEVM_QUANTUM 1024u /* instructions between safepoints */
+
+/* ---- Little-endian access to unaligned bytes ---------------------------- */
+
+static inline uint16_t sevm_rd16(const uint8_t* p)
+{
+    return (uint16_t)(p[0] | (uint16_t)(p[1] << 8));
+}
+static inline uint32_t sevm_rd32(const uint8_t* p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+static inline uint64_t sevm_rd64(const uint8_t* p)
+{
+    return (uint64_t)sevm_rd32(p) | ((uint64_t)sevm_rd32(p + 4) << 32);
+}
+static inline void sevm_wr16(uint8_t* p, uint16_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+}
+static inline void sevm_wr32(uint8_t* p, uint32_t v)
+{
+    sevm_wr16(p, (uint16_t)v);
+    sevm_wr16(p + 2, (uint16_t)(v >> 16));
+}
+static inline void sevm_wr64(uint8_t* p, uint64_t v)
+{
+    sevm_wr32(p, (uint32_t)v);
+    sevm_wr32(p + 4, (uint32_t)(v >> 32));
+}
+
+/* ---- Memory table -------------------------------------------------------- */
+
+typedef enum { SEVM_KIND_HEAP, SEVM_KIND_MAPPED, SEVM_KIND_CODE, SEVM_KIND_DATA } sevm_kind;
+
+/* Immutable while published, except `pins` and the retirement fields, which
+ * are only touched with the VM lock held. */
+struct SEVMPin {
+    uint8_t* base;
+    uint32_t size;
+    uint32_t slot;
+    sevm_kind kind;
+    SEVMModule* module; /* CODE and DATA */
+    SEVM_FreeMemHandler handler;
+    uint32_t pins;
+    uint32_t epoch;
+    int retired;
+    int release_slot; /* the id becomes free together with the memory */
+    SEVMPin* next_retired;
+};
+typedef struct SEVMPin sevm_block;
+
+#define SEVM_LEAF_BITS 10u
+#define SEVM_MID_BITS 12u
+#define SEVM_ROOT_BITS 10u
+#define SEVM_LEAF_SIZE (1u << SEVM_LEAF_BITS)
+#define SEVM_MID_SIZE (1u << SEVM_MID_BITS)
+#define SEVM_ROOT_SIZE (1u << SEVM_ROOT_BITS)
+
+typedef struct {
+    sevm_block* blocks[SEVM_LEAF_SIZE];
+    uint32_t next_free[SEVM_LEAF_SIZE];
+} sevm_leaf;
+typedef struct {
+    sevm_leaf* leaves[SEVM_MID_SIZE];
+} sevm_mid;
+
+/* ---- Modules -------------------------------------------------------------- */
+
+typedef struct {
+    uint32_t start, end;
+} sevm_range;
+
+typedef struct sevm_native sevm_native;
+
+typedef struct {
+    const char* name;
+    uint16_t type;
+    uint16_t flags;
+    uint32_t lib_index;
+    uint64_t offset; /* at rest */
+    uint64_t size;
+    uint64_t address; /* resolved MemPtr; 0 for libraries and natives */
+    SEVMModule* target;
+    const sevm_native* native;
+} sevm_symbol;
+
+struct SEVMModule {
+    SEVM* vm;
+    char* name;
+    uint8_t* code;
+    uint32_t code_length;
+    uint8_t* data;
+    uint32_t data_length;
+    uint8_t* names; /* host-owned copy of the data section holding symbol names */
+    sevm_symbol* symbols;
+    uint32_t symbol_count;
+    uint8_t* relocs;
+    uint32_t reloc_count;
+    sevm_range* readonly;
+    uint32_t readonly_count;
+    uint32_t code_slot, data_slot;
+    uint32_t entry_symbol;
+    SEVMModule* next;
+};
+
+/* ---- VM and CPU ------------------------------------------------------------ */
+
+typedef struct {
+    uint32_t key; /* ns << 16 | fn; 0 is never valid because ns 0 is reserved */
+    SEVM_HostFunc handler;
+    void* user;
+} sevm_syscall;
+
+struct sevm_native {
+    char* library;
+    char* name;
+    SEVM_HostFunc handler;
+    void* user;
+    sevm_native* next;
+};
+
+typedef struct sevm_frame sevm_frame;
+struct sevm_frame {
+    uint64_t r[256];
+    SEVMModule* module; /* NULL: host frame */
+    uint32_t pc;
+    uint8_t ret_reg;
+    uint8_t barrier; /* RET leaves the current interpreter loop */
+    uint32_t depth;
+    sevm_frame* prev;
+    sevm_frame* next; /* cached frame, reused by the next call */
+};
+
+typedef enum { SEVM_CPU_IDLE, SEVM_CPU_ACTIVE, SEVM_CPU_TRAPPED } sevm_cpu_state;
+
+struct SEVMCpu {
+    SEVM* vm;
+    sevm_frame* host;
+    sevm_frame* frame;
+    uint8_t* stack;
+    uint32_t stack_size;
+    sevm_cpu_state state;
+    uint32_t run_depth;      /* nested interpreter loops */
+    uint32_t observed_epoch; /* guarded by the VM lock */
+    int running;             /* guarded by the VM lock: may hold raw pointers */
+    int blocking;
+    int no_yield;
+    uint64_t nested_result;
+    int64_t exit_code;
+    SEVM_Status status;
+    void* user;
+    SEVMCpu *prev, *next;
+    char error[SEVM_ERROR_SIZE];
+};
+
+struct SEVM {
+    SEVM_Config config;
+    void* mutex;
+    sevm_mid* root[SEVM_ROOT_SIZE];
+    uint32_t next_slot;
+    uint32_t free_head, free_tail, free_count;
+    uint32_t slot_count;
+    uint32_t module_slot_floor; /* lowest id used by modules */
+    uint32_t epoch;             /* atomic read, written under the lock */
+    sevm_block* retired;
+    SEVMModule *modules, *modules_tail;
+    SEVMCpu* cpus;
+    sevm_syscall* syscalls;
+    uint32_t syscall_capacity, syscall_used;
+    sevm_native* natives;
+    SEVM_PanicHandler panic;
+    void* panic_user;
+    SEVM_ModuleResolver resolver;
+    void* resolver_user;
+    SEVM_SignatureVerifier verifier;
+    void* verifier_user;
+    int allow_unverified;
+    uint32_t stop; /* atomic */
+    int64_t stop_code;
+    char error[SEVM_ERROR_SIZE];
+};
+
+/* vm.c */
+void* sevm_alloc(SEVM* vm, size_t size);
+void* sevm_calloc(SEVM* vm, size_t size);
+void sevm_free(SEVM* vm, void* ptr);
+void sevm_lock(SEVM* vm);
+void sevm_unlock(SEVM* vm);
+SEVM_Status sevm_vm_error(SEVM* vm, SEVM_Status status, const char* format, ...);
+SEVM_Status sevm_cpu_error(SEVMCpu* cpu, SEVM_Status status, const char* format, ...);
+const sevm_syscall* sevm_find_syscall(const SEVM* vm, uint32_t key);
+
+/* memory.c */
+/* Returns the host address of [ptr, ptr + length) or NULL with *status set. */
+uint8_t* sevm_access(SEVMCpu* cpu, uint64_t ptr, uint64_t length, int write, SEVM_Status* status);
+sevm_block* sevm_lookup(const SEVM* vm, uint32_t slot);
+SEVM_Status sevm_publish(SEVM* vm, uint32_t slot, sevm_kind kind, uint8_t* base, uint32_t size,
+                         SEVMModule* module, SEVM_FreeMemHandler handler);
+void sevm_withdraw_now(SEVM* vm, uint32_t slot);
+uint64_t sevm_mem_alloc(SEVM* vm, uint64_t size);
+/* `cpu` (may be NULL) holds no raw guest pointers at this moment. */
+SEVM_Status sevm_mem_free(SEVM* vm, SEVMCpu* cpu, uint64_t ptr);
+SEVM_Status sevm_mem_realloc(SEVM* vm, SEVMCpu* cpu, uint64_t ptr, uint64_t size, uint64_t* out);
+void sevm_safepoint(SEVMCpu* cpu);
+void sevm_set_running(SEVMCpu* cpu, int running);
+void sevm_memory_destroy(SEVM* vm);
+
+/* loader.c */
+void sevm_module_destroy(SEVMModule* module);
+
+/* ops_math.c: return 0 if the combination is illegal, 2 for a division by zero */
+int sevm_math2(uint8_t op, uint8_t dtype, uint64_t l, uint64_t r, uint64_t* out);
+int sevm_math1(uint8_t op, uint8_t dtype, uint64_t v, uint64_t* out);
+int sevm_convert(uint8_t from, uint8_t to, uint64_t v, uint64_t* out);
+int sevm_compare(uint8_t op, uint8_t dtype, uint64_t l, uint64_t r, uint64_t* out);
+uint64_t sevm_canonical(uint8_t dtype, uint64_t v);
+uint32_t sevm_dtype_size(uint8_t dtype); /* 0 for void and invalid codes */
+
+/* interp.c */
+SEVM_Status sevm_trap(SEVMCpu* cpu, SEVM_Status status, const char* format, ...);
+SEVM_Status sevm_push_frame(SEVMCpu* cpu, SEVMModule* module, uint32_t pc, const uint64_t* args,
+                            uint32_t arg_count, uint8_t ret_reg, uint8_t barrier);
+SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit);
+void sevm_unwind(SEVMCpu* cpu);
+
+#endif

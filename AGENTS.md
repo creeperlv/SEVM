@@ -104,9 +104,27 @@ STATUS.md always shows the **newest** state, not a history; git has the history.
 
 ## Building and testing
 
-The build system does not exist yet (tasks F-02 and F-03). Whoever creates it replaces this section with the exact commands.
+C and C++ on Windows, from the repository root:
 
-Rules that apply from the start:
+```text
+cmake --preset msvc-x64
+cmake --build --preset msvc-x64
+ctest --preset msvc-x64
+```
+
+Linux, also from Windows through WSL. Copies the working tree to `~/.cache/sevm-verify`, builds it there and runs all tests with GCC, Clang, ASan/UBSan and TSan. Pass preset names to run only some:
+
+```text
+wsl -- sh scripts/verify-linux.sh
+```
+
+C#, on both platforms:
+
+```text
+dotnet test Sevm.slnx
+```
+
+Rules:
 
 - Run all tests on both verified platforms before marking a task done: Windows x64 with MSVC, and Linux x64 with GCC and Clang in WSL.
 - A bug fix starts with a test that fails.

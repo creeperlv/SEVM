@@ -28,12 +28,22 @@ namespace System
 
     public sealed class String
     {
-        public extern int Length { get; }
+        // STUB(S-001): implemented by CIL-06
+        public extern int Length
+        {
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.InternalCall)]
+            get;
+        }
     }
 
     public abstract class Array
     {
-        public extern int Length { get; }
+        // STUB(S-002): implemented by CIL-06
+        public extern int Length
+        {
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.InternalCall)]
+            get;
+        }
     }
 
     public delegate void Action();
@@ -95,7 +105,23 @@ namespace System.Runtime.CompilerServices
     public static class RuntimeHelpers
     {
         // Used by Roslyn when initializing constant arrays (e.g., new int[] { 1, 2, 3 })
-        public static void InitializeArray(System.Array array, System.RuntimeFieldHandle fldHandle) { }
+        // STUB(S-003): becomes a transpiler intrinsic in CIL-06
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern void InitializeArray(System.Array array, System.RuntimeFieldHandle fldHandle);
+    }
+
+    public enum MethodImplOptions
+    {
+        NoInlining = 0x0008,
+        AggressiveInlining = 0x0100,
+        InternalCall = 0x1000
+    }
+
+    [AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor, Inherited = false)]
+    public sealed class MethodImplAttribute : System.Attribute
+    {
+        public MethodImplOptions Value { get; }
+        public MethodImplAttribute(MethodImplOptions methodImplOptions) { Value = methodImplOptions; }
     }
 
     [AttributeUsage(AttributeTargets.All, Inherited = false)]

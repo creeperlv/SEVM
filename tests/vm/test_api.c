@@ -1,0 +1,294 @@
+#include "sevm_build.h"
+#include "sevm_test.h"
+
+static void version(void)
+{
+    CHECK_STR(SEVM_GetVersion(), "0.1.0");
+    CHECK_EQ(SEVM_GetAbiVersion(), SEVM_ABI_VERSION);
+    CHECK_STR(SEVM_StatusName(SEVM_ERR_TRAP), "SEVM_ERR_TRAP");
+    CHECK_STR(SEVM_StatusName(99), "unknown status");
+}
+
+static void config_checks(void)
+{
+    SEVM* vm;
+    SEVM_Config c;
+    memset(&c, 0, sizeof c);
+    CHECK_EQ(SEVM_CreateVMEx(&c, &vm), SEVM_ERR_INVALID_ARGUMENT); /* no struct_size */
+    CHECK(vm == NULL);
+    CHECK_EQ(SEVM_CreateVM(NULL), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_CreateVM(&vm), SEVM_OK);
+    CHECK_EQ(SEVM_SetSyscall(vm, 0, 1, NULL, NULL), SEVM_ERR_INVALID_ARGUMENT);
+    SEVM_DestroyVM(vm);
+    SEVM_DestroyVM(NULL);
+}
+
+/* fib(n), recursive, plus add(a, b) */
+static void build_fib(Mod* m)
+{
+    uint32_t fib;
+    m->name = "fib";
+    fib = mod_func(m, "fib");
+    op_set(m, 16, 2);
+    op(m, SEVM_OP_CMP, SEVM_CMP_LT, SEVM_T_INT32, 0, 16, 17);
+    op_u32(m, SEVM_OP_JMP_IF, 17, 1, 0, 16);
+    op_ret(m, 0);
+    op(m, SEVM_OP_MOV, 0, 18, 0, 0, 0);
+    op_set(m, 19, 1);
+    op(m, SEVM_OP_MATH2, SEVM_M2_SUB, SEVM_T_INT32, 18, 19, 0);
+    op_u32(m, SEVM_OP_CALL_SYM, 1, 20, 0, fib);
+    op(m, SEVM_OP_MATH2, SEVM_M2_SUB, SEVM_T_INT32, 18, 16, 0);
+    op_u32(m, SEVM_OP_CALL_SYM, 1, 21, 0, fib);
+    op(m, SEVM_OP_MATH2, SEVM_M2_ADD, SEVM_T_INT32, 20, 21, 0);
+    op_ret(m, 0);
+    mod_func(m, "add");
+    op(m, SEVM_OP_MATH2, SEVM_M2_ADD, SEVM_T_DOUBLE, 0, 1, 2);
+    op_ret(m, 2);
+    mod_func(m, "stack_text");
+    op_set(m, 1, SEVM_MAKE_PTR(SEVM_SLOT_STACK, 16));
+    op_set(m, 2, 0x6F6C6C6568u); /* "hello" */
+    op_mem(m, SEVM_OP_STORE, SEVM_T_UINT64, 1, 2, 0);
+    op_ret(m, 1);
+    mod_func(m, "crash");
+    op_mem(m, SEVM_OP_LOAD, SEVM_T_INT32, 0, 1, 24);
+    op_ret(m, 1);
+    mod_func(m, "outer");
+    op_u32(m, SEVM_OP_CALL_SYM, 1, 1, 0, 3);
+    op_ret(m, 1);
+    mod_func(m, "halts");
+    op_set(m, 0, (uint64_t)(int64_t)-7);
+    op(m, SEVM_OP_HALT, 0, 0, 0, 0, 0);
+}
+
+static int panics;
+static void on_panic(SEVMCpu* cpu, SEVM_Status status, const char* message, void* user)
+{
+    (void)cpu;
+    CHECK_EQ(status, SEVM_ERR_OUT_OF_BOUNDS);
+    CHECK(strstr(message, "null pointer") != NULL);
+    *(int*)user += 1;
+}
+
+static void calls(void)
+{
+    SEVM* vm;
+    SEVMCpu* cpu;
+    SEVMModule* module;
+    Mod m = { 0 };
+    char trace[256];
+    uint64_t text, ptr;
+    build_fib(&m);
+    CHECK_EQ(SEVM_CreateVM(&vm), SEVM_OK);
+    SEVM_SetPanicHandler(vm, on_panic, &panics);
+    CHECK_EQ(mod_load(vm, &m, &module), SEVM_OK);
+    CHECK_STR(SEVM_GetModuleName(module), "fib");
+    CHECK_EQ(SEVM_GetEntryPoint(module, &ptr), SEVM_ERR_UNRESOLVED_SYMBOL);
+    CHECK_EQ(SEVM_PrepareCall(vm, &cpu), SEVM_OK);
+
+    SEVM_SetRegValue_int32(cpu, 0, 15);
+    CHECK_EQ(SEVM_Call(cpu, "fib"), SEVM_OK);
+    CHECK_EQ(SEVM_GetRegValue_int32(cpu, 0), 610);
+
+    SEVM_SetRegValue_double(cpu, 0, 1.5);
+    SEVM_SetRegValue_double(cpu, 1, 2.25);
+    CHECK_EQ(SEVM_Call(cpu, "fib!add"), SEVM_OK);
+    CHECK(SEVM_GetRegValue_double(cpu, 0) == 3.75);
+
+    /* The result may point to the stack, which outlives the call. */
+    CHECK_EQ(SEVM_Call(cpu, "stack_text"), SEVM_OK);
+    text = SEVM_GetRegValue_uint64(cpu, 0);
+    CHECK_STR((const char*)SEVM_GetMemValuePtr(cpu, text), "hello");
+
+    CHECK_EQ(SEVM_Call(cpu, "missing"), SEVM_ERR_UNRESOLVED_SYMBOL);
+    CHECK_STR(SEVM_GetLastErrorCPU(cpu), "function 'missing' not found");
+
+    /* A trap keeps the CPU and its frames; the next call works again. */
+    SEVM_SetRegValue_uint64(cpu, 0, 0);
+    CHECK_EQ(SEVM_Call(cpu, "outer"), SEVM_ERR_OUT_OF_BOUNDS);
+    CHECK_EQ(panics, 1);
+    SEVM_GetStackTrace(cpu, trace, sizeof trace);
+    CHECK_STR(trace, "  at fib!crash+0x0\n  at fib!outer+0x0\n");
+    CHECK_EQ(SEVM_GetStackTrace(cpu, trace, 5), 38);
+    SEVM_SetRegValue_int32(cpu, 0, 10);
+    CHECK_EQ(SEVM_Call(cpu, "fib"), SEVM_OK);
+    CHECK_EQ(SEVM_GetRegValue_int32(cpu, 0), 55);
+
+    CHECK_EQ(SEVM_Call(cpu, "halts"), SEVM_OK);
+    CHECK_EQ(SEVM_GetExitCode(cpu), -7);
+
+    SEVM_DestroyVM_CPU(cpu);
+    SEVM_DestroyVM(vm);
+    mod_free(&m);
+}
+
+static void step_and_run(void)
+{
+    SEVM* vm;
+    SEVMCpu* cpu;
+    Mod m = { 0 };
+    uint64_t ptr;
+    int steps = 0;
+    build_fib(&m);
+    SEVM_CreateVM(&vm);
+    CHECK_EQ(mod_load(vm, &m, NULL), SEVM_OK);
+    CHECK_EQ(SEVM_PrepareCall(vm, &cpu), SEVM_OK);
+    CHECK_EQ(SEVM_FindSymbol(vm, "add", &ptr), SEVM_OK);
+    CHECK_EQ(SEVM_BeginCall(cpu, ptr), SEVM_OK);
+    CHECK_EQ(SEVM_BeginCall(cpu, ptr), SEVM_ERR_INVALID_ARGUMENT);
+    while (SEVM_Step(cpu) == SEVM_OK)
+        steps++;
+    CHECK_EQ(steps, 1); /* the second instruction finishes */
+    CHECK_EQ(SEVM_Step(cpu), SEVM_HALTED);
+    SEVM_FindSymbol(vm, "fib", &ptr);
+    SEVM_SetRegValue_int32(cpu, 0, 20);
+    CHECK_EQ(SEVM_BeginCall(cpu, ptr), SEVM_OK);
+    steps = 0;
+    while (SEVM_Run(cpu, 5000) == SEVM_OK)
+        steps++;
+    CHECK(steps > 10);
+    CHECK_EQ(SEVM_GetRegValue_int32(cpu, 0), 6765);
+    CHECK_EQ(SEVM_BeginCall(cpu, 5), SEVM_ERR_INVALID_ARGUMENT);
+    SEVM_DestroyVM(vm); /* also destroys the CPU */
+    mod_free(&m);
+}
+
+/* ---- Host functions, coroutines ---- */
+
+static SEVM_Status host_yield(SEVMCpu* cpu, uint16_t ns, uint16_t fn, const uint64_t* args,
+                              uint8_t argc, uint64_t* ret, void* user)
+{
+    (void)cpu; (void)ns; (void)fn; (void)argc;
+    *(uint64_t*)user = args[0];
+    *ret = args[0] + 1;
+    return SEVM_YIELDED;
+}
+
+static void coroutines(void)
+{
+    SEVM* vm;
+    SEVMCpu *a, *b;
+    Mod m = { 0 };
+    uint64_t seen = 0;
+    m.name = "co";
+    mod_func(&m, "count"); /* yields r0, r0 + 1, r0 + 2, then returns */
+    op_sys(&m, 1, 0, 0x100, 1);
+    op_sys(&m, 1, 0, 0x100, 1);
+    op_sys(&m, 1, 0, 0x100, 1);
+    op_ret(&m, 0);
+    SEVM_CreateVM(&vm);
+    SEVM_SetSyscall(vm, 0x100, 1, host_yield, &seen);
+    CHECK_EQ(mod_load(vm, &m, NULL), SEVM_OK);
+    SEVM_PrepareCall(vm, &a);
+    SEVM_PrepareCall(vm, &b);
+    SEVM_SetRegValue_int64(a, 0, 10);
+    SEVM_SetRegValue_int64(b, 0, 20);
+    CHECK_EQ(SEVM_CallCoroutine(a, "count"), SEVM_YIELDED);
+    CHECK_EQ(seen, 10);
+    CHECK_EQ(SEVM_CallCoroutine(b, "count"), SEVM_YIELDED);
+    CHECK_EQ(seen, 20);
+    CHECK_EQ(SEVM_Run(a, 0), SEVM_YIELDED);
+    CHECK_EQ(seen, 11);
+    CHECK_EQ(SEVM_Run(b, 0), SEVM_YIELDED);
+    CHECK_EQ(seen, 21);
+    CHECK_EQ(SEVM_Run(a, 0), SEVM_YIELDED);
+    CHECK_EQ(SEVM_Run(a, 0), SEVM_HALTED);
+    CHECK_EQ(SEVM_GetRegValue_int64(a, 0), 13);
+    SEVM_DestroyVM_CPU(b); /* a suspended CPU can be destroyed */
+    /* SEVM_Call cannot be resumed, so yielding traps. */
+    CHECK_EQ(SEVM_Call(a, "count"), SEVM_ERR_TRAP);
+    SEVM_DestroyVM(vm);
+    mod_free(&m);
+}
+
+static SEVM_Status host_apply(SEVMCpu* cpu, uint16_t ns, uint16_t fn, const uint64_t* args,
+                              uint8_t argc, uint64_t* ret, void* user)
+{
+    uint64_t value = args[1];
+    (void)ns; (void)fn; (void)argc; (void)user;
+    return SEVM_CallNested(cpu, args[0], &value, 1, ret);
+}
+
+static SEVM_Status host_stop(SEVMCpu* cpu, uint16_t ns, uint16_t fn, const uint64_t* args,
+                             uint8_t argc, uint64_t* ret, void* user)
+{
+    (void)ns; (void)fn; (void)argc; (void)user; (void)ret;
+    SEVM_RequestStop(SEVM_GetVM(cpu), (int64_t)args[0]);
+    return SEVM_OK;
+}
+
+static SEVM_Status host_fail(SEVMCpu* cpu, uint16_t ns, uint16_t fn, const uint64_t* args,
+                             uint8_t argc, uint64_t* ret, void* user)
+{
+    (void)cpu; (void)ns; (void)fn; (void)args; (void)argc; (void)ret; (void)user;
+    return SEVM_ERR_OUT_OF_BOUNDS;
+}
+
+static void nested_calls(void)
+{
+    SEVM* vm;
+    SEVMCpu* cpu;
+    Mod m = { 0 };
+    uint32_t recurse, halt;
+    m.name = "nest";
+    mod_func(&m, "twice");
+    op(&m, SEVM_OP_MATH2, SEVM_M2_ADD, SEVM_T_INT64, 0, 0, 1);
+    op_ret(&m, 1);
+    mod_func(&m, "main"); /* apply(twice, 21) */
+    op_u32(&m, SEVM_OP_LOAD_SYM, 0, 0, 0, 0);
+    op_set(&m, 1, 21);
+    op_sys(&m, 2, 5, 0x100, 2);
+    op_ret(&m, 5);
+    recurse = mod_func(&m, "recurse"); /* apply(recurse, 0) without end */
+    op_u32(&m, SEVM_OP_LOAD_SYM, 0, 0, 0, recurse);
+    op_sys(&m, 2, 5, 0x100, 2);
+    op_ret(&m, 5);
+    halt = mod_func(&m, "halt");
+    op(&m, SEVM_OP_HALT, 0, 0, 0, 0, 0);
+    mod_func(&m, "nested_halt");
+    op_u32(&m, SEVM_OP_LOAD_SYM, 0, 0, 0, halt);
+    op_set(&m, 1, 9);
+    op_sys(&m, 2, 5, 0x100, 2);
+    op_u32(&m, SEVM_OP_JMP, 0, 0, 0, 0);
+    mod_func(&m, "stop");
+    op_set(&m, 0, 33);
+    op_sys(&m, 1, 5, 0x100, 3);
+    op_u32(&m, SEVM_OP_JMP, 0, 0, 0, 0);
+    mod_func(&m, "fail");
+    op_sys(&m, 0, 5, 0x100, 4);
+    op_ret(&m, 5);
+    mod_func(&m, "unknown");
+    op_sys(&m, 0, 5, 0x100, 99);
+    op_ret(&m, 5);
+
+    SEVM_CreateVM(&vm);
+    SEVM_SetSyscall(vm, 0x100, 2, host_apply, NULL);
+    SEVM_SetSyscall(vm, 0x100, 3, host_stop, NULL);
+    SEVM_SetSyscall(vm, 0x100, 4, host_fail, NULL);
+    CHECK_EQ(mod_load(vm, &m, NULL), SEVM_OK);
+    SEVM_PrepareCall(vm, &cpu);
+    CHECK_EQ(SEVM_Call(cpu, "main"), SEVM_OK);
+    CHECK_EQ(SEVM_GetRegValue_int64(cpu, 0), 42);
+    CHECK_EQ(SEVM_Call(cpu, "recurse"), SEVM_ERR_TRAP);
+    CHECK(strstr(SEVM_GetLastErrorCPU(cpu), "stack overflow") != NULL);
+    CHECK_EQ(SEVM_Call(cpu, "nested_halt"), SEVM_OK);
+    CHECK_EQ(SEVM_GetExitCode(cpu), 9);
+    CHECK_EQ(SEVM_Call(cpu, "fail"), SEVM_ERR_OUT_OF_BOUNDS);
+    CHECK_EQ(SEVM_Call(cpu, "unknown"), SEVM_ERR_TRAP);
+    CHECK_STR(SEVM_GetLastErrorCPU(cpu), "unknown syscall 0x0100:0x0063");
+    CHECK_EQ(SEVM_CallNested(cpu, 0, NULL, 0, NULL), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_Call(cpu, "stop"), SEVM_OK);
+    CHECK_EQ(SEVM_GetExitCode(cpu), 33);
+    SEVM_DestroyVM(vm);
+    mod_free(&m);
+}
+
+int main(void)
+{
+    RUN(version);
+    RUN(config_checks);
+    RUN(calls);
+    RUN(step_and_run);
+    RUN(coroutines);
+    RUN(nested_calls);
+    return TEST_RESULT();
+}

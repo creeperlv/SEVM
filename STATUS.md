@@ -1,19 +1,19 @@
 # SEVM Status
 
-**Last updated:** 2026-12-20 · **Current phase:** 0, Foundations (started) · **Next task:** F-01 (in progress)
+**Last updated:** 2026-12-21 · **Current phase:** 1, VM · **Next task:** VM-13 stress test, VM-14, VM-15, then ASM-01
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
 ## Summary
 
-The design documents and the implementation plan exist. Nothing is executable yet: there is no VM, assembler, runtime or transpiler code. The only code is `src/tools/SevmCore`, a small set of .NET type declarations.
+The VM core works: loader, interpreter, memory, modules, calls, coroutines and the C API are implemented and tested. Open in the VM are the concurrency stress test, fuzzing and benchmarks. There is no assembler, runtime or transpiler yet.
 
 ## Phases
 
 | Phase | State | Tasks done |
 | :--- | :--- | :--- |
-| 0 Foundations | Started | 0 / 5 (F-05 withdrawn) |
-| 1 VM | Not started | 0 / 15 |
+| 0 Foundations | Started | 4 / 5 (F-05 withdrawn) |
+| 1 VM | Started | 12 / 15 |
 | 2 ASM | Not started | 0 / 7 |
 | 3 URT (POSIX, then FFI) | Not started | 0 / 15 |
 | 4 CIL transpiler and limited BCL | Not started | 0 / 14 |
@@ -26,18 +26,16 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 | Task | State | Notes |
 | :--- | :--- | :--- |
-| F-01 Write decisions into the specs | doing | In the specs: D-01, D-03, D-04, D-19, D-22, D-23, D-24, D-30. Missing: the rest, including the D-20 API list and `URT-SYSCALLS.md` |
-| F-02 CMake project | todo | |
-| F-03 C# solution | todo | |
-| F-04 Stub check script | todo | Until then compare with `git grep "STUB(S-" -- src` by hand |
-| F-05 CI | withdrawn | Owner decision: no GitHub Actions workflow |
-| F-06 C test harness | todo | |
+| F-03 C# solution | doing | `Sevm.slnx` builds; the first test project comes with ASM-01 |
+| VM-01 to VM-12 | done | |
+| VM-13 Concurrency | doing | Implemented, the stress test is missing |
+| VM-14 Fuzzing | todo | |
+| VM-15 Benchmarks | todo | |
 
 ## Next steps
 
-1. Owner reviews the remaining proposals below.
-2. Finish F-01, then F-02, F-03 and F-06, then F-04.
-3. Start VM-01.
+1. VM-13 stress test, VM-14, VM-15.
+2. ASM-01.
 
 ## Decisions
 
@@ -67,20 +65,16 @@ Rules: [AGENTS.md](AGENTS.md#stubs). Next free ID: **S-004**.
 
 | ID | Location | Missing | Replaced by |
 | :--- | :--- | :--- | :--- |
-| S-001 | `src/tools/SevmCore/SystemPrimitives.cs`, `String.Length` | `extern` without an implementation | CIL-06 |
-| S-002 | `src/tools/SevmCore/SystemPrimitives.cs`, `Array.Length` | `extern` without an implementation | CIL-06 |
-| S-003 | `src/tools/SevmCore/SystemPrimitives.cs`, `RuntimeHelpers.InitializeArray` | Empty body. **Breaks the "fail loudly" rule** | CIL-06, as a transpiler intrinsic |
-
-These three were there before the stub rules and have no `STUB(S-nnn)` markers in the source yet. F-04 adds them.
+| S-001 | `src/tools/SevmCore/SystemPrimitives.cs`, `String.Length` | Declaration only, rejected by any real use | CIL-06 |
+| S-002 | `src/tools/SevmCore/SystemPrimitives.cs`, `Array.Length` | Declaration only, rejected by any real use | CIL-06 |
+| S-003 | `src/tools/SevmCore/SystemPrimitives.cs`, `RuntimeHelpers.InitializeArray` | Declaration only | CIL-06, as a transpiler intrinsic |
 
 ## Verified platforms
 
-No product code exists, so nothing has been verified.
-
 | Platform | Build | Tests |
 | :--- | :--- | :--- |
-| Windows x64 | – | – |
-| Linux x64 (WSL) | – | – |
+| Windows x64 | MSVC 14.52 | All pass |
+| Linux x64 (WSL) | GCC 14.2, Clang 19 | All pass, also with ASan/UBSan and TSan |
 | All other Tier-1 platforms | Not verified for now | Not verified for now |
 
 Tools found on the current development machine:
@@ -90,5 +84,4 @@ Tools found on the current development machine:
 
 ## Known problems
 
-- `SevmCore` builds with three warnings: CS0626 twice (S-001, S-002) and CS8021, missing `RuntimeMetadataVersion` (F-03).
 - Programs compiled against `SevmCore` cannot use string indexing, string `+`, or `foreach` over arrays yet, because the required declarations are missing (CIL-06, CIL-10).

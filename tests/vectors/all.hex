@@ -1,0 +1,51 @@
+# Golden vector, derived by hand from DESIGN.md and INSTRUCTIONS.md.
+# Contains every instruction, symbol flag and relocation form once.
+# '#' starts a comment.
+53 45 56 4D                                  # "SEVM"
+01 00 00 00                                  # format version 1
+03 00 00 00 76 65 63                         # module name "vec"
+01 00 00 00 61                               # author "a"
+03 00 00 00 31 2E 30                         # version "1.0"
+00 00 00 00                                  # license ""
+00 00 00 00                                  # url ""
+00                                           # not signed
+B0 00 00 00 00 00 00 00                      # code length 0xB0
+23 00 00 00 00 00 00 00                      # data length 0x23
+# code
+11 00 08 00 00 00 00 00 2A 00 00 00 00 00 00 00  # 0x00 set.int64 $0 42
+25 00 00 00 00 00 00 00                      # 0x10 ret $0
+00 00 00 00 00 00 00 00                      # 0x18 nop
+01 01 03 01 02 03 00 00                      # 0x20 math2 add int32 $1 $2 $3
+02 04 0A 04 05 00 00 00                      # 0x28 math1 sqrt double $4 $5
+03 05 09 06 07 00 00 00                      # 0x30 cvt uint8 single $6 $7
+0F 00 00 00 00 00 00 00                      # 0x38 halt
+10 08 09 00 00 00 00 00                      # 0x40 mov $8 $9
+12 0A 00 00 02 00 00 00                      # 0x48 sym $10 msg
+13 02 0A 0B FE FF 00 00                      # 0x50 load int16 $10 $11 -2
+14 0B 0A 0B 08 00 00 00                      # 0x58 store memptr $10 $11 8
+15 0C 0D 00 00 00 00 00                      # 0x60 alloc $12 $13
+16 0D 00 00 00 00 00 00                      # 0x68 free $13
+17 01 02 03 00 00 00 00                      # 0x70 memcpy $1 $2 $3
+18 01 02 03 00 00 00 00                      # 0x78 realloc $1 $2 $3
+20 06 08 01 02 03 00 00                      # 0x80 cmp gte uint64 $1 $2 $3
+21 00 00 00 78 FF FF FF                      # 0x88 jmp -0x88
+22 03 01 00 08 00 00 00                      # 0x90 jz $3 +8
+23 02 04 00 01 00 00 00                      # 0x98 call 2 $4 helper
+24 10 05 06 00 00 00 00                      # 0xA0 callptr 16 $5 $6
+26 03 07 00 02 01 04 03                      # 0xA8 syscall 3 $7 0x0102 0x0304
+# data
+6D 61 69 6E 00                               # 0x00 "main"
+68 65 6C 70 65 72 00                         # 0x05 "helper"
+6D 73 67 00                                  # 0x0C "msg"
+00 00 00 00 00 00 00 00                      # 0x10 pointer to helper
+0C 00 00 00 00 00 00 00                      # 0x18 pointer into this section: offset 12 in bytes 0-3
+68 69 00                                     # 0x20 "hi"
+# symbols
+03 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 02 00 0A 00 FF FF FF FF 00 00 00 00 00 00 00 00 18 00 00 00 00 00 00 00  # main: function, export | entry
+05 00 00 00 00 00 00 00 02 00 01 00 FF FF FF FF 18 00 00 00 00 00 00 00 98 00 00 00 00 00 00 00  # helper: function, local
+0C 00 00 00 00 00 00 00 03 00 11 00 FF FF FF FF 20 00 00 00 00 00 00 00 03 00 00 00 00 00 00 00  # msg: global, local | readonly
+# relocations
+02 00 00 00 00 00 00 00
+10 00 00 00 01 00 00 00 00 00 00 00          # data 0x10 = helper
+18 00 00 00 FF FF FF FF 01 00 00 00          # data 0x18 = own data section, addend 1

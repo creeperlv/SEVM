@@ -1,0 +1,27 @@
+{
+  "version": 6,
+  "configurePresets": [
+    { "name": "msvc-x64", "generator": "Visual Studio 18 2026", "architecture": "x64", "binaryDir": "${sourceDir}/build/msvc-x64",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
+    { "name": "gcc", "binaryDir": "${sourceDir}/build/gcc", "cacheVariables": { "CMAKE_C_COMPILER": "gcc", "CMAKE_CXX_COMPILER": "g++", "CMAKE_BUILD_TYPE": "Release" } },
+    { "name": "clang", "binaryDir": "${sourceDir}/build/clang", "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++", "CMAKE_BUILD_TYPE": "Release" } },
+    { "name": "asan-ubsan", "inherits": "clang", "binaryDir": "${sourceDir}/build/asan", "cacheVariables": { "SEVM_SANITIZE": "ON", "CMAKE_BUILD_TYPE": "RelWithDebInfo" } },
+    { "name": "tsan", "inherits": "clang", "binaryDir": "${sourceDir}/build/tsan", "cacheVariables": { "SEVM_SANITIZE_THREAD": "ON", "CMAKE_BUILD_TYPE": "RelWithDebInfo" } },
+    { "name": "fuzz", "inherits": "asan-ubsan", "binaryDir": "${sourceDir}/build/fuzz", "cacheVariables": { "SEVM_FUZZ": "ON" } }
+  ],
+  "buildPresets": [
+    { "name": "msvc-x64", "configurePreset": "msvc-x64", "configuration": "Release" },
+    { "name": "gcc", "configurePreset": "gcc" },
+    { "name": "clang", "configurePreset": "clang" },
+    { "name": "asan-ubsan", "configurePreset": "asan-ubsan" },
+    { "name": "tsan", "configurePreset": "tsan" },
+    { "name": "fuzz", "configurePreset": "fuzz" }
+  ],
+  "testPresets": [
+    { "name": "msvc-x64", "configurePreset": "msvc-x64", "configuration": "Release", "output": { "outputOnFailure": true } },
+    { "name": "gcc", "configurePreset": "gcc", "output": { "outputOnFailure": true } },
+    { "name": "clang", "configurePreset": "clang", "output": { "outputOnFailure": true } },
+    { "name": "asan-ubsan", "configurePreset": "asan-ubsan", "output": { "outputOnFailure": true } },
+    { "name": "tsan", "configurePreset": "tsan", "output": { "outputOnFailure": true } }
+  ]
+}
