@@ -266,7 +266,7 @@ sevmasm asm <in.sevmasm> -o <out.sevo>
 sevmasm link <in.sevo>... -o <out.sevm> [--name --author --version --license --url --entry --strip-locals]
 sevmasm build <in.sevmasm>... -o <out.sevm>      asm + link
 sevmasm disasm <file> [-o <out.sevmasm>]
-sevmasm inspect <file>                           headers, symbols, relocations, warnings
+sevmasm inspect <file> [--verify]                headers, symbols, relocations, warnings, signature
 ```
 
 ### 6.1 Language

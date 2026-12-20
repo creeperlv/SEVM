@@ -92,7 +92,7 @@ The format of binary should be:
 | CodeSign Section Length | 4 bytes, uint32 | as in bytes|
 | CodeSign Data | <CodeSign Section Length> | Including the DER-encoded X.509 certificate, hash, etc. |
 
-CodeSign will hash everything from header to the byte before code signature section (before `CodeSign Section Length`). The data is a detached CMS `SignedData` with SHA-256. The VM passes both to the verifier the host has installed. Without a verifier, signed modules are rejected unless the host allows unverified signatures.
+CodeSign will hash everything from header to the byte before code signature section (before `CodeSign Section Length`). The data is a detached CMS `SignedData` with SHA-256 (DER), with one signer (RSA PKCS#1 v1.5 or ECDSA) and only its certificate. The signed attributes contain the content type, the digest and the hash of the certificate (`signing-certificate-v2`), so a change anywhere in the file is detected. The VM passes both to the verifier the host has installed. Without a verifier, signed modules are rejected unless the host allows unverified signatures.
 
 Executables and libraries use the extension `.sevm`, object files `.sevo`. A module's `Module Name` must equal the name under which other modules import it.
 

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Sevm.Format;
@@ -11,6 +13,7 @@ public static class Program
 
         --name --author --version --license --url <text>   metadata of the module
         --strip-locals                                      remove the names of internal functions
+        --sign <file.pfx>, --sign-password <password>       sign the module
         --dump-asm                                          also write <output>.sevmasm
         """;
 
@@ -26,6 +29,11 @@ public static class Program
         {
             Console.Error.WriteLine($"error: {e.Message}\n\n{Usage}");
             return 2;
+        }
+        catch (CryptographicException e)
+        {
+            Console.Error.WriteLine($"error: cannot sign: {e.Message}");
+            return 1;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or BadImageFormatException)
         {
@@ -46,7 +54,7 @@ public static class Program
                 strip = true;
             else if (a == "--dump-asm")
                 dump = true;
-            else if (a is "-o" or "--name" or "--author" or "--version" or "--license" or "--url")
+            else if (a is "-o" or "--name" or "--author" or "--version" or "--license" or "--url" or "--sign" or "--sign-password")
                 options[a] = ++i < args.Length ? args[i] : throw new UsageException($"{a} needs a value");
             else if (a.StartsWith('-'))
                 throw new UsageException($"unknown option {a}");
@@ -57,6 +65,10 @@ public static class Program
         }
         if (input == null)
             throw new UsageException("no input file");
+        if (options.ContainsKey("--sign-password") && !options.ContainsKey("--sign"))
+            throw new UsageException("--sign-password needs --sign");
+        using X509Certificate2? certificate = options.TryGetValue("--sign", out string? pfx)
+            ? LoadCertificate(pfx, options.GetValueOrDefault("--sign-password")) : null;
 
         var diagnostics = new Diagnostics();
         SefFile? file = Translate(input, diagnostics);
@@ -72,11 +84,20 @@ public static class Program
         if (strip)
             file.StripLocals();
         file.AppendNames();
+        if (certificate != null)
+            Signing.Sign(file, certificate);
         string output = options.GetValueOrDefault("-o") ?? Path.ChangeExtension(input, ".sevm");
         File.WriteAllBytes(output, file.ToBytes());
         if (dump)
             File.WriteAllText(Path.ChangeExtension(output, ".sevmasm"), Disassembler.Run(file));
         return 0;
+    }
+
+    private static X509Certificate2 LoadCertificate(string path, string? password)
+    {
+        /* Without this flag, Windows writes the key to the disk. macOS does not know the flag. */
+        X509KeyStorageFlags flags = OperatingSystem.IsMacOS() ? X509KeyStorageFlags.DefaultKeySet : X509KeyStorageFlags.EphemeralKeySet;
+        return X509CertificateLoader.LoadPkcs12(File.ReadAllBytes(path), password, flags);
     }
 
     /// <summary>Returns a file without names in its data section, or null after errors.</summary>

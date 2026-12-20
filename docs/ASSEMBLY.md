@@ -174,7 +174,7 @@ sevmasm asm <in.sevmasm> -o <out.sevo>
 sevmasm link <in.sevo>... -o <out.sevm> [--name --author --version --license --url --entry <text>] [--strip-locals]
 sevmasm build <in.sevmasm|in.sevo>... -o <out.sevm> [link options]
 sevmasm disasm <file> [-o <out.sevmasm>]
-sevmasm inspect <file>
+sevmasm inspect <file> [--verify]
 ```
 
 The module name is `--name`, or the first `module name` of the inputs, or the name of the output file. `--strip-locals` removes local symbols, and the names of those that are still needed. Assembling the output of `disasm` gives the same bytes again.

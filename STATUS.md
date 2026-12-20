@@ -1,12 +1,12 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 4, CIL transpiler · **Next task:** CIL-12
+**Last updated:** 2026-12-21 · **Current phase:** 4, CIL transpiler · **Next task:** CIL-13
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
 ## Summary
 
-The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs that use the limited BCL; signing is missing.
+The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs that use the limited BCL, and signs modules.
 
 ## Phases
 
@@ -16,7 +16,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 1 VM | Done | 15 / 15 |
 | 2 ASM | Done | 7 / 7 |
 | 3 URT (POSIX, then FFI) | Done | 15 / 15 |
-| 4 CIL transpiler and limited BCL | In progress | 12 / 14 |
+| 4 CIL transpiler and limited BCL | In progress | 13 / 14 |
 | 5 Bindings | Not started | 0 / 6 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
@@ -26,13 +26,12 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 | Task | State | Notes |
 | :--- | :--- | :--- |
-| CIL-01 to CIL-11, CIL-14 | done | |
-| CIL-12 | todo | `--sign`, `sevmasm inspect --verify` |
+| CIL-01 to CIL-12, CIL-14 | done | |
 | CIL-13 | doing | Hello World exists. More samples and the user guide are missing |
 
 ## Next steps
 
-1. CIL-12 signing, CIL-13 samples and guide.
+1. CIL-13 samples and guide.
 2. Phase 5, starting with the ABI freeze (BND-01).
 
 ## Decisions

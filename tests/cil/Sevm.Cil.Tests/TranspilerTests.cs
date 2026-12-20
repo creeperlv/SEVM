@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
 using Sevm.Cil;
 using Sevm.Format;
@@ -121,8 +123,82 @@ public class TranspilerTests
         });
     }
 
+    private static byte[] NewCertificate(bool rsa, string password)
+    {
+        using RSA r = RSA.Create(2048);
+        using ECDsa e = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        CertificateRequest request = rsa ? new("CN=SEVM test", r, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+            : new("CN=SEVM test", e, HashAlgorithmName.SHA256);
+        using X509Certificate2 c = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        return c.Export(X509ContentType.Pfx, password);
+    }
+
+    private static bool Verifies(byte[] bytes)
+    {
+        try
+        {
+            using X509Certificate2 c = Signing.Verify(SefFile.Read(bytes));
+            return true;
+        }
+        catch (Exception e) when (e is SefException or CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASignedModuleVerifiesUntilAByteChanges(bool rsa)
+    {
+        var (result, errors) = Run(dir =>
+        {
+            File.WriteAllBytes(Path.Combine(dir, "key.pfx"), NewCertificate(rsa, "secret"));
+            return [Program("hosted", "cil-hosted"), "-o", Path.Combine(dir, "a.sevm"), "--sign", Path.Combine(dir, "key.pfx"), "--sign-password", "secret"];
+        }, dir =>
+        {
+            string path = Path.Combine(dir, "a.sevm");
+            byte[] bytes = File.ReadAllBytes(path);
+            Assert.True(Verifies(bytes));
+            Assert.Equal(0, Asm.Program.Main(["inspect", "--verify", path]));
+            /* Every byte of the signature, and a part of the others */
+            int signature = bytes.Length - SefFile.Read(bytes).Signature!.Length - 4;
+            for (int i = 0; i < bytes.Length; i += i < signature ? 7 : 1)
+                foreach (byte change in (byte[])[1, 0x80, 0xFF])
+                {
+                    if (i < signature && change != 1)
+                        continue;
+                    bytes[i] ^= change;
+                    Assert.False(Verifies(bytes), $"byte {i} of {bytes.Length}, signature at {signature}, change {change}");
+                    bytes[i] ^= change;
+                }
+            bytes[^1] ^= 1;
+            File.WriteAllBytes(path, bytes);
+            Assert.Equal(1, Asm.Program.Main(["inspect", "--verify", path]));
+        });
+        Assert.Equal("", errors);
+        Assert.Equal(0, result);
+    }
+
+    [Fact]
+    public void SigningNeedsTheRightPassword()
+    {
+        var (result, errors) = Run(dir =>
+        {
+            File.WriteAllBytes(Path.Combine(dir, "key.pfx"), NewCertificate(false, "secret"));
+            return [Program("hosted", "cil-hosted"), "-o", Path.Combine(dir, "a.sevm"), "--sign", Path.Combine(dir, "key.pfx"), "--sign-password", "wrong"];
+        }, dir => Assert.False(File.Exists(Path.Combine(dir, "a.sevm"))));
+        Assert.Equal(1, result);
+        Assert.StartsWith("error: cannot sign", errors);
+    }
+
+    [Fact]
+    public void AnUnsignedModuleDoesNotVerify() =>
+        Assert.Throws<CryptographicException>(() => Signing.Verify(Translate(Program("hosted", "cil-hosted"))));
+
     [Theory]
     [InlineData("no input", "")]
+    [InlineData("needs --sign", "x.dll --sign-password x")]
     [InlineData("unknown option --what", "x.dll --what")]
     [InlineData("--name needs a value", "x.dll --name")]
     [InlineData("can be only one input", "x.dll y.dll")]

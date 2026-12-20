@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Sevm.Format;
 
@@ -10,7 +12,7 @@ public static class Program
         sevmasm link <in.sevo>... -o <out.sevm> [options]
         sevmasm build <in.sevmasm|in.sevo>... -o <out.sevm> [options]
         sevmasm disasm <file> [-o <out.sevmasm>]
-        sevmasm inspect <file>
+        sevmasm inspect <file> [--verify]
 
         link options: --name --author --version --license --url --entry <text>, --strip-locals
         """;
@@ -47,12 +49,14 @@ public static class Program
         string command = args[0];
         var inputs = new List<string>();
         var options = new Dictionary<string, string>();
-        bool strip = false;
+        bool strip = false, verify = false;
         for (int i = 1; i < args.Length; i++)
         {
             string a = args[i];
             if (a == "--strip-locals")
                 strip = true;
+            else if (a == "--verify")
+                verify = true;
             else if (a is "-o" or "--name" or "--author" or "--version" or "--license" or "--url" or "--entry")
                 options[a] = ++i < args.Length ? args[i] : throw new UsageException($"{a} needs a value");
             else if (a.StartsWith('-'))
@@ -65,6 +69,8 @@ public static class Program
         bool links = command is "link" or "build";
         if (!links && (inputs.Count > 1 || strip || options.Keys.Any(k => k != "-o")))
             throw new UsageException($"{command} takes one input file and no link options");
+        if (verify && command != "inspect")
+            throw new UsageException("--verify belongs to inspect");
         string Output() => options.GetValueOrDefault("-o") ?? throw new UsageException("-o is missing");
         switch (command)
         {
@@ -113,10 +119,36 @@ public static class Program
                 return 0;
             }
             case "inspect":
-                Write(Inspector.Run(ReadFile(inputs[0])));
-                return 0;
+            {
+                SefFile f = ReadFile(inputs[0]);
+                Write(Inspector.Run(f));
+                return verify ? Verify(f) : 0;
+            }
             default:
                 throw new UsageException($"unknown command {command}");
+        }
+    }
+
+    private static int Verify(SefFile f)
+    {
+        try
+        {
+            using X509Certificate2 c = Signing.Verify(f);
+            Write($"""
+
+                verified    the module is as signed; whether to trust the certificate is not checked
+                  subject   {c.Subject}
+                  issuer    {c.Issuer}
+                  valid     {c.NotBefore.ToUniversalTime():yyyy-MM-dd} to {c.NotAfter.ToUniversalTime():yyyy-MM-dd}
+                  sha256    {c.GetCertHashString(HashAlgorithmName.SHA256)}
+
+                """.ReplaceLineEndings("\n"));
+            return 0;
+        }
+        catch (CryptographicException e)
+        {
+            Console.Error.WriteLine($"error: {e.Message}");
+            return 1;
         }
     }
 

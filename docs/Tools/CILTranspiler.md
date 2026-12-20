@@ -294,8 +294,8 @@ sevmciltc <input.dll> -o <output.sevm> [options]
 | `--url <string>` | Sets URL metadata field. |
 | `--strip-locals` | Omits `SYM_FLAG_LOCAL` symbols from the Symbol Table for smaller release binaries. |
 | `--sign <pfx_path>` | Signs the generated `.sevm` binary with an X.509 certificate and sets `IsCodeSigned = 1`. |
-| `--sign-password <pw>` | Password for the `.pfx` signing certificate. |
-| `--dump-asm` | Emits human-readable `.sevmasm` disassembly alongside the binary for debugging. |
+| `--sign-password <pw>` | Password for the `.pfx` signing certificate. `sevmasm inspect --verify` checks the result. |
+| `--dump-asm` | Emits human-readable `.sevmasm` disassembly alongside the binary for debugging. It assembles to the same binary, without a signature. |
 
 
 ## Native P/Invoke Binding (`[SevmDllImport]` / `[DllImport]`)
