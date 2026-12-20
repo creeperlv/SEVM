@@ -170,7 +170,7 @@ The authoritative declarations are in [sevm.h](../src/SEVM/include/sevm.h). Hand
 | Host functions | `SEVM_SetSyscall`, `SEVM_RegisterNative` (`SYM_NATIVE`) |
 | Modules | `SEVM_LoadModule`, `SEVM_SetModuleResolverFunc`, `SEVM_SetSignatureVerifier`, `SEVM_GetModuleName`, `SEVM_GetEntryPoint`, `SEVM_FindSymbol` |
 | CPUs | `SEVM_CreateVM_CPU` (no stack), `SEVM_PrepareCall` (with the default stack), `SEVM_PrepareCallEx`, `SEVM_DestroyVM_CPU`, `SEVM_GetLastErrorCPU`, `SEVM_GetStackTrace` |
-| Calls | `SEVM_Call`, `SEVM_CallPtr`, `SEVM_CallCoroutine`, `SEVM_CallNested`, `SEVM_BeginCall`, `SEVM_Step`, `SEVM_Run`, `SEVM_GetExitCode` |
+| Calls | `SEVM_Call`, `SEVM_CallPtr`, `SEVM_CallCoroutine`, `SEVM_CallNested`, `SEVM_BeginCall`, `SEVM_Step`, `SEVM_Run`, `SEVM_GetExitCode`, `SEVM_Trap` |
 | Registers | `SEVM_GetRegValuePtr`, `SEVM_GetRegValue_<T>`, `SEVM_SetRegValue_<T>` |
 | Memory | `SEVM_AllocMem`, `SEVM_ReAllocMem`, `SEVM_FreeMem`, `SEVM_GetMemSize`, `SEVM_MemMap`, `SEVM_GetMemSlotCount`, `SEVM_GetMemNextSlotID` |
 | Memory access | `SEVM_GetMemValuePtr` (read only), `SEVM_GetMemValuePtrMut`, `SEVM_GetMemValuePtrWrite` (copy out), `SEVM_WriteMemValuePtr` (copy in), `SEVM_GetMemValue_<T>`, `SEVM_SetMemValue_<T>` |

@@ -447,6 +447,13 @@ static SEVM_Status run(SEVMCpu* cpu, uint64_t limit, int no_yield)
 
 /* ---- Public API ----------------------------------------------------------------------- */
 
+SEVM_Status SEVM_Trap(SEVMCpu* cpu, SEVM_Status status, const char* message)
+{
+    if (!cpu || !cpu->run_depth || status <= SEVM_HALTED || status == SEVM_YIELDED)
+        return SEVM_ERR_INVALID_ARGUMENT;
+    return sevm_trap(cpu, status, "%s", message ? message : SEVM_StatusName(status));
+}
+
 SEVM_Status SEVM_BeginCall(SEVMCpu* cpu, uint64_t func_ptr)
 {
     const sevm_block* b;

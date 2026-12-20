@@ -223,6 +223,42 @@ static SEVM_Status host_fail(SEVMCpu* cpu, uint16_t ns, uint16_t fn, const uint6
     return SEVM_ERR_OUT_OF_BOUNDS;
 }
 
+static SEVM_Status host_trap(SEVMCpu* cpu, uint16_t ns, uint16_t fn, const uint64_t* args,
+                             uint8_t argc, uint64_t* ret, void* user)
+{
+    (void)ns; (void)fn; (void)argc; (void)ret; (void)user;
+    return SEVM_Trap(cpu, (SEVM_Status)args[0], args[1] ? "the reason" : NULL);
+}
+
+static void host_traps(void)
+{
+    SEVM* vm;
+    SEVMCpu* cpu;
+    Mod m = { 0 };
+    m.name = "t";
+    mod_func(&m, "main");
+    op_sys(&m, 2, 0, 0x100, 1);
+    op_ret(&m, 0);
+    SEVM_CreateVM(&vm);
+    SEVM_SetSyscall(vm, 0x100, 1, host_trap, NULL);
+    CHECK_EQ(mod_load(vm, &m, NULL), SEVM_OK);
+    SEVM_PrepareCall(vm, &cpu);
+    CHECK_EQ(SEVM_Trap(cpu, SEVM_ERR_TRAP, "x"), SEVM_ERR_INVALID_ARGUMENT); /* nothing runs */
+    CHECK_EQ(SEVM_Trap(NULL, SEVM_ERR_TRAP, "x"), SEVM_ERR_INVALID_ARGUMENT);
+    SEVM_SetRegValue_int64(cpu, 0, SEVM_ERR_OUT_OF_BOUNDS);
+    SEVM_SetRegValue_int64(cpu, 1, 1);
+    CHECK_EQ(SEVM_Call(cpu, "main"), SEVM_ERR_OUT_OF_BOUNDS);
+    CHECK_STR(SEVM_GetLastErrorCPU(cpu), "the reason");
+    SEVM_SetRegValue_int64(cpu, 0, SEVM_ERR_TRAP);
+    SEVM_SetRegValue_int64(cpu, 1, 0);
+    CHECK_EQ(SEVM_Call(cpu, "main"), SEVM_ERR_TRAP);
+    CHECK_STR(SEVM_GetLastErrorCPU(cpu), SEVM_StatusName(SEVM_ERR_TRAP));
+    SEVM_SetRegValue_int64(cpu, 0, SEVM_OK); /* not an error, so the call itself is wrong */
+    CHECK_EQ(SEVM_Call(cpu, "main"), SEVM_ERR_INVALID_ARGUMENT);
+    SEVM_DestroyVM(vm);
+    mod_free(&m);
+}
+
 static void nested_calls(void)
 {
     SEVM* vm;
@@ -290,5 +326,6 @@ int main(void)
     RUN(step_and_run);
     RUN(coroutines);
     RUN(nested_calls);
+    RUN(host_traps);
     return TEST_RESULT();
 }

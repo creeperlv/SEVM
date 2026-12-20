@@ -218,6 +218,9 @@ SEVM_API SEVM* SEVM_GetVM(const SEVMCpu* cpu);
 SEVM_API void SEVM_SetUserData(SEVMCpu* cpu, void* data);
 SEVM_API void* SEVM_GetUserData(const SEVMCpu* cpu);
 SEVM_API const char* SEVM_GetLastErrorCPU(const SEVMCpu* cpu);
+/* Only from inside a SEVM_HostFunc: the calling instruction traps with this
+ * message. The handler returns the result of this function. */
+SEVM_API SEVM_Status SEVM_Trap(SEVMCpu* cpu, SEVM_Status status, const char* message);
 
 /* Arguments come from r0-r15 of the host frame (SEVM_SetRegValue_*), the result
  * is in its r0. The CPU is never destroyed by a call. SEVM_OK: finished. */
