@@ -98,6 +98,46 @@ public sealed class SefFile
 
     /* ---- Writing -------------------------------------------------------------- */
 
+    /// <summary>Removes local symbols. Those still needed lose only their name.</summary>
+    public void StripLocals()
+    {
+        var needed = new HashSet<uint>(Relocations.Select(r => r.SymbolIndex));
+        for (int at = 0; Instruction.TryRead(Code, at, out Instruction i); at += i.Size)
+            if (i.HasSymbol)
+                needed.Add(i.SymbolIndex);
+        var map = new int[Symbols.Count];
+        var kept = new List<SefSymbol>();
+        for (int i = 0; i < map.Length; i++)
+        {
+            SefSymbol s = Symbols[i];
+            bool local = s.IsDefined && (s.Flags & SymbolFlags.Local) != 0;
+            map[i] = -1;
+            if (local && !needed.Contains((uint)i) && (s.Flags & (SymbolFlags.Entry | SymbolFlags.ReadOnly)) == 0)
+                continue;
+            if (local)
+                s.Name = "";
+            map[i] = kept.Count;
+            kept.Add(s);
+        }
+        foreach (SefSymbol s in kept)
+            if (s.ModuleIndex != SefFile.NoIndex)
+                s.ModuleIndex = (uint)map[(int)s.ModuleIndex];
+        RemapCode(Code, map);
+        for (int i = 0; i < Relocations.Count; i++)
+            if (Relocations[i].SymbolIndex != SefFile.NoIndex)
+                Relocations[i] = Relocations[i] with { SymbolIndex = (uint)map[(int)Relocations[i].SymbolIndex] };
+        Symbols.Clear();
+        Symbols.AddRange(kept);
+    }
+
+    /// <summary>Replaces the symbol indices in the instructions.</summary>
+    public static void RemapCode(Span<byte> code, int[] map)
+    {
+        for (int at = 0; Instruction.TryRead(code, at, out Instruction i); at += i.Size)
+            if (i.HasSymbol && i.SymbolIndex < (uint)map.Length)
+                BinaryPrimitives.WriteInt32LittleEndian(code[(at + 4)..], map[(int)i.SymbolIndex]);
+    }
+
     /// <summary>The bytes covered by a signature: everything before its length field.</summary>
     public byte[] GetSignedBytes(bool signed)
     {

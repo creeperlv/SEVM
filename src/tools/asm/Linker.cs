@@ -64,20 +64,13 @@ public static class Linker
         SetEntry(result, options.Entry);
         foreach (Input input in inputs)
         {
-            RemapCode(result.Code.AsSpan(input.CodeBase, input.File.Code.Length), input.Map);
+            SefFile.RemapCode(result.Code.AsSpan(input.CodeBase, input.File.Code.Length), input.Map);
             Relocate(input, result);
         }
         if (options.StripLocals)
-            StripLocals(result);
+            result.StripLocals();
         result.AppendNames();
         return result;
-    }
-
-    private static void RemapCode(Span<byte> code, int[] map)
-    {
-        for (int at = 0; Instruction.TryRead(code, at, out Instruction i); at += i.Size)
-            if (i.HasSymbol && i.SymbolIndex < (uint)map.Length)
-                BinaryPrimitives.WriteInt32LittleEndian(code[(at + 4)..], map[(int)i.SymbolIndex]);
     }
 
     private static void Relocate(Input input, SefFile result)
@@ -192,37 +185,5 @@ public static class Linker
         }
         if (result.Symbols.Count(s => (s.Flags & SymbolFlags.Entry) != 0) > 1)
             throw new LinkException("LNK005", "more than one object has an entry point; choose one with --entry");
-    }
-
-    /// <summary>Removes local symbols. Those still needed lose only their name.</summary>
-    public static void StripLocals(SefFile f)
-    {
-        var needed = new HashSet<uint>(f.Relocations.Select(r => r.SymbolIndex));
-        for (int at = 0; Instruction.TryRead(f.Code, at, out Instruction i); at += i.Size)
-            if (i.HasSymbol)
-                needed.Add(i.SymbolIndex);
-        var map = new int[f.Symbols.Count];
-        var kept = new List<SefSymbol>();
-        for (int i = 0; i < map.Length; i++)
-        {
-            SefSymbol s = f.Symbols[i];
-            bool local = s.IsDefined && (s.Flags & SymbolFlags.Local) != 0;
-            map[i] = -1;
-            if (local && !needed.Contains((uint)i) && (s.Flags & (SymbolFlags.Entry | SymbolFlags.ReadOnly)) == 0)
-                continue;
-            if (local)
-                s.Name = "";
-            map[i] = kept.Count;
-            kept.Add(s);
-        }
-        foreach (SefSymbol s in kept)
-            if (s.ModuleIndex != SefFile.NoIndex)
-                s.ModuleIndex = (uint)map[(int)s.ModuleIndex];
-        RemapCode(f.Code, map);
-        for (int i = 0; i < f.Relocations.Count; i++)
-            if (f.Relocations[i].SymbolIndex != SefFile.NoIndex)
-                f.Relocations[i] = f.Relocations[i] with { SymbolIndex = (uint)map[(int)f.Relocations[i].SymbolIndex] };
-        f.Symbols.Clear();
-        f.Symbols.AddRange(kept);
     }
 }

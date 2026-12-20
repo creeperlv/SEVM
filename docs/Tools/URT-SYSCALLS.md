@@ -231,7 +231,7 @@ Traps unless `sevm-urt` is started with `--allow-ffi`, or if it was built withou
 
 | `fn_id` | Function | Notes |
 | :--- | :--- | :--- |
-| `0x01` | `ffi_load_lib(path)` | NUL-terminated. `0` on failure |
+| `0x01` | `ffi_load_lib(path)` | NUL-terminated. `0` on failure. The system searches for a name without a directory; `name` also finds `name.dll`, `libname.so` or `libname.dylib`, so programs need not know the platform |
 | `0x02` | `ffi_bind_fn(lib, name, ret_dtype, param_dtypes)` | `0` on failure |
 | `0x03` | `ffi_invoke(call_id, …)` | Arguments 0 to 13 in `r1`-`r14`, the rest in an overflow buffer in `r15` |
 | `0x04` | `ffi_create_closure(fn, ret_dtype, param_dtypes)` | Native address, `0` on failure |

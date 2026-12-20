@@ -3,6 +3,7 @@
 
 #include <dlfcn.h>
 #include <signal.h>
+#include <stdio.h>
 #include <sys/utsname.h>
 #include <time.h>
 #ifdef __APPLE__
@@ -124,9 +125,23 @@ int pal_os_version(pal_text* out)
     return pal_text_set(out, u.release, strlen(u.release));
 }
 
+#ifdef __APPLE__
+#  define LIBRARY_SUFFIX ".dylib"
+#else
+#  define LIBRARY_SUFFIX ".so"
+#endif
+
 void* pal_dlopen(const char* path)
 {
-    return dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    char name[256];
+    void* library = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    int length;
+    if (library || strchr(path, '/'))
+        return library;
+    length = snprintf(name, sizeof name, "lib%s" LIBRARY_SUFFIX, path);
+    if (length < 0 || (size_t)length >= sizeof name)
+        return NULL;
+    return dlopen(name, RTLD_NOW | RTLD_LOCAL);
 }
 
 void* pal_dlsym(void* library, const char* name)
