@@ -13,7 +13,7 @@
     <ProjectReference Include="../../../src/tools/sevmciltc/sevmciltc.csproj" />
     <ProjectReference Include="../../../src/tools/asm/sevmasm.csproj" />
     <!-- Programs that the tests translate. -->
-    <ProjectReference Include="../rejected/rejected.csproj;../hosted/cil-hosted.csproj;../differential/sevm/differential.csproj;../differential/net/differential-net.csproj"
+    <ProjectReference Include="../rejected/rejected.csproj;../hosted/cil-hosted.csproj;../core_only/core_only.csproj;../differential/sevm/differential.csproj;../differential/net/differential-net.csproj"
       ReferenceOutputAssembly="false" />
     <AssemblyMetadata Include="Programs" Value="$(MSBuildThisFileDirectory).." />
     <AssemblyMetadata Include="Configuration" Value="$(Configuration)" />

@@ -18,7 +18,7 @@ namespace System.IO
         private static int Open(string path, int flags)
         {
             if (path == null)
-                SevmRuntime.ArgumentNull("path");
+                UrtRuntime.ArgumentNull("path");
             long fd = Fs.Open(path, flags, 0x1B6 /* 0666 */);
             if (fd < 0)
                 Fail(path, fd);
@@ -50,7 +50,7 @@ namespace System.IO
                     capacity *= 2;
                     block = Memory.Realloc(block, capacity);
                     if (Memory.IsNull(block))
-                        SevmRuntime.OutOfMemory();
+                        UrtRuntime.OutOfMemory();
                 }
                 long n = Io.Read(fd, block + 4 + size, (long)capacity - size - 5);
                 if (n == 0)
@@ -94,7 +94,7 @@ namespace System.IO
         public static void WriteAllBytes(string path, byte[] bytes)
         {
             if (bytes == null)
-                SevmRuntime.ArgumentNull("bytes");
+                UrtRuntime.ArgumentNull("bytes");
             Write(path, Memory.DataOf(bytes), bytes.Length);
         }
 
@@ -118,7 +118,7 @@ namespace System.IO
         public static void Delete(string path)
         {
             if (path == null)
-                SevmRuntime.ArgumentNull("path");
+                UrtRuntime.ArgumentNull("path");
             long result = Fs.Unlink(path);
             if (result < 0 && result != -Errno.ENOENT)
                 Fail(path, result);

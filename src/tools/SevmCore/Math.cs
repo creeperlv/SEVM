@@ -22,14 +22,14 @@ namespace System
         public static int Abs(int value)
         {
             if (value == Int32.MinValue)
-                Environment.FailFast("System.OverflowException: Negating the minimum value of a twos complement number is invalid.");
+                SevmRuntime.FailFast("System.OverflowException: Negating the minimum value of a twos complement number is invalid.");
             return value < 0 ? -value : value;
         }
 
         public static long Abs(long value)
         {
             if (value == Int64.MinValue)
-                Environment.FailFast("System.OverflowException: Negating the minimum value of a twos complement number is invalid.");
+                SevmRuntime.FailFast("System.OverflowException: Negating the minimum value of a twos complement number is invalid.");
             return value < 0 ? -value : value;
         }
 
@@ -53,5 +53,13 @@ namespace System
         public static double Max(double a, double b) => a > b || Double.IsNaN(a) ? a : a == b ? (long)MathOps.BitsOf(a) < 0 ? b : a : b;
         public static int Sign(int value) => value < 0 ? -1 : value > 0 ? 1 : 0;
         public static int Sign(long value) => value < 0 ? -1 : value > 0 ? 1 : 0;
+    }
+
+    public static class BitConverter
+    {
+        public static long DoubleToInt64Bits(double value) => (long)MathOps.BitsOf(value);
+        public static double Int64BitsToDouble(long value) => MathOps.DoubleOf((ulong)value);
+        public static int SingleToInt32Bits(float value) => (int)MathOps.BitsOf(value);
+        public static float Int32BitsToSingle(int value) => MathOps.SingleOf((uint)value);
     }
 }

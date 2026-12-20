@@ -4,7 +4,7 @@ How to write a C# program for SEVM, and what differs from .NET. The exact rules 
 
 ## First program
 
-A project imports `Sevm.Program.props`. This replaces the .NET libraries with `SevmCore`, so the C# compiler reports everything that is not available.
+A project imports `Sevm.Program.props`. This replaces the .NET libraries with `SevmCore`, so the C# compiler reports everything that is not available. A program for `sevm-urt` also references `Sevm.Net.Standard`, which has `Console`, `File` and everything else that needs the runtime.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -13,8 +13,8 @@ A project imports `Sevm.Program.props`. This replaces the .NET libraries with `S
   </PropertyGroup>
   <Import Project="$(SevmRoot)src/tools/sevmciltcore/Sevm.Program.props" />
   <ItemGroup>
-    <!-- Only for the attributes, Memory and Posix -->
-    <ProjectReference Include="$(SevmRoot)src/tools/sevmciltcore/sevmciltcore.csproj" />
+    <!-- For sevm-urt. Includes sevmciltcore: the attributes, Memory and Posix -->
+    <ProjectReference Include="$(SevmRoot)src/tools/Sevm.Net.Standard/Sevm.Net.Standard.csproj" />
   </ItemGroup>
 </Project>
 ```
@@ -38,19 +38,30 @@ sevm-urt hello.sevm
 
 `sevmciltc` translates only code that the program can reach, and rejects only what it finds there. Errors have a code (`SCIL002`) and, if there is a `.pdb`, a source line.
 
+## Which libraries to use
+
+| Library | Content | A module for your own host | A program for `sevm-urt` |
+| :--- | :--- | :--- | :--- |
+| `SevmCore` | Primitives, `String`, `Math`, `BitConverter`, arrays | Included by `Sevm.Program.props` | Included by `Sevm.Program.props` |
+| `sevmciltcore` | Attributes, `Memory`, `Posix` | Reference it. `Posix` does not work there | Comes with `Sevm.Net.Standard` |
+| `Sevm.Net.Standard` | `Console`, `File`, `Environment`, `DllImport`, the arguments of `Main` | Leave it out | Reference it |
+
+Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and the others, so a module for your own host cannot depend on the runtime by accident.
+
 ## What works
 
 - Classes with inheritance, virtual and abstract methods, static constructors, properties, indexers, operators
 - Structs, enums, `ref`, `out` and `in`
 - Arrays, arrays of arrays, `foreach`, `switch`, pattern matching on values
-- Strings, `Console`, `Math`, `File`, `Environment`, `BitConverter`, and `Parse`, `TryParse` and `ToString` of integers
+- Strings, `Math`, `BitConverter`, and `Parse`, `TryParse` and `ToString` of integers
+- With `Sevm.Net.Standard`: `Console`, `File` and `Environment`
 - Files, processes, threads, atomic operations and sockets through `sevmciltcore.Posix`
 
 ## What does not
 
 | Not available | Instead |
 | :--- | :--- |
-| `try`, `catch`, `throw`, `using`, `lock` | Return error codes. `Environment.FailFast` ends the program. Use `Threads.MutexLock` and `MutexUnlock` |
+| `try`, `catch`, `throw`, `using`, `lock` | Return error codes. `Environment.FailFast` ends a program in `sevm-urt`. Use `Threads.MutexLock` and `MutexUnlock` |
 | Generics, so also `List<T>` and `Dictionary<K, V>` | Arrays and classes of your own |
 | Delegates, lambdas, events, LINQ | Abstract classes with virtual methods |
 | Calling methods through an interface | Abstract classes |
@@ -65,7 +76,7 @@ sevm-urt hello.sevm
 
 **Strings are UTF-8.** `Length`, `s[i]`, `IndexOf` and `Substring` count bytes. For ASCII text this is the same as in .NET. `"é".Length` is 2, and `foreach` over a string gives bytes, not characters.
 
-**Errors end the program.** An index out of range, a null reference, a division by zero or a failed `Parse` prints a message to standard error and exits with code 134. Use `TryParse` and `File.Exists` before, not exceptions after.
+**Errors end the program.** An index out of range, a null reference, a division by zero or a failed `Parse` prints a message to standard error and exits with code 134. In another host, the call from the host fails. Use `TryParse` and `File.Exists` before, not exceptions after.
 
 ## Memory and system calls
 
@@ -86,7 +97,7 @@ A thread starts in an exported function that takes a `ulong` and returns a `long
 | `[SevmExport("name")]` | Other modules and the host can call the method or use the static field |
 | `[SevmImport("module", "name")]` | Uses a function or variable of another module, found next to the program or with `--lib-path` |
 | `[SevmSyscall(ns, fn)]` | Calls a function that the host registered with `SEVM_SetSyscall` |
-| `[DllImport("library")]`, `[SevmDllImport("library")]` | Calls a native function. Needs `sevm-urt --allow-ffi` |
+| `[DllImport("library")]`, `[SevmDllImport("library")]` | Calls a native function. Needs `Sevm.Net.Standard` and `sevm-urt --allow-ffi` |
 
 Native functions take and return integers, floating-point numbers and pointers. A string or array is passed as the address of its content. Declare a returned pointer as `ulong`. A wrong declaration can crash the process, because native code is not checked.
 

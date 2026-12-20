@@ -1,14 +1,8 @@
-// Also compiled into SevmCore, as internal types.
 // The syscalls of sevm-urt as docs/Tools/URT-SYSCALLS.md describes them: the result
 // is negative, -errno, after a failure. Overloads with strings only pass pointer and length.
 namespace sevmciltcore.Posix
 {
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class Core
+    public static class Core
     {
         [SevmSyscall(0x0001, 0x01)] public static extern long AbiVersion();
         [SevmSyscall(0x0001, 0x02)] public static extern long Panic(MemPtr ptr, long len);
@@ -17,12 +11,7 @@ namespace sevmciltcore.Posix
         [SevmSyscall(0x0001, 0x05)] public static extern long ArgGet(long i, MemPtr buf, long cap);
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class Io
+    public static class Io
     {
         [SevmSyscall(0x0002, 0x01)] public static extern long Read(int fd, MemPtr buf, long len);
         [SevmSyscall(0x0002, 0x02)] public static extern long Write(int fd, MemPtr buf, long len);
@@ -40,12 +29,7 @@ namespace sevmciltcore.Posix
         [SevmSyscall(0x0002, 0x0E)] public static extern long SetNonblock(int fd, int on);
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class Fs
+    public static class Fs
     {
         [SevmSyscall(0x0003, 0x01)] public static extern long Open(MemPtr path, int len, int flags, int mode);
         public static long Open(string path, int flags, int mode) => Open(Memory.DataOf(path), path.Length, flags, mode);
@@ -85,12 +69,7 @@ namespace sevmciltcore.Posix
         [SevmSyscall(0x0003, 0x14)] public static extern long Umask(int mode);
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class Process
+    public static class Process
     {
         [SevmSyscall(0x0004, 0x01)] public static extern long Getpid();
         [SevmSyscall(0x0004, 0x02)] public static extern long Getppid();
@@ -113,12 +92,7 @@ namespace sevmciltcore.Posix
         [SevmSyscall(0x0004, 0x0F)] public static extern long Getgid();
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class Time
+    public static class Time
     {
         [SevmSyscall(0x0005, 0x01)] public static extern long ClockGettime(int clock, out long outNs);
         [SevmSyscall(0x0005, 0x02)] public static extern long ClockGetres(int clock, out long outNs);
@@ -126,12 +100,7 @@ namespace sevmciltcore.Posix
         [SevmSyscall(0x0005, 0x04)] public static extern long UtcOffset(long unixSeconds, out int outSeconds);
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class Threads
+    public static class Threads
     {
         [SevmSyscall(0x0006, 0x01)] public static extern long Create(MemPtr fn, ulong arg, long stackSize);
         [SevmSyscall(0x0006, 0x02)] public static extern long Join(int tid, MemPtr outValue);
@@ -167,12 +136,7 @@ namespace sevmciltcore.Posix
         [SevmSyscall(0x0006, 0x53)] public static extern long TlsDelete(long key);
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class Atomic
+    public static class Atomic
     {
         [SevmSyscall(0x0007, 0x01)] public static extern ulong Load(MemPtr address, int dtype);
         [SevmSyscall(0x0007, 0x02)] public static extern long Store(MemPtr address, int dtype, ulong value);
@@ -185,12 +149,7 @@ namespace sevmciltcore.Posix
         [SevmSyscall(0x0007, 0x09)] public static extern long Fence();
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class Net
+    public static class Net
     {
         [SevmSyscall(0x0008, 0x01)] public static extern long Socket(int family, int type, int protocol);
         [SevmSyscall(0x0008, 0x02)] public static extern long Bind(int fd, MemPtr addr);
@@ -211,12 +170,7 @@ namespace sevmciltcore.Posix
         [SevmSyscall(0x0008, 0x10)] public static extern long Gethostname(MemPtr buf, long cap);
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class Info
+    public static class Info
     {
         [SevmSyscall(0x0009, 0x01)] public static extern long Os();
         [SevmSyscall(0x0009, 0x02)] public static extern long Arch();
@@ -229,12 +183,7 @@ namespace sevmciltcore.Posix
         [SevmSyscall(0x0009, 0x09)] public static extern long StackSize();
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class Errno
+    public static class Errno
     {
         public const int EPERM = 1;
         public const int ENOENT = 2;
@@ -295,12 +244,7 @@ namespace sevmciltcore.Posix
         public const int EINPROGRESS = 115;
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class OpenFlags
+    public static class OpenFlags
     {
         public const int RDONLY = 0;
         public const int WRONLY = 1;
@@ -312,24 +256,14 @@ namespace sevmciltcore.Posix
         public const int NONBLOCK = 0x800;
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class Seek
+    public static class Seek
     {
         public const int SET = 0;
         public const int CUR = 1;
         public const int END = 2;
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class FileMode
+    public static class FileMode
     {
         public const int TYPE_MASK = 0xF000;
         public const int FIFO = 0x1000;
@@ -341,12 +275,7 @@ namespace sevmciltcore.Posix
         public const int SOCK = 0xC000;
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class Access
+    public static class Access
     {
         public const int F = 0;
         public const int X = 1;
@@ -354,12 +283,7 @@ namespace sevmciltcore.Posix
         public const int R = 4;
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class PollEvents
+    public static class PollEvents
     {
         public const int IN = 1;
         public const int OUT = 4;
@@ -368,12 +292,7 @@ namespace sevmciltcore.Posix
         public const int NVAL = 0x20;
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class Signals
+    public static class Signals
     {
         public const int HUP = 1;
         public const int INT = 2;
@@ -387,23 +306,13 @@ namespace sevmciltcore.Posix
         public const int CHLD = 17;
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class Clocks
+    public static class Clocks
     {
         public const int REALTIME = 0;
         public const int MONOTONIC = 1;
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class Sockets
+    public static class Sockets
     {
         public const int AF_UNSPEC = 0;
         public const int AF_INET = 2;
@@ -429,12 +338,7 @@ namespace sevmciltcore.Posix
         public const int IPV6_V6ONLY = 26;
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class OsId
+    public static class OsId
     {
         public const int WINDOWS = 1;
         public const int LINUX = 2;
@@ -442,12 +346,7 @@ namespace sevmciltcore.Posix
         public const int OTHER = 255;
     }
 
-#if SEVMCORE
-    internal
-#else
-    public
-#endif
-    static class ArchId
+    public static class ArchId
     {
         public const int X64 = 1;
         public const int X86 = 2;

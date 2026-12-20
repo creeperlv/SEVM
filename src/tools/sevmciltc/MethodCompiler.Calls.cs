@@ -207,8 +207,9 @@ public sealed partial class MethodCompiler
         else if (m.Attribute("DllImport") != null || m.HasPInvokeInfo)
             symbol = PInvoke.Wrapper(module, m, name =>
             {
-                uses.Calls.Add(module.Runtime(name));
-                return module.Function(module.Runtime(name));
+                MethodDefinition binder = module.UrtRuntime(name, "native functions");
+                uses.Calls.Add(binder);
+                return module.Function(binder);
             });
         else
         {

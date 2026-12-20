@@ -203,46 +203,4 @@ namespace System
             return result;
         }
     }
-
-    public static class Environment
-    {
-        /// <summary>The same on every platform, because a module does not know its platform.</summary>
-        public static string NewLine => "\n";
-        public static int ProcessorCount => (int)Info.CpuCount();
-        public static int ProcessId => (int)Process.Getpid();
-
-        public static void Exit(int exitCode) => Core.Exit(exitCode);
-        public static void FailFast(string message) => SevmRuntime.FailFast(message);
-
-        public static string GetEnvironmentVariable(string variable)
-        {
-            if (variable == null)
-                SevmRuntime.ArgumentNull("variable");
-            long length = Process.Getenv(variable, default(MemPtr), 0);
-            if (length < 0)
-                return null;
-            MemPtr s = String.Allocate((int)length);
-            Process.Getenv(variable, s + 4, length);
-            return Memory.AsString(s);
-        }
-
-        /// <summary>The first one is empty, where .NET has the path of the program.</summary>
-        public static string[] GetCommandLineArgs()
-        {
-            string[] args = SevmRuntime.Arguments(), result = new string[args.Length + 1];
-            result[0] = "";
-            for (int i = 0; i < args.Length; i++)
-                result[i + 1] = args[i];
-            Memory.Free(args);
-            return result;
-        }
-    }
-
-    public static class BitConverter
-    {
-        public static long DoubleToInt64Bits(double value) => (long)MathOps.BitsOf(value);
-        public static double Int64BitsToDouble(long value) => MathOps.DoubleOf((ulong)value);
-        public static int SingleToInt32Bits(float value) => (int)MathOps.BitsOf(value);
-        public static float Int32BitsToSingle(int value) => MathOps.SingleOf((uint)value);
-    }
 }

@@ -3,4 +3,7 @@
   <ItemGroup>
     <Compile Include="../source/*.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../src/tools/Sevm.Net.Standard/Sevm.Net.Standard.csproj" />
+  </ItemGroup>
 </Project>

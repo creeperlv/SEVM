@@ -193,6 +193,44 @@ static void syscalls(void)
     CHECK_EQ(SEVM_GetMemSlotCount(cpu) - before, 1); /* the array */
 }
 
+/* A host can provide core.panic to get the messages of SevmCore. */
+static SEVM_Status panic(SEVMCpu* c, uint16_t ns, uint16_t fn, const uint64_t* args, uint8_t argc,
+                         uint64_t* ret, void* user)
+{
+    char text[128];
+    uint32_t length = args[1] < sizeof text ? (uint32_t)args[1] : (uint32_t)sizeof text - 1;
+    (void)ns; (void)fn; (void)argc; (void)ret; (void)user;
+    if (SEVM_GetMemValuePtrWrite(c, args[0], length, (uint8_t*)text) != SEVM_OK)
+        length = 0;
+    text[length] = 0;
+    return SEVM_Trap(c, SEVM_ERR_TRAP, text);
+}
+
+/* Without sevm-urt, SevmCore works, and its errors still end the call. */
+static void core(const void* bytes, size_t length, int with_panic, int stripped)
+{
+    SEVM* v;
+    SEVMCpu* c;
+    char trace[512];
+    CHECK_EQ(SEVM_CreateVM(&v), SEVM_OK);
+    if (with_panic)
+        CHECK_EQ(SEVM_SetSyscall(v, 1, 2, panic, NULL), SEVM_OK);
+    CHECK_EQ(SEVM_LoadModule(v, bytes, length, NULL), SEVM_OK);
+    CHECK_EQ(SEVM_PrepareCall(v, &c), SEVM_OK);
+    CHECK_EQ(SEVM_Call(c, "core"), SEVM_OK);
+    CHECK_EQ(SEVM_GetRegValue_int32(c, 0), 0);
+    SEVM_SetRegValue_int32(c, 0, 3);
+    CHECK_EQ(SEVM_Call(c, "element"), SEVM_ERR_TRAP);
+    CHECK(strstr(SEVM_GetLastErrorCPU(c), with_panic ? "System.IndexOutOfRangeException" : "unknown syscall 0x0001:0x0002") != NULL);
+    SEVM_GetStackTrace(c, trace, sizeof trace);
+    CHECK(strstr(trace, stripped ? "at " : "System.SevmRuntime::IndexOutOfRange") != NULL);
+    SEVM_SetRegValue_int32(c, 0, 2);
+    CHECK_EQ(SEVM_Call(c, "element"), SEVM_OK);
+    CHECK_EQ(SEVM_GetRegValue_int32(c, 0), 9);
+    SEVM_DestroyVM_CPU(c);
+    SEVM_DestroyVM(v);
+}
+
 static void* read_file(const char* path, size_t* length)
 {
     FILE* f = fopen(path, "rb");
@@ -211,11 +249,14 @@ int main(int argc, char** argv)
     SEVMModule* module;
     size_t length;
     void* bytes;
+    int i;
     if (argc != 2)
         return 2;
     bytes = read_file(argv[1], &length);
     CHECK_EQ(SEVM_CreateVM(&vm), SEVM_OK);
     CHECK_EQ(SEVM_LoadModule(vm, bytes, length, &module), SEVM_OK);
+    for (i = 0; i < 2; i++)
+        core(bytes, length, i, strstr(argv[1], "stripped") != NULL);
     free(bytes);
     SEVM_SetSyscall(vm, 0x100, 1, sum17, NULL);
     SEVM_SetSyscall(vm, 0x100, 2, sum30, NULL);

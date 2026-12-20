@@ -51,7 +51,7 @@ A function can have more than 16 arguments. The C++ and C# bindings handle that.
 
 ## Host functions
 
-The guest can reach nothing except the functions that you give it. There are two kinds: numbered ones for the `syscall` instruction, and named ones for symbols that a module imports with `native func "library" .name`. Use namespaces from `0x0100` on for your own numbers. `sevm-urt` uses those below, and 0 is reserved.
+The guest can reach nothing except the functions that you give it. There are two kinds: numbered ones for the `syscall` instruction, and named ones for symbols that a module imports with `native func "library" .name`. Use namespaces from `0x0100` on for your own numbers. `sevm-urt` uses those below, and 0 is reserved. The only lower one that is useful in your host is the `panic` function of [C# modules](#modules-written-in-c).
 
 ```cpp
 vm.set_syscall(0x0100, 1, [](std::int32_t a, double b) { return a * b; }).value();
@@ -106,7 +106,14 @@ ulong name = cpu.NewString("World");
 int length = cpu.Call<int>("greet", name);
 ```
 
-`Console`, `File` and the other system classes use the functions of `sevm-urt`. They trap in a host that does not provide them. See [CSHARP-GUIDE.md](Tools/CSHARP-GUIDE.md) for how to build such a module.
+Such a module uses `SevmCore` and `sevmciltcore`, which need nothing from the host. `Console`, `File` and `Environment` are in `Sevm.Net.Standard`, which works only in `sevm-urt`. See [CSHARP-GUIDE.md](Tools/CSHARP-GUIDE.md#which-libraries-to-use) for how to build the module.
+
+An error in the module, such as an index out of range, ends the call. To get its .NET message as well, provide the syscall `0x0001:0x0002`, which gets the address and length of the text:
+
+```csharp
+vm.SetSyscall(0x0001, 2, call => throw new SevmException(SevmStatus.Trap,
+    call.Cpu.ReadText(call.Argument<ulong>(0), call.Argument<int>(1))));
+```
 
 ## Threads
 

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The part of .NET that needs sevm-urt. SevmCore has the part that works in every host. -->
+  <Import Project="../sevmciltcore/Sevm.Program.props" />
+  <PropertyGroup>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../sevmciltcore/sevmciltcore.csproj" />
+  </ItemGroup>
+</Project>

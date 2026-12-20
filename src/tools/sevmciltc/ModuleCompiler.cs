@@ -52,7 +52,7 @@ public sealed class ModuleCompiler
         {
             Function(entry);
             if (entry.Parameters.Count > 0)
-                Function(Runtime("Arguments"));
+                Guard(() => Function(UrtRuntime("Arguments", "the arguments of Main")), Names.Method(entry));
         }
         var exports = new List<(string? Name, MethodDefinition Method)>();
         foreach (MethodDefinition m in all)
@@ -156,6 +156,20 @@ public sealed class ModuleCompiler
     }
 
     public MethodDefinition Runtime(string name) => runtime!.Methods.First(m => m.Name == name);
+
+    /// <summary>A method that needs sevm-urt. The program may not refer to its assembly by itself.</summary>
+    public MethodDefinition UrtRuntime(string name, string feature)
+    {
+        try
+        {
+            return module.AssemblyResolver.Resolve(new AssemblyNameReference("Sevm.Net.Standard", new Version()))
+                .MainModule.GetType("System.UrtRuntime").Methods.First(m => m.Name == name);
+        }
+        catch (AssemblyResolutionException)
+        {
+            throw new CilException(Codes.Input, $"{feature} need sevm-urt; reference Sevm.Net.Standard in the project");
+        }
+    }
 
     /* The SDK exists twice: in sevmciltcore and, internal, in SevmCore. Every assembly
      * has its own <PrivateImplementationDetails>, with names that depend on the content. */
@@ -435,7 +449,7 @@ public sealed class ModuleCompiler
         if (init >= 0)
             code.Emit(Instruction.CallSym(0, 16, (uint)init));
         if (entry.Parameters.Count > 0)
-            code.Emit(Instruction.CallSym(0, 0, (uint)Function(Runtime("Arguments"))));
+            code.Emit(Instruction.CallSym(0, 0, (uint)Function(UrtRuntime("Arguments", "the arguments of Main"))));
         code.Emit(Instruction.CallSym((byte)entry.Parameters.Count, 0, (uint)methods[entry.FullName].Symbol));
         if (entry.ReturnType.IsVoid())
             code.Emit(Instruction.Set(0, 0));

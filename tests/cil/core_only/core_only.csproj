@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Without Sevm.Net.Standard, for the errors that name it. -->
+  <Import Project="../../../src/tools/sevmciltcore/Sevm.Program.props" />
+  <ItemGroup>
+    <ProjectReference Include="../../../src/tools/sevmciltcore/sevmciltcore.csproj" />
+  </ItemGroup>
+</Project>

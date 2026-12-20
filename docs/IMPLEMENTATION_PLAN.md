@@ -100,13 +100,14 @@ Entries marked **★** change an on-disk format or a documented API and deserve 
 | ID | Problem | Decision |
 | :--- | :--- | :--- |
 | D-22 | DESIGN.md names libffi or dyncall for FFI, and this stage focuses on POSIX features. | **FFI is part of this stage and uses libffi** (tasks URT-13 to URT-15 and CIL-14). It comes after the POSIX work and stays off unless `--allow-ffi` is given. Only `sevm-urt` links libffi, never the core. |
-| D-23 | `sevm-pc-rt` vs. `SEVM-URT`; `sevmciltcore` vs. `SevmCore`. | The runtime is `sevm-urt`. `sevmciltcore` and `SevmCore` are **two assemblies**: `sevmciltcore` belongs to the transpiler (attributes, intrinsics, raw syscall declarations), `SevmCore` is the limited BCL (`System.*`). See [section 8.4](#84-sevmciltcore-and-sevmcore). |
+| D-23 | `sevm-pc-rt` vs. `SEVM-URT`; `sevmciltcore` vs. `SevmCore`. | The runtime is `sevm-urt`. `sevmciltcore` and `SevmCore` are separate assemblies: `sevmciltcore` belongs to the transpiler (attributes, intrinsics, raw syscall declarations), `SevmCore` has the basic `System.*` types. D-31 adds a third one. See [section 8.4](#84-sevmciltcore-sevmcore-and-sevmnetstandard). |
 | D-24 | The assembler's implementation language is not stated. | C# (`net10.0`), sharing one `Sevm.Format` library with the transpiler, so there is exactly one SEF writer and one disassembler on the tools side. |
 | D-25 | ASSEMBLY.md has no way to declare function symbols, imports, exports or an entry, and does not define `%` or string termination. | See the grammar in [section 6.1](#61-language). It is additive: the existing example must assemble unchanged. |
 | D-26 | CILTranspiler §7.1 keeps incoming arguments in `r0`–`r15`, but marshalling **any** call overwrites those registers, so `ldarg` after a call would read garbage. | The method prologue copies incoming arguments (and the overflow pointer) to registers from `r16` up. Locals follow, then the evaluation stack. |
 | D-27 | CILTranspiler does not cover static constructors, object lifetime, struct passing, generics, delegates, boxing, or `checked` arithmetic. | See [section 8.3](#83-semantics-the-spec-leaves-open). |
 | D-28 | Strings are UTF-8 with a byte length, but C# `char` is UTF-16. | Keep the documented UTF-8 layout. In the limited BCL, `Length` and the indexer work on **bytes**, so they match .NET only for ASCII. Documented as a deviation; reconsidered at the Phase 6 gate. |
 | D-30 ★ | FFI marshalling has four gaps. (a) "Add 4 for length-prefixed strings" cannot work in the runtime: dtype `0x0B` does not say whether a pointer is a string or a raw buffer. (b) The parameter dtype array has no length. (c) Returned native pointers are to be wrapped with `SEVM_MemMap`, but their size is unknown. (d) Closures can never be freed. | (a) The runtime passes a `MemPtr` exactly as given; the **transpiler** adds 4 for `string` and `T[]` arguments. (b) The dtype array ends with `0x00`. Library and symbol names are NUL-terminated. (c) Native pointers are returned as `uint64`. The guest maps them explicitly with a known length through the new `ffi_map`; return dtype `0x0B` is rejected at bind time. (d) Add `ffi_free_closure`. |
+| D-31 | `SevmCore` contained `Console`, `File`, `Environment` and the FFI binding, which only work in `sevm-urt`. | Decided by the owner: `SevmCore` has only what works in every host that embeds the VM: primitives, `String`, types and `Math`. Everything that needs `sevm-urt` is in a third assembly, **`Sevm.Net.Standard`**. It is part of Phase 4 and not the .NET Standard BCL of Phase 6. The only syscall of `SevmCore` is `core.panic`, which a host may leave out. See [section 8.4](#84-sevmciltcore-sevmcore-and-sevmnetstandard). |
 
 ---
 
@@ -122,7 +123,8 @@ src/tools/asm/                         C#: `sevmasm` (asm, link, disasm, inspect
 src/tools/sevm-urt/                    C: the runtime; OS code only in pal/{posix,win32}
 src/tools/sevmciltc/                   C#: the CIL transpiler
 src/tools/sevmciltcore/                C#: transpiler SDK: attributes, intrinsics, syscall declarations
-src/tools/SevmCore/                    C#: limited BCL, `System.*` (exists)
+src/tools/SevmCore/                    C#: basic `System.*` types, for every host
+src/tools/Sevm.Net.Standard/           C#: the part of the limited BCL that needs sevm-urt
 src/bindings/cpp/, src/bindings/csharp/
 tests/{vm,asm,urt,cil,bindings}/       one directory per component
 tests/vectors/                         hand-checked golden binaries shared by the C and C# tests
@@ -135,7 +137,7 @@ scripts/                               repository checks, run with `cmake -P`
 
 - **Core:** C99 (`CMAKE_C_EXTENSIONS OFF`), only the C standard library and libm. No OS headers. Warnings are errors: `-Wall -Wextra -Wpedantic -Wconversion` or `/W4`.
 - **x86 (32-bit):** build with SSE2 (`-msse2 -mfpmath=sse`). x87 excess precision would break D-12.
-- **C# tools:** `net10.0` (LTS). **SevmCore and sevmciltcore:** `netstandard2.0` without the standard library, as today.
+- **C# tools:** `net10.0` (LTS). **SevmCore, sevmciltcore and Sevm.Net.Standard:** `netstandard2.0` without the standard library, as today.
 
 ### Platforms and how each is verified
 
@@ -432,7 +434,7 @@ URT-01 to URT-03 in sequence. Afterwards URT-04, URT-05, URT-07 and URT-09 are i
 
 As in CILTranspiler.md §7, using **Mono.Cecil** for reading and `Sevm.Format` (ASM-01) for writing:
 
-1. **Load and collect.** Start at the entry point and exports, follow calls, and collect reachable methods and types. Needed `SevmCore` and `sevmciltcore` methods are compiled into the output module, so a program is one self-contained `.sevm`.
+1. **Load and collect.** Start at the entry point and exports, follow calls, and collect reachable methods and types. Needed methods of `SevmCore`, `sevmciltcore` and `Sevm.Net.Standard` are compiled into the output module, so a program is one self-contained `.sevm`.
 2. **Validate.** Report *all* unsupported constructs in reachable code, with file and line when a PDB exists: `error SCILnnn: …`.
 3. **Layout.** Fields, vtables, static fields, string literals, symbols.
 4. **Generate.** Typed simulation of the evaluation stack onto registers. Stack slots map to registers by depth, so control-flow merges need no moves; merged types must agree.
@@ -471,7 +473,7 @@ Easy to get wrong, each with its own tests:
 | `foreach`, `using`, `lock` | `foreach` over arrays works (it compiles to a loop). `using` and `lock` compile to `try`/`finally` and are rejected with a message naming the statement |
 | Strings | D-28 |
 
-### 8.4 sevmciltcore and SevmCore
+### 8.4 sevmciltcore, SevmCore and Sevm.Net.Standard
 
 **`sevmciltcore`** is the transpiler's SDK. It references `SevmCore` for the base types.
 
@@ -481,17 +483,23 @@ Easy to get wrong, each with its own tests:
 | Intrinsics | `MemPtr` struct, typed load/store, `Memory.Alloc`, `Free`, `Copy`, address of string or array data, the math opcodes |
 | `sevmciltcore.Posix` | Thin `[SevmSyscall]` declarations for all URT namespaces except FFI, which is used through P/Invoke |
 
-**`SevmCore`** is the limited BCL. It must define `System.Object` and therefore cannot reference `sevmciltcore`, but its own code needs the attributes and intrinsics. It compiles the same source files as `internal` types, and the transpiler recognises them by full name. User programs reference both assemblies.
+**`SevmCore`** is the part of the limited BCL that works in every host. It must define `System.Object` and therefore cannot reference `sevmciltcore`, but its own code needs the attributes and intrinsics. It compiles the same source files as `internal` types, and the transpiler recognises them by full name. User programs reference both assemblies.
+
+**`Sevm.Net.Standard`** is the part of the limited BCL that needs `sevm-urt`. It references the other two. Programs for an embedded VM do not use it.
 
 Verified against the current project with the installed SDK: `SevmCore` builds, but programs referencing it cannot yet use the string indexer, `+` on strings (`String.Concat` is missing), or `foreach` over arrays (Roslyn requires `IEnumerable`/`IEnumerator` to *exist*, though it emits a plain loop).
 
-| Area | Content |
+| Area of `SevmCore` | Content |
 | :--- | :--- |
 | Compiler needs | `IEnumerable`, `IEnumerator`, `IDisposable` (declarations only; interface dispatch stays rejected), `DefaultMemberAttribute`, `String.Chars`, `String.Concat`, `op_Equality`, `op_Inequality` |
-| `System.Console` | `Write`/`WriteLine` for `string`, `bool`, `char`, all integer types; `ReadLine`; `Error` output |
 | `System.String` | `Length`, indexer, `Concat` (2–4), `Equals`, `Substring`, `IndexOf`, `StartsWith`, `EndsWith`, `IsNullOrEmpty` |
 | Primitives | `ToString()` and `Parse` for integer types and `bool` |
-| Other | `System.Math`, `System.Environment` (`Exit`, `GetEnvironmentVariable`, `NewLine`, arguments), `System.IO.File` (`Exists`, `ReadAllText`, `WriteAllText`, `ReadAllBytes`, `WriteAllBytes`, `Delete`) |
+| Other | `System.Math`, `System.BitConverter` |
+
+| Area of `Sevm.Net.Standard` | Content |
+| :--- | :--- |
+| `System.Console` | `Write`/`WriteLine` for `string`, `bool`, `char`, all integer types; `ReadLine`; `Error` output |
+| Other | `System.Environment` (`Exit`, `GetEnvironmentVariable`, `NewLine`, arguments), `[DllImport]` and the binding of native functions, `System.IO.File` (`Exists`, `ReadAllText`, `WriteAllText`, `ReadAllBytes`, `WriteAllBytes`, `Delete`) |
 
 Float formatting is not in the list. A correct shortest-round-trip algorithm is separate work, so those overloads are simply absent and give a compile error.
 
@@ -518,7 +526,7 @@ Errors without exceptions: BCL functions that would throw call `panic` with the 
 
 The differential tests in CIL-10 use real .NET as the reference, so expected outputs are not written by hand.
 
-**Exit criteria:** all of section 8.2 implemented; samples pass on the platforms verified for Phase 3; no stub remains in `sevmciltc`, `sevmciltcore` or `SevmCore`.
+**Exit criteria:** all of section 8.2 implemented; samples pass on the platforms verified for Phase 3; no stub remains in `sevmciltc`, `sevmciltcore`, `SevmCore` or `Sevm.Net.Standard`.
 
 ---
 

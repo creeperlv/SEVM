@@ -5,10 +5,11 @@ namespace System
     /// <summary>Called by generated code. The transpiler finds these methods by name.</summary>
     internal static class SevmRuntime
     {
-        private static void Panic(string message)
-        {
-            sevmciltcore.Posix.Core.Panic(Memory.DataOf(message), message.Length);
-        }
+        /* The only syscall of SevmCore. sevm-urt has it, and other hosts can provide it to get the
+         * message. In a host without it, the syscall itself traps, so the call ends in any case. */
+        [SevmSyscall(0x0001, 0x02)] private static extern long Panic(MemPtr text, long length);
+
+        private static void Panic(string message) => Panic(Memory.DataOf(message), message.Length);
 
         internal static void FailFast(string message) => Panic(message ?? "");
         internal static void OutOfMemory() => Panic("System.OutOfMemoryException: Insufficient memory to continue the execution of the program.");
@@ -52,43 +53,5 @@ namespace System
             }
             return hash;
         }
-
-        /// <summary>The arguments of Main.</summary>
-        internal static string[] Arguments()
-        {
-            string[] result = new string[(int)sevmciltcore.Posix.Core.ArgsCount()];
-            for (int i = 0; i < result.Length; i++)
-            {
-                int length = (int)sevmciltcore.Posix.Core.ArgGet(i, default(MemPtr), 0);
-                MemPtr s = String.Allocate(length);
-                sevmciltcore.Posix.Core.ArgGet(i, s + 4, length);
-                result[i] = Memory.AsString(s);
-            }
-            return result;
-        }
-
-        /// <summary>Handle of a native library.</summary>
-        internal static ulong LoadLibrary(MemPtr name)
-        {
-            ulong library = Ffi.LoadLib(name);
-            if (library == 0)
-                Panic("System.DllNotFoundException: Unable to load shared library '" + SevmString.FromCStr(name) + "'.");
-            return library;
-        }
-
-        /// <summary>Handle of a function in it.</summary>
-        internal static ulong BindFunction(ulong library, MemPtr name, int result, MemPtr parameters)
-        {
-            ulong function = Ffi.BindFn(library, name, result, parameters);
-            if (function == 0)
-                Panic("System.EntryPointNotFoundException: Unable to find an entry point named '" + SevmString.FromCStr(name) + "' in a shared library.");
-            return function;
-        }
-    }
-
-    internal static class Ffi
-    {
-        [SevmSyscall(0x0010, 0x01)] public static extern ulong LoadLib(MemPtr name);
-        [SevmSyscall(0x0010, 0x02)] public static extern ulong BindFn(ulong library, MemPtr name, int result, MemPtr parameters);
     }
 }

@@ -70,6 +70,28 @@ public class TranspilerTests
     }
 
     [Fact]
+    public void WhatNeedsTheRuntimeNamesItsLibrary()
+    {
+        var diagnostics = new Diagnostics();
+        Assert.Null(Cil.Program.Translate(Program("core_only", "core_only"), diagnostics));
+        Assert.Equal(2, diagnostics.Errors.Count);
+        Assert.All(diagnostics.Errors, d => Assert.Equal(Codes.Input, d.Code));
+        Assert.All(diagnostics.Errors, d => Assert.Contains("reference Sevm.Net.Standard", d.Message));
+    }
+
+    /// <summary>SevmCore must work in every host, so it may only use core.panic, which is optional.</summary>
+    [Fact]
+    public void SevmCoreUsesNoOtherSyscallThanPanic()
+    {
+        using var core = Mono.Cecil.ModuleDefinition.ReadModule(Program("hosted", "SevmCore"));
+        var syscalls = core.GetTypes().SelectMany(t => t.Methods).Select(m => m.Attribute("Syscall")).OfType<Mono.Cecil.CustomAttribute>()
+            .Select(a => ((ushort)a.ConstructorArguments[0].Value, (ushort)a.ConstructorArguments[1].Value));
+        Assert.Equal([((ushort)1, (ushort)2)], syscalls);
+        Assert.DoesNotContain(core.GetTypes(), t => t.FullName is "System.Console" or "System.Environment" or "System.IO.File"
+            or "System.Runtime.InteropServices.DllImportAttribute");
+    }
+
+    [Fact]
     public void TheSymbolsFollowTheSpecification()
     {
         SefFile file = Translate(Program("hosted", "cil-hosted"));
@@ -93,7 +115,7 @@ public class TranspilerTests
     public void OnlyReachableMethodsAreTranslated()
     {
         SefFile file = Translate(Program("hosted", "cil-hosted"));
-        Assert.DoesNotContain(file.Symbols, s => s.Name.Contains("System.Console") || s.Name.Contains("System.Math"));
+        Assert.DoesNotContain(file.Symbols, s => s.Name.StartsWith("System.Math::Round") || s.Name.StartsWith("System.String::EndsWith"));
     }
 
     [Theory]

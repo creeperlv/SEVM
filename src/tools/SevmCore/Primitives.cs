@@ -18,9 +18,9 @@ namespace System
             switch (Number.ParseSigned(s, MinValue, MaxValue, out long value))
             {
                 case Number.Ok: break;
-                case Number.Null: Environment.FailFast("System.ArgumentNullException: Value cannot be null."); break;
-                case Number.Overflow: Environment.FailFast("System.OverflowException: Value was either too large or too small for a SByte."); break;
-                default: Environment.FailFast("System.FormatException: The input string was not in a correct format."); break;
+                case Number.Null: SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null."); break;
+                case Number.Overflow: SevmRuntime.FailFast("System.OverflowException: Value was either too large or too small for a SByte."); break;
+                default: SevmRuntime.FailFast("System.FormatException: The input string was not in a correct format."); break;
             }
             return (sbyte)value;
         }
@@ -48,9 +48,9 @@ namespace System
             switch (Number.ParseUnsigned(s, MaxValue, out ulong value))
             {
                 case Number.Ok: break;
-                case Number.Null: Environment.FailFast("System.ArgumentNullException: Value cannot be null."); break;
-                case Number.Overflow: Environment.FailFast("System.OverflowException: Value was either too large or too small for a Byte."); break;
-                default: Environment.FailFast("System.FormatException: The input string was not in a correct format."); break;
+                case Number.Null: SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null."); break;
+                case Number.Overflow: SevmRuntime.FailFast("System.OverflowException: Value was either too large or too small for a Byte."); break;
+                default: SevmRuntime.FailFast("System.FormatException: The input string was not in a correct format."); break;
             }
             return (byte)value;
         }
@@ -78,9 +78,9 @@ namespace System
             switch (Number.ParseSigned(s, MinValue, MaxValue, out long value))
             {
                 case Number.Ok: break;
-                case Number.Null: Environment.FailFast("System.ArgumentNullException: Value cannot be null."); break;
-                case Number.Overflow: Environment.FailFast("System.OverflowException: Value was either too large or too small for an Int16."); break;
-                default: Environment.FailFast("System.FormatException: The input string was not in a correct format."); break;
+                case Number.Null: SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null."); break;
+                case Number.Overflow: SevmRuntime.FailFast("System.OverflowException: Value was either too large or too small for an Int16."); break;
+                default: SevmRuntime.FailFast("System.FormatException: The input string was not in a correct format."); break;
             }
             return (short)value;
         }
@@ -108,9 +108,9 @@ namespace System
             switch (Number.ParseUnsigned(s, MaxValue, out ulong value))
             {
                 case Number.Ok: break;
-                case Number.Null: Environment.FailFast("System.ArgumentNullException: Value cannot be null."); break;
-                case Number.Overflow: Environment.FailFast("System.OverflowException: Value was either too large or too small for a UInt16."); break;
-                default: Environment.FailFast("System.FormatException: The input string was not in a correct format."); break;
+                case Number.Null: SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null."); break;
+                case Number.Overflow: SevmRuntime.FailFast("System.OverflowException: Value was either too large or too small for a UInt16."); break;
+                default: SevmRuntime.FailFast("System.FormatException: The input string was not in a correct format."); break;
             }
             return (ushort)value;
         }
@@ -138,9 +138,9 @@ namespace System
             switch (Number.ParseSigned(s, MinValue, MaxValue, out long value))
             {
                 case Number.Ok: break;
-                case Number.Null: Environment.FailFast("System.ArgumentNullException: Value cannot be null."); break;
-                case Number.Overflow: Environment.FailFast("System.OverflowException: Value was either too large or too small for an Int32."); break;
-                default: Environment.FailFast("System.FormatException: The input string was not in a correct format."); break;
+                case Number.Null: SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null."); break;
+                case Number.Overflow: SevmRuntime.FailFast("System.OverflowException: Value was either too large or too small for an Int32."); break;
+                default: SevmRuntime.FailFast("System.FormatException: The input string was not in a correct format."); break;
             }
             return (int)value;
         }
@@ -168,9 +168,9 @@ namespace System
             switch (Number.ParseUnsigned(s, MaxValue, out ulong value))
             {
                 case Number.Ok: break;
-                case Number.Null: Environment.FailFast("System.ArgumentNullException: Value cannot be null."); break;
-                case Number.Overflow: Environment.FailFast("System.OverflowException: Value was either too large or too small for a UInt32."); break;
-                default: Environment.FailFast("System.FormatException: The input string was not in a correct format."); break;
+                case Number.Null: SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null."); break;
+                case Number.Overflow: SevmRuntime.FailFast("System.OverflowException: Value was either too large or too small for a UInt32."); break;
+                default: SevmRuntime.FailFast("System.FormatException: The input string was not in a correct format."); break;
             }
             return (uint)value;
         }
@@ -198,9 +198,9 @@ namespace System
             switch (Number.ParseSigned(s, MinValue, MaxValue, out long value))
             {
                 case Number.Ok: break;
-                case Number.Null: Environment.FailFast("System.ArgumentNullException: Value cannot be null."); break;
-                case Number.Overflow: Environment.FailFast("System.OverflowException: Value was either too large or too small for an Int64."); break;
-                default: Environment.FailFast("System.FormatException: The input string was not in a correct format."); break;
+                case Number.Null: SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null."); break;
+                case Number.Overflow: SevmRuntime.FailFast("System.OverflowException: Value was either too large or too small for an Int64."); break;
+                default: SevmRuntime.FailFast("System.FormatException: The input string was not in a correct format."); break;
             }
             return (long)value;
         }
@@ -228,9 +228,9 @@ namespace System
             switch (Number.ParseUnsigned(s, MaxValue, out ulong value))
             {
                 case Number.Ok: break;
-                case Number.Null: Environment.FailFast("System.ArgumentNullException: Value cannot be null."); break;
-                case Number.Overflow: Environment.FailFast("System.OverflowException: Value was either too large or too small for a UInt64."); break;
-                default: Environment.FailFast("System.FormatException: The input string was not in a correct format."); break;
+                case Number.Null: SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null."); break;
+                case Number.Overflow: SevmRuntime.FailFast("System.OverflowException: Value was either too large or too small for a UInt64."); break;
+                default: SevmRuntime.FailFast("System.FormatException: The input string was not in a correct format."); break;
             }
             return (ulong)value;
         }
@@ -255,9 +255,9 @@ namespace System
         public static bool Parse(string s)
         {
             if (s == null)
-                Environment.FailFast("System.ArgumentNullException: Value cannot be null.");
+                SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null.");
             if (!TryParse(s, out bool result))
-                Environment.FailFast("System.FormatException: String was not recognized as a valid Boolean.");
+                SevmRuntime.FailFast("System.FormatException: String was not recognized as a valid Boolean.");
             return result;
         }
 

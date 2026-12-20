@@ -1,5 +1,6 @@
 <!-- Settings of a C# project for SEVM: SevmCore replaces the .NET libraries.
-     Import it, and reference sevmciltcore.csproj as well for the SDK. -->
+     Import it. Reference sevmciltcore.csproj as well for the SDK, and Sevm.Net.Standard.csproj
+     for Console, File, Environment, DllImport and the arguments of Main, which need sevm-urt. -->
 <Project>
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>

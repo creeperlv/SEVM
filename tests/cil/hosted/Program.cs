@@ -43,6 +43,22 @@ public static class Hosted
     public static long Seventeen(int a, int b, int c, int d, int e, int f, int g, int h, int i, int j, int k, int l, int m, int n, int o, sbyte p, double q) =>
         a + b + c + d + e + f + g + h + i + j + k + l + m + n + o * 100 + p * 1000 + (long)(q * 10000);
 
+    /* ---- SevmCore, which needs nothing from the host ---- */
+
+    [SevmExport("core")]
+    public static int Core()
+    {
+        if (int.Parse("-42") != -42 || long.TryParse("x", out _) || (3000000000).ToString() != "3000000000")
+            return 1;
+        if ("a,b".IndexOf(',') != 1 || "Hello".Substring(1, 3) + 'x' != "ellx" || string.IsNullOrEmpty("a"))
+            return 2;
+        if (Math.Abs(-5) != 5 || Math.Max(2.5, 1.5) != 2.5 || Math.Sqrt(81) != 9)
+            return 3;
+        return BitConverter.DoubleToInt64Bits(1.0) == 0x3FF0000000000000 ? 0 : 4;
+    }
+
+    [SevmExport("element")] public static int Element(int i) => started[i];
+
     /* ---- Layout ---- */
 
     [SevmExport("layout")]

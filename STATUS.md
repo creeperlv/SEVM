@@ -6,7 +6,7 @@ This file shows only the newest state. Plan and task definitions: [docs/IMPLEMEN
 
 ## Summary
 
-The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs that use the limited BCL, and signs modules. `sevm.hpp` is the C++ wrapper, and `Sevm.Binding` the C# binding, with a NuGet package that contains the native libraries.
+The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs and signs modules. The limited BCL is `SevmCore` for every host and `Sevm.Net.Standard` for `sevm-urt`. `sevm.hpp` is the C++ wrapper, and `Sevm.Binding` the C# binding, with a NuGet package that contains the native libraries.
 
 ## Phases
 
@@ -46,6 +46,7 @@ Full text: [section 2 of the plan](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-sp
 | D-19, D-20 | `SEVM_Call` does not destroy the CPU. The caller reads the results, then destroys it |
 | D-22 | FFI is part of this stage, after the POSIX features, using libffi |
 | D-23 | The runtime is `sevm-urt`. `sevmciltcore` is the transpiler's SDK, separate from `SevmCore` |
+| D-31 | `SevmCore` has only what works in every host. What needs `sevm-urt`, such as `Console`, `File` and FFI, is in `Sevm.Net.Standard` |
 | D-24 | Assembler and linker are written in C# |
 | D-27 | No garbage collector for transpiled C# in this stage |
 | D-28 | In the limited BCL, string length and indexing count UTF-8 bytes |

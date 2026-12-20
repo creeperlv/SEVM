@@ -24,7 +24,7 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 
 ### Rejected Features (Compile-Time Errors)
 * `try` / `catch` / `finally` / `throw` exception blocks (use return codes or host trap syscalls).
-* Unresolved `System.*` BCL calls outside the limited BCL in `SevmCore`.
+* Unresolved `System.*` BCL calls outside the limited BCL in `SevmCore` and `Sevm.Net.Standard`.
 * Runtime reflection (`typeof`, `GetType()`), `dynamic`, `async`/`await` state machines requiring `Task` BCL types, and multi-dimensional arrays (`T[,]`).
 * Interfaces (`interface` dispatch) in v1 (use `abstract` / `virtual` base classes).
 * Generics, delegates and lambdas, boxing, `isinst` / `castclass`, `checked` arithmetic, finalizers, `stackalloc`, function pointers.
@@ -36,7 +36,7 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 * **Structs as arguments** are passed as a pointer to a copy owned by the caller. **Struct return values** are written to caller-owned storage, passed as a hidden argument after `this`.
 * **`volatile`** is rejected; `sevmciltcore.Posix.Atomic` has sequentially consistent operations.
 * **Strings and arrays are not objects:** they have no vtable, so they cannot be converted to `object`, except to compare references or to pass them to `sevmciltcore.Memory`.
-* **Array access** checks the index and calls `panic` (`0x0001:0x0002`) if it is out of range. Null references trap.
+* **Array access** checks the index and calls `panic` (`0x0001:0x0002`) if it is out of range. Null references trap. A host without `panic` traps at this syscall instead, with the message `unknown syscall 0x0001:0x0002`; the stack trace names the reason.
 * **Strings** are UTF-8. `Length` and the indexer count bytes, so they match .NET only for ASCII text.
 
 ### Diagnostics
@@ -45,7 +45,7 @@ All errors in reachable code are reported, as `File.cs(line): error SCILnnn: mes
 
 | Code | Meaning |
 | :--- | :--- |
-| `SCIL001` | Input file, entry point, or an assembly that does not use `SevmCore` |
+| `SCIL001` | Input file, entry point, an assembly that does not use `SevmCore`, or a feature that needs a reference to `Sevm.Net.Standard` |
 | `SCIL002` | `try`, `catch`, `finally`, `throw` |
 | `SCIL003` | `using` or `lock` statement |
 | `SCIL004` | Generics |
@@ -69,7 +69,17 @@ All errors in reachable code are reported, as `File.cs(line): error SCILnnn: mes
 
 ## 3. Custom SDK Attributes (`sevmciltcore.dll`)
 
-Script projects compile with `<NoStdLib>true</NoStdLib>` against two lightweight assemblies: `SevmCore.dll`, the limited BCL with the `System.*` types, and `sevmciltcore.dll`, the transpiler SDK with these custom metadata attributes:
+Script projects compile with `<NoStdLib>true</NoStdLib>` against these lightweight assemblies instead of the .NET libraries:
+
+| Assembly | Content | Works in |
+| :--- | :--- | :--- |
+| `SevmCore.dll` | Primitives, `String`, `Math`, `BitConverter`, arrays and the types that the C# compiler needs | Every host |
+| `sevmciltcore.dll` | The transpiler SDK: the attributes below, `Memory`, `MathOps`, and the syscall declarations in `sevmciltcore.Posix` | Every host, except `Posix` |
+| `Sevm.Net.Standard.dll` | `Console`, `File`, `Environment`, `[DllImport]`, the arguments of `Main`, and the binding of native functions | `sevm-urt` |
+
+`SevmCore` uses one syscall, `core.panic` (`0x0001:0x0002`), and a host may leave it out. The transpiler finds all three assemblies next to the input. `[SevmDllImport]` and `Main(string[])` need `Sevm.Net.Standard` there, even if the code does not use a type from it.
+
+The SDK has these custom metadata attributes:
 
 | Attribute | Target | SEVM Emission Effect |
 | :--- | :--- | :--- |
@@ -302,7 +312,7 @@ sevmciltc <input.dll> -o <output.sevm> [options]
 
 ## Native P/Invoke Binding (`[SevmDllImport]` / `[DllImport]`)
 
-`sevmciltc` compiles external native library declarations (`static extern`) into lazy-bound FFI thunks targeting the host runtime's FFI syscall namespace (`ns_id = 0x0010`).
+`sevmciltc` compiles external native library declarations (`static extern`) into lazy-bound FFI thunks targeting the host runtime's FFI syscall namespace (`ns_id = 0x0010`). The thunks use functions of `Sevm.Net.Standard`, so the program must reference it.
 
 ### 1. SDK Attribute & Supported Signatures
 

@@ -15,6 +15,6 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- SevmCore defines System.Object, so it cannot reference sevmciltcore. -->
-    <Compile Include="../sevmciltcore/Attributes.cs;../sevmciltcore/Intrinsics.cs;../sevmciltcore/Posix.cs" LinkBase="sevmciltcore" />
+    <Compile Include="../sevmciltcore/Attributes.cs;../sevmciltcore/Intrinsics.cs" LinkBase="sevmciltcore" />
   </ItemGroup>
 </Project>
