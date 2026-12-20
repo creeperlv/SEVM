@@ -34,7 +34,7 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 * **Static constructors:** All reachable ones run once, dependencies first, from a generated `$module_init`. The generated `$entry` calls it before `Main`. Exported methods call it first, and it returns at once if it has run. This check is not atomic: a host that uses several threads makes its first call alone.
 * **Object lifetime:** There is no garbage collector. Memory is released when the process ends, or with `sevmciltcore.Memory.Free(object)`.
 * **Structs as arguments** are passed as a pointer to a copy owned by the caller. **Struct return values** are written to caller-owned storage, passed as a hidden argument after `this`.
-* **`volatile`** is rejected; `sevmciltcore.Posix.Atomic` has sequentially consistent operations.
+* **`volatile`** is rejected; `Sevm.Net.Standard.Posix.Atomic` has sequentially consistent operations.
 * **Strings and arrays are not objects:** they have no vtable, so they cannot be converted to `object`, except to compare references or to pass them to `sevmciltcore.Memory`.
 * **Array access** checks the index and calls `panic` (`0x0001:0x0002`) if it is out of range. Null references trap. A host without `panic` traps at this syscall instead, with the message `unknown syscall 0x0001:0x0002`; the stack trace names the reason.
 * **Strings** are UTF-8. `Length` and the indexer count bytes, so they match .NET only for ASCII text.
@@ -74,8 +74,8 @@ Script projects compile with `<NoStdLib>true</NoStdLib>` against these lightweig
 | Assembly | Content | Works in |
 | :--- | :--- | :--- |
 | `SevmCore.dll` | Primitives, `String`, `Math`, `BitConverter`, arrays and the types that the C# compiler needs | Every host |
-| `sevmciltcore.dll` | The transpiler SDK: the attributes below, `Memory`, `MathOps`, and the syscall declarations in `sevmciltcore.Posix` | Every host, except `Posix` |
-| `Sevm.Net.Standard.dll` | `Console`, `File`, `Environment`, `[DllImport]`, the arguments of `Main`, and the binding of native functions | `sevm-urt` |
+| `sevmciltcore.dll` | The transpiler SDK: the attributes below, `Memory`, `MathOps` and `SevmString` | Every host |
+| `Sevm.Net.Standard.dll` | `Console`, `File`, `Environment`, `[DllImport]`, the arguments of `Main`, the binding of native functions, and the syscall declarations in `Sevm.Net.Standard.Posix` | `sevm-urt` |
 
 `SevmCore` uses one syscall, `core.panic` (`0x0001:0x0002`), and a host may leave it out. The transpiler finds all three assemblies next to the input. `[SevmDllImport]` and `Main(string[])` need `Sevm.Net.Standard` there, even if the code does not use a type from it.
 

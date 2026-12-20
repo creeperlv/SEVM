@@ -80,7 +80,7 @@ public static class MethodScanner
             case CecilCode.Localloc or CecilCode.Cpblk or CecilCode.Initblk:
                 throw new CilException(Codes.Pointers, "stackalloc and raw memory are not supported; use arrays or sevmciltcore.Memory");
             case CecilCode.Volatile:
-                throw new CilException(Codes.Unsupported, "volatile is not supported; use sevmciltcore.Posix.Atomic");
+                throw new CilException(Codes.Unsupported, "volatile is not supported; use Sevm.Net.Standard.Posix.Atomic");
             case CecilCode.Conv_Ovf_I or CecilCode.Conv_Ovf_I_Un or CecilCode.Conv_Ovf_U or CecilCode.Conv_Ovf_U_Un:
                 return; /* array[long]: the bounds check finds bad values */
             case CecilCode.Ldtoken when i.Operand is not FieldReference:

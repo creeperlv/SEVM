@@ -1,9 +1,9 @@
 using sevmciltcore;
-using sevmciltcore.Posix;
+using Sevm.Net.Standard.Posix;
 
 namespace System.IO
 {
-    /// <summary>Whole files. Failures end the program; use sevmciltcore.Posix.Fs to handle them.</summary>
+    /// <summary>Whole files. Failures end the program; use Sevm.Net.Standard.Posix.Fs to handle them.</summary>
     public static class File
     {
         private static void Fail(string path, long error)
@@ -31,7 +31,7 @@ namespace System.IO
                 return false;
             MemPtr stat = Memory.Alloc(64);
             bool result = Fs.Stat(path, stat) == 0
-                && (Memory.LoadInt32(stat + 16) & sevmciltcore.Posix.FileMode.TYPE_MASK) != sevmciltcore.Posix.FileMode.DIR;
+                && (Memory.LoadInt32(stat + 16) & Sevm.Net.Standard.Posix.FileMode.TYPE_MASK) != Sevm.Net.Standard.Posix.FileMode.DIR;
             Memory.Free(stat);
             return result;
         }

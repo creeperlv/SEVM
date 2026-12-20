@@ -7,7 +7,7 @@
 using System;
 using System.Runtime.InteropServices;
 using sevmciltcore;
-using sevmciltcore.Posix;
+using Sevm.Net.Standard.Posix;
 
 public static class Windows
 {

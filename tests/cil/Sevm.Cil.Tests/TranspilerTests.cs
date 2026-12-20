@@ -79,14 +79,18 @@ public class TranspilerTests
         Assert.All(diagnostics.Errors, d => Assert.Contains("reference Sevm.Net.Standard", d.Message));
     }
 
-    /// <summary>SevmCore must work in every host, so it may only use core.panic, which is optional.</summary>
+    private static IEnumerable<(ushort, ushort)> Syscalls(Mono.Cecil.ModuleDefinition m) =>
+        m.GetTypes().SelectMany(t => t.Methods).Select(m => m.Attribute("Syscall")).OfType<Mono.Cecil.CustomAttribute>()
+            .Select(a => ((ushort)a.ConstructorArguments[0].Value, (ushort)a.ConstructorArguments[1].Value));
+
+    /// <summary>SevmCore and the SDK must work in every host, so they may only use core.panic, which is optional.</summary>
     [Fact]
-    public void SevmCoreUsesNoOtherSyscallThanPanic()
+    public void SevmCoreAndTheSdkUseNoOtherSyscallThanPanic()
     {
         using var core = Mono.Cecil.ModuleDefinition.ReadModule(Program("hosted", "SevmCore"));
-        var syscalls = core.GetTypes().SelectMany(t => t.Methods).Select(m => m.Attribute("Syscall")).OfType<Mono.Cecil.CustomAttribute>()
-            .Select(a => ((ushort)a.ConstructorArguments[0].Value, (ushort)a.ConstructorArguments[1].Value));
-        Assert.Equal([((ushort)1, (ushort)2)], syscalls);
+        using var sdk = Mono.Cecil.ModuleDefinition.ReadModule(Program("hosted", "sevmciltcore"));
+        Assert.Equal([((ushort)1, (ushort)2)], Syscalls(core));
+        Assert.Empty(Syscalls(sdk));
         Assert.DoesNotContain(core.GetTypes(), t => t.FullName is "System.Console" or "System.Environment" or "System.IO.File"
             or "System.Runtime.InteropServices.DllImportAttribute");
     }

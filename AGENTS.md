@@ -156,7 +156,7 @@ Rules:
 
 **C# guest libraries**
 
-- `SevmCore` works in every host. Its only syscall is the optional `core.panic`. Whatever needs `sevm-urt` goes into `Sevm.Net.Standard`.
+- `SevmCore` and `sevmciltcore` work in every host. Their only syscall is the optional `core.panic`. Whatever needs `sevm-urt` goes into `Sevm.Net.Standard`.
 
 **General**
 

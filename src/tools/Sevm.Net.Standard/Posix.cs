@@ -1,6 +1,8 @@
 // The syscalls of sevm-urt as docs/Tools/URT-SYSCALLS.md describes them: the result
 // is negative, -errno, after a failure. Overloads with strings only pass pointer and length.
-namespace sevmciltcore.Posix
+using sevmciltcore;
+
+namespace Sevm.Net.Standard.Posix
 {
     public static class Core
     {

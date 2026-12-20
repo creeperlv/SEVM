@@ -13,7 +13,7 @@ A project imports `Sevm.Program.props`. This replaces the .NET libraries with `S
   </PropertyGroup>
   <Import Project="$(SevmRoot)src/tools/sevmciltcore/Sevm.Program.props" />
   <ItemGroup>
-    <!-- For sevm-urt. Includes sevmciltcore: the attributes, Memory and Posix -->
+    <!-- For sevm-urt. Includes sevmciltcore: the attributes and Memory -->
     <ProjectReference Include="$(SevmRoot)src/tools/Sevm.Net.Standard/Sevm.Net.Standard.csproj" />
   </ItemGroup>
 </Project>
@@ -43,8 +43,8 @@ sevm-urt hello.sevm
 | Library | Content | A module for your own host | A program for `sevm-urt` |
 | :--- | :--- | :--- | :--- |
 | `SevmCore` | Primitives, `String`, `Math`, `BitConverter`, arrays | Included by `Sevm.Program.props` | Included by `Sevm.Program.props` |
-| `sevmciltcore` | Attributes, `Memory`, `Posix` | Reference it. `Posix` does not work there | Comes with `Sevm.Net.Standard` |
-| `Sevm.Net.Standard` | `Console`, `File`, `Environment`, `DllImport`, the arguments of `Main` | Leave it out | Reference it |
+| `sevmciltcore` | Attributes, `Memory` | Reference it | Comes with `Sevm.Net.Standard` |
+| `Sevm.Net.Standard` | `Console`, `File`, `Environment`, `Posix`, `DllImport`, the arguments of `Main` | Leave it out | Reference it |
 
 Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and the others, so a module for your own host cannot depend on the runtime by accident.
 
@@ -55,7 +55,7 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 - Arrays, arrays of arrays, `foreach`, `switch`, pattern matching on values
 - Strings, `Math`, `BitConverter`, and `Parse`, `TryParse` and `ToString` of integers
 - With `Sevm.Net.Standard`: `Console`, `File` and `Environment`
-- Files, processes, threads, atomic operations and sockets through `sevmciltcore.Posix`
+- Files, processes, threads, atomic operations and sockets through `Sevm.Net.Standard.Posix`
 
 ## What does not
 

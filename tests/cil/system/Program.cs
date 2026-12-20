@@ -6,7 +6,7 @@
 //; expect: exit 3
 using System;
 using sevmciltcore;
-using sevmciltcore.Posix;
+using Sevm.Net.Standard.Posix;
 
 public static class Program
 {
