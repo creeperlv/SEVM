@@ -1,19 +1,19 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 1, VM · **Next task:** VM-13 stress test, VM-14, VM-15, then ASM-01
+**Last updated:** 2026-12-21 · **Current phase:** 1, VM · **Next task:** ASM-01
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
 ## Summary
 
-The VM core works: loader, interpreter, memory, modules, calls, coroutines and the C API are implemented and tested. Open in the VM are the concurrency stress test, fuzzing and benchmarks. There is no assembler, runtime or transpiler yet.
+The VM core works: loader, interpreter, memory, modules, calls, coroutines and the C API are implemented and tested. Only the long fuzzing run is still open. There is no assembler, runtime or transpiler yet.
 
 ## Phases
 
 | Phase | State | Tasks done |
 | :--- | :--- | :--- |
 | 0 Foundations | Started | 4 / 5 (F-05 withdrawn) |
-| 1 VM | Started | 12 / 15 |
+| 1 VM | Started | 14 / 15 |
 | 2 ASM | Not started | 0 / 7 |
 | 3 URT (POSIX, then FFI) | Not started | 0 / 15 |
 | 4 CIL transpiler and limited BCL | Not started | 0 / 14 |
@@ -28,13 +28,13 @@ States: `todo`, `doing`, `blocked`, `done`.
 | :--- | :--- | :--- |
 | F-03 C# solution | doing | `Sevm.slnx` builds; the first test project comes with ASM-01 |
 | VM-01 to VM-12 | done | |
-| VM-13 Concurrency | doing | Implemented, the stress test is missing |
-| VM-14 Fuzzing | todo | |
-| VM-15 Benchmarks | todo | |
+| VM-13 Concurrency | done | |
+| VM-14 Fuzzing | doing | Target and corpus replay exist, the one-hour run is in progress |
+| VM-15 Benchmarks | done | Baseline below |
 
 ## Next steps
 
-1. VM-13 stress test, VM-14, VM-15.
+1. Finish VM-14.
 2. ASM-01.
 
 ## Decisions
@@ -81,6 +81,17 @@ Tools found on the current development machine:
 
 - **Windows:** Visual Studio 2026 with MSVC 14.52 and bundled vcpkg, CMake 4.4.3, .NET SDK 11.0.101, .NET 10 runtime. libffi is not installed (URT-13).
 - **WSL Debian 13 (x64):** GCC, Clang, CMake, make, dotnet, libffi 3.4.8 with headers. Not installed: ninja, valgrind.
+
+## Benchmark baseline (VM-15)
+
+`bench_vm`, nanoseconds per instruction on the current development machine. No target is set.
+
+| Loop | MSVC | GCC | Clang |
+| :--- | :--- | :--- | :--- |
+| Integer arithmetic | 6.4 | 3.2 | 3.5 |
+| Call and return | 5.7 | 4.1 | 4.1 |
+| Load and store | 4.7 | 3.3 | 4.0 |
+| Alloc and free | 19.8 | 8.7 | 8.5 |
 
 ## Known problems
 
