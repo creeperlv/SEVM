@@ -1,12 +1,12 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 5, bindings · **Next task:** BND-05
+**Last updated:** 2026-12-21 · **Current phase:** 5, bindings, finished · **Next task:** none planned
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
 ## Summary
 
-The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs that use the limited BCL, and signs modules. `sevm.hpp` is the C++ wrapper, and `Sevm.Binding` the C# binding.
+The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs that use the limited BCL, and signs modules. `sevm.hpp` is the C++ wrapper, and `Sevm.Binding` the C# binding, with a NuGet package that contains the native libraries.
 
 ## Phases
 
@@ -17,7 +17,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 2 ASM | Done | 7 / 7 |
 | 3 URT (POSIX, then FFI) | Done | 15 / 15 |
 | 4 CIL transpiler and limited BCL | Done | 14 / 14 |
-| 5 Bindings | In progress | 4 / 6 |
+| 5 Bindings | Done | 6 / 6 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
 ## Tasks of the current phase
@@ -26,12 +26,11 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 | Task | State | Notes |
 | :--- | :--- | :--- |
-| BND-01 to BND-04 | done | |
-| BND-05, BND-06 | todo | |
+| BND-01 to BND-06 | done | The NuGet package is built locally and not published |
 
 ## Next steps
 
-1. BND-05, the NuGet package, then the samples and the embedding guide.
+Every phase planned for this stage is done. Phase 6, the URT with a .NET Standard BCL, needs a plan from the owner first.
 
 ## Decisions
 
@@ -88,5 +87,8 @@ Tools found on the current development machine:
 
 ## Known problems
 
+- The repository has no license file, so the NuGet package names no license.
+- The Linux library in the package needs glibc 2.38, because it is built on the development machine.
+- The `netstandard2.0` build of the C# binding is tested on .NET 10 only, not on .NET Framework.
 - A native pointer returned through FFI is declared as `uint64`. On 32-bit platforms this does not match the native type. These are not verified for now.
 - `$module_init` of transpiled modules is not safe if two host threads make the first calls at the same time. The host makes its first call alone.

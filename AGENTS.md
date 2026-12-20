@@ -13,6 +13,7 @@ Rules for every agent (and human) working in this repository. Instructions from 
 | [docs/DESIGN.md](docs/DESIGN.md) | Memory model, binary format, C API |
 | [docs/INSTRUCTIONS.md](docs/INSTRUCTIONS.md) | Opcodes and calling convention |
 | [docs/ASSEMBLY.md](docs/ASSEMBLY.md) | Assembly language |
+| [docs/EMBEDDING.md](docs/EMBEDDING.md) | Use of the C API and the bindings by host programs, and the NuGet package |
 | [docs/Tools/](docs/Tools/) | Runtime and transpiler. `sevmciltcore` is the transpiler SDK, `SevmCore` the limited BCL |
 | [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Order of work, and the decisions in its section 2 until task F-01 has moved them into the specs |
 

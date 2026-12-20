@@ -12,6 +12,8 @@ Goal is for the core vm library to be completely portable C code and at least co
 
 ## Bindings
 
+How to use them is in [EMBEDDING.md](EMBEDDING.md).
+
 - C# Binding
     - Windows x86_64, arm64
     - Linux x86_64, arm64

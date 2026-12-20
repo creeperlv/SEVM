@@ -1,0 +1,137 @@
+# Embedding SEVM
+
+How to run SEVM modules inside a C, C++ or .NET program. The exact rules are in [DESIGN.md](DESIGN.md#apis) and in the comments of [sevm.h](../src/SEVM/include/sevm.h). [samples/embedding](../samples/embedding) has one complete program per language, which all run the same module.
+
+## Adding SEVM to your project
+
+**C and C++ with CMake.** `add_subdirectory` brings only the libraries, without the tests and tools:
+
+```cmake
+add_subdirectory(third_party/SEVM)
+target_link_libraries(my_c_program PRIVATE sevm_static)
+target_link_libraries(my_cpp_program PRIVATE sevm_static sevm_cpp)
+```
+
+| Target | Content |
+| :--- | :--- |
+| `sevm_static` | The VM as a static library, with `sevm.h` |
+| `sevm` | The VM as a shared library, with `sevm.h` |
+| `sevm_cpp` | The header `sevm.hpp` for C++17. Link it together with one of the two above |
+
+Without CMake, compile the files in `src/SEVM/source` as C99 with `SEVM_STATIC` defined and `src/SEVM/include` as include directory. They need only the standard library and libm.
+
+**.NET.** The package `Sevm` supports .NET Standard 2.0 and .NET 10, and contains the native library for Windows x64 and Linux x64 (glibc 2.38 or newer). It is not published. Build it as described [below](#building-the-nuget-package), then add the directory as a package source.
+
+## The steps of a host
+
+1. Create a VM.
+2. Set the host functions, and a module resolver if modules import others.
+3. Load modules.
+4. Create a CPU for each thread that runs guest code.
+5. Call exported functions.
+
+| | C | C++ | C# |
+| :--- | :--- | :--- | :--- |
+| VM | `SEVM_CreateVM` | `sevm::Vm::create()` | `new SevmVm()` |
+| Host function for `syscall` | `SEVM_SetSyscall` | `vm.set_syscall` | `vm.SetSyscall` |
+| Host function for a native symbol | `SEVM_RegisterNative` | `vm.register_native` | `vm.RegisterNative` |
+| Module | `SEVM_LoadModule` | `vm.load`, `vm.load_file` | `vm.LoadModule`, `vm.LoadModuleFile` |
+| CPU | `SEVM_PrepareCall` | `vm.cpu()` | `vm.CreateCpu()` |
+| Call | registers, then `SEVM_Call` | `cpu.call<int>("f", 1, 2)` | `cpu.Call<int>("f", 1, 2)` |
+| Errors | `SEVM_Status`, `SEVM_GetLastErrorCPU` | `sevm::Result<T>`; `value()` throws `sevm::Exception` | `SevmException` |
+| Release | `SEVM_DestroyVM_CPU`, then `SEVM_DestroyVM` | destructors | `Dispose`, or the garbage collector |
+
+In C++ and C#, a CPU keeps its VM alive, so the order of release does not matter.
+
+## Arguments and results
+
+An argument must have the type that the guest function expects. In C++ and C#, the type of the value decides: pass `5L` or `std::int64_t{5}` for an `int64`. A pointer is a `uint64` that only the guest and the memory functions understand. It is never an address of the host.
+
+A function can have more than 16 arguments. The C++ and C# bindings handle that. In C, register 15 then points to a block of guest memory with the arguments from the 16th on.
+
+## Host functions
+
+The guest can reach nothing except the functions that you give it. There are two kinds: numbered ones for the `syscall` instruction, and named ones for symbols that a module imports with `native func "library" .name`. Use namespaces from `0x0100` on for your own numbers. `sevm-urt` uses those below, and 0 is reserved.
+
+```cpp
+vm.set_syscall(0x0100, 1, [](std::int32_t a, double b) { return a * b; }).value();
+```
+
+```csharp
+vm.SetSyscall(0x0100, 1, call => call.Return(call.Argument<int>(0) * call.Argument<double>(1)));
+```
+
+- **Arguments are untrusted.** Check lengths and indices. The memory functions check every pointer, so reading through them is safe with any value.
+- **Errors.** A handler in C returns `SEVM_Trap(cpu, status, message)`. In C++ and C#, an exception does the same and never passes through the VM. In C#, it is the `InnerException` of the `SevmException` that the call throws.
+- **Calling back.** A handler may call a function of the guest with `SEVM_CallNested`, `cpu.call_nested` or `cpu.CallNested`.
+- **Waiting.** In a coroutine, a handler can suspend the guest: it returns `SEVM_YIELDED` in C, `sevm::Status::Yielded` in C++, or calls `call.Yield()` in C#. The host continues the CPU with `run` later.
+
+## Guest memory
+
+Host and guest can share data in three ways:
+
+| Way | Use |
+| :--- | :--- |
+| Read and write with copies | The default. Always safe |
+| A pin | Direct access from the host to a block. It stays in place until you unpin it |
+| A map | Gives the guest access to memory of the host, such as a frame buffer or a `byte[]` |
+
+A raw pointer from `SEVM_GetMemValuePtr` or `cpu.data()` is valid only until the handler returns, calls the guest, enters a blocking section, or the block is freed.
+
+Text has no fixed form. Assembly modules usually pass a pointer and a length, or text that ends with NUL. Strings of modules written in C# have a length in front: use `read_string` and `new_string` in C++, `ReadString` and `NewString` in C#.
+
+## Modules written in C#
+
+A C# method with `[SevmSyscall]` becomes a call of your host function, and `[SevmExport]` makes a method callable:
+
+```csharp
+using sevmciltcore;
+
+public static class Plugin
+{
+    [SevmSyscall(0x0100, 1)] private static extern void Log(string text);
+
+    [SevmExport("greet")]
+    public static int Greet(string name)
+    {
+        Log("Hello, " + name);
+        return name.Length;
+    }
+}
+```
+
+```csharp
+vm.SetSyscall(0x0100, 1, call => Console.WriteLine(call.Cpu.ReadString(call.Argument<ulong>(0))));
+ulong name = cpu.NewString("World");
+int length = cpu.Call<int>("greet", name);
+```
+
+`Console`, `File` and the other system classes use the functions of `sevm-urt`. They trap in a host that does not provide them. See [CSHARP-GUIDE.md](Tools/CSHARP-GUIDE.md) for how to build such a module.
+
+## Threads
+
+By default, only one thread at a time may use a VM. Turn on thread support to run several CPUs at once: the mutex hooks of `SEVM_Config` in C, `Config::threads` in C++, `SevmVmOptions.MultiThreaded` in C#. One CPU still belongs to one thread at a time.
+
+A host function that blocks should enter a blocking section (`SEVM_EnterBlocking`, `cpu.enter_blocking()`, `cpu.EnterBlocking()`). Otherwise, memory that other CPUs release stays allocated until it returns. Inside the section, use only pinned memory.
+
+## Running untrusted modules
+
+A module cannot access memory of the host, and an error in it ends only its call. You still have to limit what it uses:
+
+- **Time.** Run the guest in portions with `SEVM_Run(cpu, count)`, or stop all CPUs of the VM from another thread with `SEVM_RequestStop`. After a stop, use a new VM.
+- **Memory.** Give `SEVM_Config` an `alloc` function that fails at your limit. The C# binding has no such option.
+- **Origin.** Signed modules load only if a signature verifier accepts them, or you allow unverified ones. Unsigned modules always load, so check for yourself whether a file must be signed.
+
+## Building the NuGet package
+
+Each platform builds its native library. Then one of them makes the package in `build/packages`:
+
+```text
+cmake -P scripts/package-native.cmake
+wsl -- cmake -P scripts/package-native.cmake
+dotnet pack src/bindings/csharp/Sevm -c Release -o build/packages
+```
+
+`scripts/test-package.cmake` installs the package into a fresh project and runs the sample with it. Its first lines show how to run it on both platforms.
+
+The assembly is named `Sevm.Binding.dll`, because Windows cannot hold `Sevm.dll` and the native `sevm.dll` in one directory.
