@@ -1,0 +1,159 @@
+; The guest side of the binding tests.
+symbols:
+module name "guest"
+module version "1.2"
+library helper "helper"
+import func helper .triple
+native func "host" .clock
+readonly constant
+export constant
+export counter
+export .add
+export .kinds
+export .sum20
+export .call_syscall
+export .call_many
+export .call_clock
+export .call_nested
+export .callback
+export .bad_callback
+export .coroutine
+export .divide
+export .forever
+export .triple_twice
+export .make_text
+export .load_at
+export .exit_now
+entry .add
+data:
+constant int32 42
+counter int64 0
+text lstr "gr\xC3\xBC\xC3\x9F"
+code:
+; int32 add(int32, int32)
+.add:
+math2 add int32 $0 $1 $2
+ret $2
+
+; double kinds(int8, uint8, int16, uint16, uint32, int64, float, double): the sum
+.kinds:
+cvt int8 double $0
+cvt uint8 double $1
+cvt int16 double $2
+cvt uint16 double $3
+cvt uint32 double $4
+cvt int64 double $5
+cvt single double $6
+math2 add double $0 $1 $0
+math2 add double $0 $2 $0
+math2 add double $0 $3 $0
+math2 add double $0 $4 $0
+math2 add double $0 $5 $0
+math2 add double $0 $6 $0
+math2 add double $0 $7 $0
+ret $0
+
+; int64 sum20(int64 a0 ... a19): a0 + 2 * a15 + 3 * a19
+.sum20:
+load int64 $15 $16 0
+load int64 $15 $17 32
+set.int64 $18 2
+math2 mul int64 $16 $18 $16
+set.int64 $18 3
+math2 mul int64 $17 $18 $17
+math2 add int64 $0 $16 $0
+math2 add int64 $0 $17 $0
+ret $0
+
+; Passes two arguments to the function 0x0100:1 of the host.
+.call_syscall:
+syscall 2 $2 0x0100 0x0001
+ret $2
+
+; Calls 0x0100:2 with the arguments 1 to 18.
+.call_many:
+set.int64 $0 1
+set.int64 $1 2
+set.int64 $2 3
+set.int64 $3 4
+set.int64 $4 5
+set.int64 $5 6
+set.int64 $6 7
+set.int64 $7 8
+set.int64 $8 9
+set.int64 $9 10
+set.int64 $10 11
+set.int64 $11 12
+set.int64 $12 13
+set.int64 $13 14
+set.int64 $14 15
+set.int64 $16 24
+alloc $16 $15
+set.int64 $16 16
+store int64 $15 $16 0
+set.int64 $16 17
+store int64 $15 $16 8
+set.int64 $16 18
+store int64 $15 $16 16
+syscall 16 $16 0x0100 0x0002
+free $15
+ret $16
+
+.call_clock:
+call 1 $1 .clock
+ret $1
+
+; nested(value, kind): the host function 0x0100:3 calls the pointer it gets.
+.call_nested:
+mov $0 $2
+sym $0 .callback
+jz $1 .good
+sym $0 .bad_callback
+.good:
+mov $2 $1
+syscall 2 $3 0x0100 0x0003
+ret $3
+.callback:
+set.int32 $1 2
+math2 mul int32 $0 $1 $0
+ret $0
+.bad_callback:
+set.int32 $1 0
+math2 div int32 $0 $1 $0
+ret $0
+
+; Adds what 0x0100:4 returns until that is 0. The function may suspend the CPU.
+.coroutine:
+set.int64 $1 0
+.next:
+syscall 0 $2 0x0100 0x0004
+math2 add int64 $1 $2 $1
+jnz $2 .next
+ret $1
+
+.divide:
+math2 div int32 $0 $1 $2
+ret $2
+
+.forever:
+jmp .forever
+
+.triple_twice:
+call 1 $1 .triple
+mov $1 $0
+call 1 $1 .triple
+ret $1
+
+; A string in the layout of C# modules
+.make_text:
+sym $0 text
+ret $0
+
+; uint8 load_at(memptr)
+.load_at:
+load uint8 $0 $1
+ret $1
+
+.exit_now:
+set.int64 $0 77
+halt

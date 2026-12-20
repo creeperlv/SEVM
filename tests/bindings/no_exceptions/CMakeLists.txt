@@ -1,0 +1,12 @@
+# The wrapper also compiles without exceptions.
+if(MSVC)
+  string(REPLACE "/EHsc" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+endif()
+add_library(bindings_cpp_no_exceptions OBJECT no_exceptions.cpp)
+target_link_libraries(bindings_cpp_no_exceptions PRIVATE sevm_cpp sevm_options)
+if(MSVC)
+  target_compile_options(bindings_cpp_no_exceptions PRIVATE /wd4530 /wd4577)
+  target_compile_definitions(bindings_cpp_no_exceptions PRIVATE _HAS_EXCEPTIONS=0)
+else()
+  target_compile_options(bindings_cpp_no_exceptions PRIVATE -fno-exceptions)
+endif()

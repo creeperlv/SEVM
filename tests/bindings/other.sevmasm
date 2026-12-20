@@ -1,0 +1,6 @@
+symbols:
+module name "other"
+entry .main
+code:
+.main:
+halt

@@ -64,6 +64,11 @@ foreach(lib sevm_static sevm)
   endif()
 endforeach()
 
+# The C++ wrapper. Link it together with sevm or sevm_static.
+add_library(sevm_cpp INTERFACE)
+target_include_directories(sevm_cpp INTERFACE src/bindings/cpp/include src/SEVM/include)
+target_compile_features(sevm_cpp INTERFACE cxx_std_17)
+
 include(cmake/dotnet.cmake)
 
 if(SEVM_BUILD_URT AND EXISTS ${CMAKE_SOURCE_DIR}/src/tools/sevm-urt/CMakeLists.txt)
