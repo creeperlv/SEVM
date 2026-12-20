@@ -291,7 +291,7 @@ Following `INSTRUCTIONS.md`'s 16-register calling convention:
 
 ## 8. CLI Interface & Options
 
-Projects that import `Sevm.Program.props` run `sevmciltc` as a part of `dotnet build`. [CSHARP-GUIDE.md](CSHARP-GUIDE.md#build-settings) lists the MSBuild properties for the options below.
+Projects that use the package `Sevm.Sdk`, or import `Sevm.Program.props`, run `sevmciltc` as a part of `dotnet build`. [CSHARP-GUIDE.md](CSHARP-GUIDE.md#build-settings) lists the MSBuild properties for the options below.
 
 ```bash
 sevmciltc <input.dll> -o <output.sevm> [options]

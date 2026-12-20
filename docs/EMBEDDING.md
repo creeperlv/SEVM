@@ -106,7 +106,7 @@ ulong name = cpu.NewString("World");
 int length = cpu.Call<int>("greet", name);
 ```
 
-Such a module uses `SevmCore` and `sevmciltcore`, which need nothing from the host. `Console`, `File` and `Environment` are in `Sevm.Net.Standard`, which works only in `sevm-urt`. See [CSHARP-GUIDE.md](Tools/CSHARP-GUIDE.md#which-libraries-to-use) for how to build the module.
+Such a module uses `SevmCore` and `sevmciltcore`, which need nothing from the host. `Console`, `File` and `Environment` are in `Sevm.Net.Standard`, which works only in `sevm-urt`. See [CSHARP-GUIDE.md](Tools/CSHARP-GUIDE.md#which-libraries-to-use) for how to build the module. With the package `Sevm.Sdk`, a library project with `SevmModule` set to `true` is enough.
 
 An error in the module, such as an index out of range, ends the call. To get its .NET message as well, provide the syscall `0x0001:0x0002`, which gets the address and length of the text:
 

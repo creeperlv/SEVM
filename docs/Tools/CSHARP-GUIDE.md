@@ -4,21 +4,18 @@ How to write a C# program for SEVM, and what differs from .NET. The exact rules 
 
 ## First program
 
-A project imports `Sevm.Program.props`. This replaces the .NET libraries with `SevmCore`, so the C# compiler reports everything that is not available. A program for `sevm-urt` also references `Sevm.Net.Standard`, which has `Console`, `File` and everything else that needs the runtime.
+A project uses the package `Sevm.Sdk` in place of `Microsoft.NET.Sdk`. It replaces the .NET libraries with `SevmCore`, so the C# compiler reports everything that is not available. A program for `sevm-urt` also sets `UseSevmNetStandard`, which adds `Console`, `File` and everything else that needs the runtime.
 
 ```xml
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Sevm.Sdk/0.1.0">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <SevmRoot>/path/to/SEVM/</SevmRoot>
+    <UseSevmNetStandard>true</UseSevmNetStandard>
   </PropertyGroup>
-  <Import Project="$(SevmRoot)src/tools/sevmciltcore/Sevm.Program.props" />
-  <ItemGroup>
-    <!-- For sevm-urt. Includes sevmciltcore: the attributes and Memory -->
-    <ProjectReference Include="$(SevmRoot)src/tools/Sevm.Net.Standard/Sevm.Net.Standard.csproj" />
-  </ItemGroup>
 </Project>
 ```
+
+The package must be in one of your package sources. [Below](#getting-the-sdk) is how to make it, and how to do without it.
 
 ```csharp
 using System;
@@ -29,7 +26,7 @@ public static class Program
 }
 ```
 
-Build it and run it. The build also translates the program with `sevmciltc`, which it builds first if necessary. `sevm-urt` comes from the CMake build.
+Build it and run it. The build also translates the program with `sevmciltc`. `sevm-urt` comes from the CMake build.
 
 ```text
 dotnet build hello -c Release
@@ -45,6 +42,7 @@ A project with `OutputType` `Exe` becomes a module. Other projects are libraries
 | Property | Effect |
 | :--- | :--- |
 | `SevmModule` | `true` makes a module of a library, for a host or for other modules. `false` leaves the translation out |
+| `UseSevmNetStandard` | `true` adds the library `Sevm.Net.Standard` |
 | `SevmModuleName` | Name of the module and its file. Default: `AssemblyName` |
 | `SevmModuleVersion` | Default: `Version` |
 | `SevmOutput` | Path of the `.sevm` file. Default: the output directory of the project |
@@ -56,13 +54,40 @@ A project with `OutputType` `Exe` becomes a module. Other projects are libraries
 
 Set them in the project or on the command line, for example `dotnet build -p:SevmDumpAsm=true`.
 
+## Getting the SDK
+
+Make the package and add its directory as a source. Or push it to a NuGet server of your own with `dotnet nuget push`.
+
+```text
+dotnet pack /path/to/SEVM/src/tools/Sevm.Sdk -o /path/to/packages
+dotnet nuget add source /path/to/packages --name sevm
+```
+
+For several projects, write the version once in `global.json`, and only `Sdk="Sevm.Sdk"` in the projects:
+
+```json
+{ "msbuild-sdks": { "Sevm.Sdk": "0.1.0" } }
+```
+
+Inside a copy of the repository, as in the samples, a project can use the sources of SEVM without a package. The build then also builds `sevmciltc`:
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="/path/to/SEVM/src/tools/sevmciltcore/Sevm.Program.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseSevmNetStandard>true</UseSevmNetStandard>
+  </PropertyGroup>
+</Project>
+```
+
 ## Which libraries to use
 
 | Library | Content | A module for your own host | A program for `sevm-urt` |
 | :--- | :--- | :--- | :--- |
-| `SevmCore` | Primitives, `String`, `Math`, `BitConverter`, arrays | Included by `Sevm.Program.props` | Included by `Sevm.Program.props` |
-| `sevmciltcore` | Attributes, `Memory` | Reference it | Comes with `Sevm.Net.Standard` |
-| `Sevm.Net.Standard` | `Console`, `File`, `Environment`, `Posix`, `DllImport`, the arguments of `Main` | Leave it out | Reference it |
+| `SevmCore` | Primitives, `String`, `Math`, `BitConverter`, arrays | Always there | Always there |
+| `sevmciltcore` | Attributes, `Memory` | In the package. Without it, reference the project | The same, or through `Sevm.Net.Standard` |
+| `Sevm.Net.Standard` | `Console`, `File`, `Environment`, `Posix`, `DllImport`, the arguments of `Main` | Leave it out | Set `UseSevmNetStandard` |
 
 Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and the others, so a module for your own host cannot depend on the runtime by accident.
 

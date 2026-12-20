@@ -1,6 +1,7 @@
 <!-- Settings of a C# project for SEVM: SevmCore replaces the .NET libraries.
-     Import it. Reference sevmciltcore.csproj as well for the SDK, and Sevm.Net.Standard.csproj
-     for Console, File, Environment, Posix, DllImport and the arguments of Main, which need sevm-urt.
+     Import it, or use the package Sevm.Sdk, which does. Without the package, reference sevmciltcore.csproj
+     as well for the SDK. Set UseSevmNetStandard to true for Console, File, Environment, Posix, DllImport
+     and the arguments of Main, which need sevm-urt.
      The build of a program also writes its .sevm file, see Sevm.Program.targets. -->
 <Project>
   <PropertyGroup>
@@ -19,8 +20,14 @@
     <UseAppHost>false</UseAppHost>
     <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
   </PropertyGroup>
-  <ItemGroup>
+  <ItemGroup Condition="'$(SevmLibraries)' == ''">
     <ProjectReference Include="$(MSBuildThisFileDirectory)../SevmCore/SevmCore.csproj" />
+    <ProjectReference Condition="'$(UseSevmNetStandard)' == 'true'" Include="$(MSBuildThisFileDirectory)../Sevm.Net.Standard/Sevm.Net.Standard.csproj" />
+  </ItemGroup>
+  <!-- The package sets SevmLibraries to the directory of the assemblies. -->
+  <ItemGroup Condition="'$(SevmLibraries)' != ''">
+    <Reference Include="$(SevmLibraries)SevmCore.dll;$(SevmLibraries)sevmciltcore.dll" />
+    <Reference Condition="'$(UseSevmNetStandard)' == 'true'" Include="$(SevmLibraries)Sevm.Net.Standard.dll" />
   </ItemGroup>
   <Import Project="Sevm.Program.targets" />
 </Project>

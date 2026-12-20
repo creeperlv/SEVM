@@ -1,4 +1,4 @@
-# Installs build/packages/Sevm.*.nupkg into a fresh project outside of the repository and
+# Installs build/packages/Sevm.<version>.nupkg into a fresh project outside of the repository and
 # runs the embedding sample with it, first with dotnet run, then published for this platform.
 # Needs the CMake build, for plugin.sevm.
 #   cmake -DPLUGIN=build/msvc-x64/tests/samples/plugin.sevm -P scripts/test-package.cmake
@@ -6,7 +6,7 @@
 cmake_minimum_required(VERSION 3.24)
 get_filename_component(root ${CMAKE_CURRENT_LIST_DIR}/.. ABSOLUTE)
 get_filename_component(plugin ${PLUGIN} ABSOLUTE)
-file(GLOB packages ${root}/build/packages/Sevm.*.nupkg)
+file(GLOB packages ${root}/build/packages/Sevm.[0-9]*.nupkg)
 list(LENGTH packages count)
 if(NOT count EQUAL 1 OR NOT EXISTS ${plugin})
   message(FATAL_ERROR "needs one package in build/packages (found ${count}) and PLUGIN")

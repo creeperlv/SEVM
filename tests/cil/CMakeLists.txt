@@ -51,6 +51,11 @@ endforeach()
 add_test(NAME cil-msbuild COMMAND ${CMAKE_COMMAND} -DDOTNET=${DOTNET_EXECUTABLE} -DROOT=${CMAKE_SOURCE_DIR}
   -DURT=$<TARGET_FILE:sevm-urt> -DSEVMASM=${sevmasm_DLL} -DDIR=${out}/msbuild -P ${CMAKE_CURRENT_SOURCE_DIR}/msbuild.cmake)
 
+# The same with the package Sevm.Sdk, in projects that know nothing of this repository.
+add_test(NAME cil-sdk-package COMMAND ${CMAKE_COMMAND} -DDOTNET=${DOTNET_EXECUTABLE} -DROOT=${CMAKE_SOURCE_DIR}
+  -DURT=$<TARGET_FILE:sevm-urt> -DDIR=${out}/sdk -P ${CMAKE_CURRENT_SOURCE_DIR}/sdk.cmake)
+set_tests_properties(cil-msbuild cil-sdk-package PROPERTIES RESOURCE_LOCK sevmciltc) # both build it
+
 # Errors end the program with a message. Each line: argument, then a part of the message.
 sevm_cil(panics ${out}/panics.sevm ${CMAKE_CURRENT_SOURCE_DIR}/panics/cil-panics.csproj)
 foreach(case

@@ -6,7 +6,7 @@ This file shows only the newest state. Plan and task definitions: [docs/IMPLEMEN
 
 ## Summary
 
-The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs and signs modules, and runs as a part of `dotnet build`. The limited BCL is `SevmCore` for every host and `Sevm.Net.Standard` for `sevm-urt`. `sevm.hpp` is the C++ wrapper, and `Sevm.Binding` the C# binding, with a NuGet package that contains the native libraries. `samples/stdio` shows both sides in C#: a host with its own stdio syscalls, and programs that use them.
+The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs and signs modules, and runs as a part of `dotnet build`. The NuGet package `Sevm.Sdk` brings this to projects outside of the repository. The limited BCL is `SevmCore` for every host and `Sevm.Net.Standard` for `sevm-urt`. `sevm.hpp` is the C++ wrapper, and `Sevm.Binding` the C# binding, with a NuGet package that contains the native libraries. `samples/stdio` shows both sides in C#: a host with its own stdio syscalls, and programs that use them.
 
 ## Phases
 
@@ -16,7 +16,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 1 VM | Done | 15 / 15 |
 | 2 ASM | Done | 7 / 7 |
 | 3 URT (POSIX, then FFI) | Done | 15 / 15 |
-| 4 CIL transpiler and limited BCL | Done | 15 / 15 |
+| 4 CIL transpiler and limited BCL | Done | 16 / 16 |
 | 5 Bindings | Done | 6 / 6 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 

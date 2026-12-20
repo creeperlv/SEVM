@@ -525,6 +525,7 @@ Errors without exceptions: BCL functions that would throw call `panic` with the 
 | CIL-13 | Samples and a short user guide, including the limits from 8.3 | Samples run as part of the test suite |
 | CIL-14 | P/Invoke: `[SevmDllImport]` and `[DllImport]` with lazy binding, as in the spec and D-30 | C# calls the URT-14 test library with strings, arrays, `ref`/`out` and more than 14 arguments; each function is bound once; a missing library or symbol panics with its name |
 | CIL-15 | MSBuild integration: `dotnet build` of a project that imports `Sevm.Program.props` makes the `.sevm` file | Programs, library modules and all options work with `dotnet build` only; nothing is translated again without a change; errors have the source line |
+| CIL-16 | NuGet package `Sevm.Sdk`, an MSBuild SDK with the integration, `sevmciltc` and the guest libraries | Fresh projects that use only the package build a program, a library and a module; they run in `sevm-urt` |
 
 The differential tests in CIL-10 use real .NET as the reference, so expected outputs are not written by hand.
 
