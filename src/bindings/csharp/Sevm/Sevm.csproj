@@ -13,9 +13,24 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <IsAotCompatible Condition="'$(TargetFramework)' == 'net10.0'">true</IsAotCompatible>
+    <Authors>SEVM contributors</Authors>
+    <Description>Embeds SEVM, the Simple Embeddable VM, with its native library.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/creeperlv/SEVM</RepositoryUrl>
+    <!-- scripts/package-native.cmake fills this directory on each platform. -->
+    <SevmRuntimes>$(MSBuildThisFileDirectory)../../../../build/runtimes/</SevmRuntimes>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Sevm.Binding.Tests" />
     <InternalsVisibleTo Include="Sevm.Binding.Tests.NetStandard" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="$(SevmRuntimes)**" Pack="true" PackagePath="runtimes/" Visible="false" />
+    <RequiredRuntime Include="win-x64/native/sevm.dll;linux-x64/native/libsevm.so" />
+  </ItemGroup>
+  <Target Name="CheckRuntimes" BeforeTargets="GenerateNuspec">
+    <Error Condition="!Exists('$(SevmRuntimes)%(RequiredRuntime.Identity)')"
+      Text="%(RequiredRuntime.Identity) is missing. Run scripts/package-native.cmake on that platform." />
+  </Target>
 </Project>
