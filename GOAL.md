@@ -14,9 +14,9 @@ The assembler and linker that assemble assembly code to intermediate object and 
 
 The transipler that transiples .Net Assembly to SEVM Binary (`SEVM Executable Format`, `SEF`).
 
-# SEVM PC RT
+# SEVM UNIVERSAL RT
 
-SEVM Standalone PC Runtime that runs a SEF binary.
+SEVM Standalone Universal Runtime that runs a SEF binary and targets PC.
 
 # SEVM Bindings
 

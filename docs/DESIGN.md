@@ -55,6 +55,8 @@ ptr++;
 ptr[0] = 11;
 ```
 
+Special mem ids: 0 is always for stack memory on each VMCpu. 0xFFFF_FFFF is the first loaded module, and later loaded are in id that is last module id -1. Thus anything other than mem id = 0 is shared with all CPUs in a VM instance.
+
 # Binary Format
 
 `SEF` SEVM Executable Format
@@ -147,27 +149,33 @@ Relocation overwrites the placeholder SlotID (and resolves SymbolIndex pointers)
 
 ## Core APIs
 ``` c
-- SEVM_CreateVM
-- SEVM_Step
-- SEVM_Call
+- SEVM_CreateVM(SEVM* ptr)
+- SEVM_CreateVM_CPU(SEVM* vm, SEVMCpu* ptr) // ptr is the pointer recieve the created cpu.
+- SEVM_DestroyVM_CPU(SEVMCpu* cpu)
+- SEVM_Step(SEVMCpu* cpu)
+- SEVM_PrepareCall(SEVM* vm, SEVMCpu* ptr) // ptr is the pointer recieve the created cpu. Preparing a Call will create a cpu, create a default `stack` memory block.
+- SEVM_Call(SEVMCpu* ptr, char* func_name) // CPU will be automatically released/destroied after the call is finished.
+- SEVM_CallCorroutine(SEVMCpu* ptr, char* func_name) // CPU will be NOT automatically released/destroied after the call is finished.
 - SEVM_LoadModule
 - SEVM_SetSyscall
+- SEVM_SetPanicHandler(SEVM* vm, panic_handler handler);//handler is a function pointer
 - SEVM_DestroyVM(SEVM* vm)
 - SEVM_GetLastError(const SEVM* vm): const char*
-- SEVM_AllocMem(SEVM* vm, uint32_t size)
-- SEVM_ReAllocMem(SEVM* vm, uint64_t ptr,uint32_t size)
-- SEVM_GetMemSize(SEVM* vm, uint64_t ptr)
-- SEVM_FreeMem(SEVM* vm, uint64_t ptr)
+- SEVM_GetLastErrorCPU(const SEVMCpu* vm): const char*
+- SEVM_AllocMem(SEVMCpu* cpu, uint32_t size)
+- SEVM_ReAllocMem(SEVMCpu* cpu, uint64_t ptr,uint32_t size)
+- SEVM_GetMemSize(SEVMCpu* vm, uint64_t ptr)
+- SEVM_FreeMem(SEVMCpu* vm, uint64_t ptr) // Only remove the reference to the memory region if the target mem block is mapped and the free_mem_handler will be called.
 - SEVM_SetModuleResolverFunc
-- SEVM_GetMemValuePtr(SEVM* vm, uint64 ptr): void*
-- SEVM_GetMemValuePtrWrite(SEVM*vm, uint64 ptr, uint16 length, uint8_t* rec_ptr)
-- SEVM_GetMemValue<T>(SEVM* vm, uint64 ptr): <T>
-- SEVM_WriteMemValuePtr(SEVM* vm, uint64 vmptr, void* ptr, uint32 length)
-- SEVM_GetRegValuePtr(SEVM* vm, uint8 id): void*
-- SEVM_GetRegValue<T>(SEVM* vm, uint8 id): <T>
-- SEVM_GetMemSlotCount(SEVM*vm)
-- SEVM_GetMemNextSlotID(SEVM*vm, int current_id)
-- SEVM_MemMap(SEVM* vm, void* ptr, uint32_t len): uint32 (mapped mem id)
+- SEVM_GetMemValuePtr(SEVMCpu* vm, uint64 ptr): void*
+- SEVM_GetMemValuePtrWrite(SEVMCpu*vm, uint64 ptr, uint16 length, uint8_t* rec_ptr)
+- SEVM_GetMemValue<T>(SEVMCpu* vm, uint64 ptr): <T>
+- SEVM_WriteMemValuePtr(SEVMCpu* vm, uint64 vmptr, void* ptr, uint32 length)
+- SEVM_GetRegValuePtr(SEVMCpu* vm, uint8 id): void*
+- SEVM_GetRegValue<T>(SEVMCpu* vm, uint8 id): <T>
+- SEVM_GetMemSlotCount(SEVMCpu*vm)
+- SEVM_GetMemNextSlotID(SEVMCpu*vm, int current_id)
+- SEVM_MemMap(SEVM* vm, void* ptr, uint32_t len, free_mem_handler handler): uint32 // mapped mem id, which map a region of memory to VM.
 ```
 
 # Tools
