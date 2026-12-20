@@ -92,7 +92,9 @@ The format of binary should be:
 | CodeSign Section Length | 4 bytes, uint32 | as in bytes|
 | CodeSign Data | <CodeSign Section Length> | Including the DER-encoded X.509 certificate, hash, etc. |
 
-CodeSign will hash everything from header to the byte before code signature section.
+CodeSign will hash everything from header to the byte before code signature section (before `CodeSign Section Length`). The data is a detached CMS `SignedData` with SHA-256. The VM passes both to the verifier the host has installed. Without a verifier, signed modules are rejected unless the host allows unverified signatures.
+
+Executables and libraries use the extension `.sevm`, object files `.sevo`. A module's `Module Name` must equal the name under which other modules import it.
 
 ## Symbol Table Entry
 
@@ -100,8 +102,8 @@ CodeSign will hash everything from header to the byte before code signature sect
 |-|-|-|
 | Name | 8 bytes, uint64 | offset in data section, null-terminate c-style string|
 | Type | 2 bytes, uint16 | Type of the symbol |
-| `Flags` | 2 bytes, `uint16` | Bitmask for visibility and linkage (`LOCAL`, `EXPORT`, `IMPORT`, `WEAK`, `CONST`). |
-| `ModuleIndex` | 4 bytes, `uint32` | **If `IMPORT` flag is set:** 0-based index into this Symbol Table pointing to the `SYM_LIBRARY` entry this symbol belongs to.<br> <br>**If defined locally:** `0xFFFFFFFF` (`UINT32_MAX`). |
+| `Flags` | 2 bytes, `uint16` | Bitmask for visibility and linkage (`LOCAL`, `EXPORT`, `IMPORT`, `ENTRY`, `READONLY`). |
+| `ModuleIndex` | 4 bytes, `uint32` | **If `IMPORT` flag is set:** 0-based index into this Symbol Table pointing to the `SYM_LIBRARY` entry this symbol belongs to.<br> <br>**If defined locally:** `0xFFFFFFFF` (`UINT32_MAX`).<br> <br>**`IMPORT` with `0xFFFFFFFF`** appears only in object files (`.sevo`): the linker must bind the symbol. The VM rejects it.<br> <br>**For `SYM_NATIVE`:** the `SYM_LIBRARY` naming the host library, which is not loaded as a module, or `0xFFFFFFFF` for an empty library name. |
 | `SectionOffset` | 8 bytes, `uint64` or `memptr` | **If `SYM_FUNCTION` (local):** Byte offset from the start of `Code Section`.<br> <br>**If `SYM_GLOBAL` (local):** Byte offset from the start of `Data Section`.<br> <br>**If `IMPORT` or `SYM_LIBRARY`:** `0` at rest; patched by the VM loader at runtime with the resolved VM address or library handle. |
 | `Size` | 8 bytes, `uint64` | Size of the symbol in bytes. Required (non-zero) for `SYM_GLOBAL` with `SYM_FLAG_READONLY`, as it defines the protected range. `0` if unknown or not applicable. |
 
@@ -113,7 +115,7 @@ CodeSign will hash everything from header to the byte before code signature sect
 | `4` | `SymbolIndex` | 4 bytes, `uint32` | Index into this module's Symbol Table whose resolved runtime `(SlotID, Offset)` should be written at `DataOffset`. *(If `0xFFFFFFFF`, simply replace the existing `SlotID` at `DataOffset` with this module's assigned `DataSlotID`—useful for anonymous strings without creating symbol entries).* |
 | `8` | `Addend` | 4 bytes, `uint32` | Optional byte offset added to `Symbol.Pointer.Offset` (e.g., pointing to `my_global_struct + 16`). `0` for direct pointers. |
 
-Relocation overwrites the placeholder SlotID (and resolves SymbolIndex pointers) with the runtime-assigned SlotID and offset.
+Relocation overwrites the placeholder SlotID (and resolves SymbolIndex pointers) with the runtime-assigned SlotID and offset. `(SlotID, Offset)` is notation only: the pointer is stored as the little-endian `uint64` `(SlotID << 32) | Offset`. `Addend` applies to anonymous entries too.
 
 ### Enumerations for `Type` and `Flags`
 
@@ -154,38 +156,44 @@ Relocation overwrites the placeholder SlotID (and resolves SymbolIndex pointers)
 | `5` | `SEVM_ERR_OUT_OF_BOUNDS` | `MemPtr` slot invalid or offset + length exceeds slot size |
 | `6` | `SEVM_ERR_READONLY_WRITE` | Attempted write to `Code Section` or `SYM_FLAG_READONLY` slot |
 | `7` | `SEVM_ERR_TRAP` | Runtime fault (division by zero, stack overflow, unknown opcode/syscall) |
+| `8` | `SEVM_YIELDED` | A host function suspended the CPU |
+| `9` | `SEVM_ERR_OUT_OF_MEMORY` | The host allocator failed |
+| `10` | `SEVM_ERR_INVALID_ARGUMENT` | Wrong use of the host API |
 
 ## Core APIs
-``` c
-- SEVM_CreateVM(SEVM* ptr)
-- SEVM_CreateVM_CPU(SEVM* vm, SEVMCpu* ptr) // ptr is the pointer recieve the created cpu.
-- SEVM_DestroyVM_CPU(SEVMCpu* cpu)
-- SEVM_Step(SEVMCpu* cpu)
-- SEVM_PrepareCall(SEVM* vm, SEVMCpu* ptr) // ptr is the pointer recieve the created cpu. Preparing a Call will create a cpu, create a default `stack` memory block.
-- SEVM_Call(SEVMCpu* ptr, char* func_name) // Runs until the function finishes. CPU will NOT be automatically released/destroyed, so the return value (r0) and data on the stack can still be read. The caller must call SEVM_DestroyVM_CPU.
-- SEVM_CallCorroutine(SEVMCpu* ptr, char* func_name) // CPU will be NOT automatically released/destroied after the call is finished.
-- SEVM_LoadModule
-- SEVM_SetSyscall
-- SEVM_SetPanicHandler(SEVM* vm, panic_handler handler);//handler is a function pointer
-- SEVM_DestroyVM(SEVM* vm)
-- SEVM_GetLastError(const SEVM* vm): const char*
-- SEVM_GetLastErrorCPU(const SEVMCpu* vm): const char*
-- SEVM_AllocMem(SEVMCpu* cpu, uint32_t size)
-- SEVM_ReAllocMem(SEVMCpu* cpu, uint64_t ptr,uint32_t size)
-- SEVM_GetMemSize(SEVMCpu* vm, uint64_t ptr)
-- SEVM_FreeMem(SEVMCpu* vm, uint64_t ptr) // Only remove the reference to the memory region if the target mem block is mapped and the free_mem_handler will be called.
-- SEVM_SetModuleResolverFunc
-- SEVM_GetMemValuePtr(SEVMCpu* vm, uint64 ptr): void*
-- SEVM_GetMemValuePtrWrite(SEVMCpu*vm, uint64 ptr, uint16 length, uint8_t* rec_ptr)
-- SEVM_GetMemValue<T>(SEVMCpu* vm, uint64 ptr): <T>
-- SEVM_WriteMemValuePtr(SEVMCpu* vm, uint64 vmptr, void* ptr, uint32 length)
-- SEVM_GetRegValuePtr(SEVMCpu* vm, uint8 id): void*
-- SEVM_GetRegValue<T>(SEVMCpu* vm, uint8 id): <T>
-- SEVM_SetRegValue<T>(SEVMCpu* vm, uint8 id, <T> value) // Pass arguments before a call
-- SEVM_GetMemSlotCount(SEVMCpu*vm)
-- SEVM_GetMemNextSlotID(SEVMCpu*vm, int current_id)
-- SEVM_MemMap(SEVM* vm, void* ptr, uint32_t len, free_mem_handler handler): uint32 // mapped mem id, which map a region of memory to VM.
+
+The authoritative declarations are in [sevm.h](../src/SEVM/include/sevm.h). Handles are opaque and returned through out pointers.
+
+| Area | Functions |
+| :--- | :--- |
+| VM | `SEVM_CreateVM`, `SEVM_CreateVMEx` (allocator and mutex hooks, limits), `SEVM_DestroyVM`, `SEVM_GetLastError`, `SEVM_SetPanicHandler`, `SEVM_RequestStop` |
+| Host functions | `SEVM_SetSyscall`, `SEVM_RegisterNative` (`SYM_NATIVE`) |
+| Modules | `SEVM_LoadModule`, `SEVM_SetModuleResolverFunc`, `SEVM_SetSignatureVerifier`, `SEVM_GetModuleName`, `SEVM_GetEntryPoint`, `SEVM_FindSymbol` |
+| CPUs | `SEVM_CreateVM_CPU` (no stack), `SEVM_PrepareCall` (with the default stack), `SEVM_PrepareCallEx`, `SEVM_DestroyVM_CPU`, `SEVM_GetLastErrorCPU`, `SEVM_GetStackTrace` |
+| Calls | `SEVM_Call`, `SEVM_CallPtr`, `SEVM_CallCoroutine`, `SEVM_CallNested`, `SEVM_BeginCall`, `SEVM_Step`, `SEVM_Run`, `SEVM_GetExitCode` |
+| Registers | `SEVM_GetRegValuePtr`, `SEVM_GetRegValue_<T>`, `SEVM_SetRegValue_<T>` |
+| Memory | `SEVM_AllocMem`, `SEVM_ReAllocMem`, `SEVM_FreeMem`, `SEVM_GetMemSize`, `SEVM_MemMap`, `SEVM_GetMemSlotCount`, `SEVM_GetMemNextSlotID` |
+| Memory access | `SEVM_GetMemValuePtr` (read only), `SEVM_GetMemValuePtrMut`, `SEVM_GetMemValuePtrWrite` (copy out), `SEVM_WriteMemValuePtr` (copy in), `SEVM_GetMemValue_<T>`, `SEVM_SetMemValue_<T>` |
+| Concurrency | `SEVM_PinMem`, `SEVM_UnpinMem`, `SEVM_EnterBlocking`, `SEVM_ExitBlocking` |
+
+### Calls
+
+Every CPU has a *host frame*. Arguments are set in its `r0`-`r15` with `SEVM_SetRegValue_<T>`. After the call its `r0` holds the result. `SEVM_Call` never destroys the CPU, so the result, and data on the stack, can be read until the caller uses `SEVM_DestroyVM_CPU` or makes another call.
+
+```c
+SEVMCpu* cpu;
+SEVM_PrepareCall(vm, &cpu);
+SEVM_SetRegValue_int32(cpu, 0, 20);
+if (SEVM_Call(cpu, "fib") == SEVM_OK)
+    printf("%d\n", SEVM_GetRegValue_int32(cpu, 0));
+SEVM_DestroyVM_CPU(cpu);
 ```
+
+`SEVM_Call` runs to completion; a host function that yields inside it traps. `SEVM_CallCoroutine` returns `SEVM_YIELDED` instead and is continued with `SEVM_Run` or `SEVM_Step`.
+
+### Threads
+
+With the mutex hooks set, different CPUs of one VM can run on different threads. One CPU must never be used by two threads at once. Memory released by one CPU is kept until no other CPU can still be using it. Host functions that block must pin the guest memory they use and call `SEVM_EnterBlocking`. Data races between guest threads give unspecified values, but never corrupt the host.
 
 # Tools
 

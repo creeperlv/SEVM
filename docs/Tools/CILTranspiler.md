@@ -25,6 +25,15 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 * Unresolved `System.*` BCL calls outside the limited BCL in `SevmCore`.
 * Runtime reflection (`typeof`, `GetType()`), `dynamic`, `async`/`await` state machines requiring `Task` BCL types, and multi-dimensional arrays (`T[,]`).
 * Interfaces (`interface` dispatch) in v1 (use `abstract` / `virtual` base classes).
+* Generics, delegates and lambdas, boxing, `isinst` / `castclass`, `checked` arithmetic, finalizers, `stackalloc`, function pointers.
+* `using` and `lock` statements, because they compile to `try` / `finally`.
+
+### Semantics
+* **Static constructors:** All reachable ones run once, dependencies first, from a generated `$module_init`. The entry thunk calls it; exported methods check whether it has run.
+* **Object lifetime:** There is no garbage collector. Memory is released when the process ends, or with `sevmciltcore.Memory.Free(object)`.
+* **Structs as arguments** are passed as a pointer to a copy owned by the caller. **Struct return values** are written to caller-owned storage, passed as a hidden argument after `this`.
+* **Array access** checks the index and calls `panic` (`0x0001:0x0002`) if it is out of range. Null references trap.
+* **Strings** are UTF-8. `Length` and the indexer count bytes, so they match .NET only for ASCII text.
 
 ---
 
@@ -168,7 +177,7 @@ When encountering `call <Method>` where `<Method>` carries `[SevmSyscall(nsId, f
 ### 6.4 Reference & Pointer Semantics Across Syscalls
 
 * **Strings & Arrays:** Passed directly as 8-byte `MemPtr` values (`[uint32 length][payload]`). Host handlers read or mutate the underlying slot via `SEVM_GetMemValuePtr` / `SEVM_GetMemValuePtrWrite`.
-* **`ref` / `out` Parameters:** Lowered to `MemPtr`. If a C# local variable's address is taken (`ldloca`) for a `ref`/`out` syscall argument, `sevmciltc` promotes that local from a register (`r16..r254`) to an `ALLOC`-backed 8-byte slot on method entry and releases it via `FREE` prior to `RET`.
+* **`ref` / `out` Parameters:** Lowered to `MemPtr`. If a C# local variable's address is taken (`ldloca`) for a `ref`/`out` syscall argument, `sevmciltc` promotes that local from a register to an `ALLOC`-backed 8-byte slot on method entry and releases it via `FREE` prior to `RET`.
 
 ---
 
@@ -209,20 +218,20 @@ When encountering `call <Method>` where `<Method>` carries `[SevmSyscall(nsId, f
 
 Following `INSTRUCTIONS.md`'s 16-register calling convention:
 
-* **`r0`–`r14`:** Incoming direct arguments (or `this` in `r0` + args `1..13`, with overflow buffer `MemPtr` in `r15` when total args $> 16$).
-* **`r16` .. `r(16 + L - 1)`:** Dedicated registers for the method's `L` CIL local variables (allocated once at method entry).
-* **`r(16 + L)` .. `r254`:** Simulated CIL evaluation stack (`eval_sp`), incremented on push and decremented on pop.
-* **`r255`:** Reserved scratch register for address arithmetic, array bounds checks, overflow buffer sizing, and vtable pointer loads.
-* *(Guardrail)* If `16 + L + max_stack_depth > 255`, `sevmciltc` reports a register-pressure error suggesting splitting the method.
+* **`r0`–`r15`:** Call registers. They hold the incoming arguments on entry, and every call made by the method overwrites them.
+* **`r16` .. `r(16 + A - 1)`:** The method's `A` arguments (including `this`), copied from `r0`–`r15` or the overflow buffer by the prologue.
+* **`r(16 + A)` .. `r(16 + A + L - 1)`:** Registers for the method's `L` CIL local variables. Scalarized structs use one register per field.
+* **`r(16 + A + L)` .. `r251`:** Simulated CIL evaluation stack (`eval_sp`), incremented on push and decremented on pop.
+* **`r252` .. `r255`:** Reserved scratch registers for address arithmetic, array bounds checks, overflow buffer sizing, and vtable pointer loads.
+* *(Guardrail)* If `16 + A + L + max_stack_depth > 252`, `sevmciltc` reports a register-pressure error suggesting splitting the method.
 
 ### 7.2 CIL-to-SEVM Instruction Lowering Summary
 
 | CIL Opcode | Lowered SEVM Sequence |
 | --- | --- |
 | `ldc.i4 <val>` / `ldc.r8 <val>` | `SET_IMM64` (`0x11`) into `r[eval_sp++]` |
-| `ldarg <i>` ($i < 15$ or total $\le 16$) | `MOV r[eval_sp++], r[i]` (`0x10`) |
-| `ldarg <i>` (overflow $i \ge 15$) | `LOAD` (`0x13`) from `[r15 + (i - 15) * 8]` into `r[eval_sp++]` |
-| `ldloc <k>` / `stloc <k>` | `MOV` (`0x10`) between `r[16 + k]` and `r[eval_sp]` |
+| `ldarg <i>` / `starg <i>` | `MOV` (`0x10`) between `r[16 + i]` and `r[eval_sp]` |
+| `ldloc <k>` / `stloc <k>` | `MOV` (`0x10`) between `r[16 + A + k]` and `r[eval_sp]`; `stloc` to a type below 32 bits uses `CVT` to keep registers canonical |
 | `add`, `sub`, `mul`, `div`, `rem` | Pop `rhs`, `lhs`; emit `MATH2` (`0x01`) with inferred operand `dtype`; push result |
 | `ceq`, `clt`, `cgt` | Pop `rhs`, `lhs`; emit `CMP` (`0x20`); push `uint8` `0`/`1` |
 | `br <target>` | `JMP` (`0x21`) with placeholder `int32` offset backpatched in Pass 4 |

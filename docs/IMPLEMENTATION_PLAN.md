@@ -152,7 +152,7 @@ scripts/                               repository checks, run with `cmake -P`
 | ID | Task | Done when |
 | :--- | :--- | :--- |
 | F-01 | Write the accepted decisions from section 2 into the spec documents. Fix: the `RET` conflict, flag list, the API list, `SEVM_CallCorroutine` spelling, CIL register map. Add `docs/Tools/URT-SYSCALLS.md` from section 7.2. | No spec contradicts another; each decision links to the spec section that now holds it |
-| F-02 | Root CMake project with presets `msvc-x64`, `gcc`, `clang`, `asan-ubsan`. Builds `libsevm` static and shared. Symbol visibility through one `SEVM_API` macro. CTest enabled. | Configure, build and `ctest` succeed on Windows x64 and Linux x64 with one real test: `SEVM_GetVersion()` |
+| F-02 | Root CMake project with presets `msvc-x64`, `gcc`, `clang`, `asan-ubsan`, `tsan`, `fuzz`. Builds `libsevm` static and shared. Symbol visibility through one `SEVM_API` macro. CTest enabled. | Configure, build and `ctest` succeed on Windows x64 and Linux x64 with one real test: `SEVM_GetVersion()` |
 | F-03 | C# solution, `Directory.Build.props`, test project setup. Set `RuntimeMetadataVersion` in `SevmCore.csproj` to remove warning CS8021. | `dotnet build` and `dotnet test` succeed at the root |
 | F-04 | `scripts/check-stubs.cmake`: collect every `STUB(S-nnn)` marker in `src/`, compare with the stub registry in STATUS.md, fail on differences in either direction. Add the missing markers for the existing stubs S-001 to S-003. | Runs as a CTest test and demonstrably fails for an unregistered stub and for a stale registry row |
 | F-05 | **Withdrawn by the owner.** No GitHub Actions workflow. Verification runs locally | – |
@@ -198,7 +198,8 @@ scripts/                               repository checks, run with `cmake -P`
 | `SEVM_GetMemValuePtrWrite(cpu, ptr, uint32_t len, uint8_t* rec_ptr)` | Copies guest memory to `rec_ptr`. Length widened from `uint16` |
 | `SEVM_WriteMemValuePtr`, `SEVM_GetMemValue_<T>` | Checked copies |
 | `SEVM_GetRegValuePtr`, `SEVM_GetRegValue_<T>` | Current frame. Before and after a call this is the host frame; after a trap it is the frame that trapped |
-| `SEVM_PinMem(cpu, ptr)`, `SEVM_UnpinMem(cpu, ptr)` **New** | Keep a block's host address valid during a blocking operation |
+| `SEVM_PinMem(cpu, ptr, len, writable, &host, &pin)`, `SEVM_UnpinMem(cpu, pin)` **New** | Checks the range and keeps its host address valid during a blocking operation |
+| `SEVM_BeginCall`, `SEVM_FindSymbol`, `SEVM_GetEntryPoint`, `SEVM_PrepareCallEx`, `SEVM_SetUserData`, `SEVM_GetUserData`, `SEVM_StatusName`, `SEVM_GetAbiVersion` **New** | See `sevm.h` |
 | `SEVM_EnterBlocking(cpu)`, `SEVM_ExitBlocking(cpu)` **New** | Tell the VM that this CPU will not touch guest memory except pinned blocks |
 
 ```c

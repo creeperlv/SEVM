@@ -25,6 +25,17 @@ The first byte for each instruction entry is the id for the instruction.
 | `0x0A` | `double` (IEEE 754 float64) | 8 |
 | `0x0B` | `memptr` (`slot:32 | offset:32`) | 8 |
 
+A `memptr` is the 64-bit value `(slot << 32) | offset`. In little-endian memory the offset is in bytes 0-3 and the slot in bytes 4-7.
+
+# General Rules
+
+- **Canonical registers:** Instructions read only the low `size(dtype)` bytes of a register and always write canonical values: signed types sign-extended, unsigned types zero-extended, `single` in the low 32 bits with the rest zero.
+- **Integers** wrap around. `MIN / -1` is `MIN`, `MIN % -1` is `0`. Division and modulo by zero trap. Shift counts are masked to the type width. Integer `pow` wraps; a negative exponent gives `0`, except for the bases `1` and `-1` (base `0` traps as a division by zero).
+- **Floats** follow IEEE 754. `min` and `max` return NaN if an operand is NaN. Comparisons with NaN are false, except `neq`. Functions such as `sin` and `pow` are not bit-identical across platforms.
+- **Illegal combinations** of operation and data type, such as `and` on `double` or anything on `void`, trap.
+- **PC** must be 8-byte aligned and inside the code section. Running past the end traps.
+- **Padding** is ignored by the VM and should be zero.
+
 # Misc
 
 ## NOP
@@ -65,7 +76,7 @@ opcode: 1 (64-bit) : Computes `v = l <op> r` using the specified type.
 | Value | Op | Notes |
 | :--- | :--- | :--- |
 | `0x01` | `add` | Supports `memptr` (`memptr + int` advances `offset`) |
-| `0x02` | `sub` | Supports `memptr` (`memptr - int` or `memptr - memptr` in same slot) |
+| `0x02` | `sub` | Supports `memptr` (`memptr - int`). For the distance of two pointers into the same slot, use `sub` with `int64` |
 | `0x03` | `mul` | |
 | `0x04` | `div` | Traps on integer division by zero |
 | `0x05` | `mod` | Remainder (`fmod` for `single`/`double`) |
@@ -104,10 +115,10 @@ opcode: 2
 | `0x07` | `tan` | Tangent (`single`/`double`) |
 | `0x08` | `floor` | Floor (`single`/`double`) |
 | `0x09` | `ceil` | Ceiling (`single`/`double`) |
-| `0x0A` | `round` | Round to nearest (`single`/`double`) |
+| `0x0A` | `round` | Round to nearest, halves to even (`single`/`double`) |
 
 ## Type Cast / Convert
-`opcode: 0x03` (64-bit) : Converts `src_reg` from `src_dtype` to `dst_dtype` in `dst_reg`.
+`opcode: 0x03` (64-bit) : Converts `src_reg` from `src_dtype` to `dst_dtype` in `dst_reg`. Float to integer truncates and saturates, NaN becomes `0`. `memptr` converts like `uint64`.
 
 | Byte | Name | Desc |
 | :--- | :--- | :--- |
@@ -131,7 +142,7 @@ opcode: 2
 | `3..7` | `padding` | `0x00` |
 
 ## Set Register Immediate (128-bit)
-`opcode: 0x11` (**128-bit**) : Loads a full 64-bit literal into `dst_reg`.
+`opcode: 0x11` (**128-bit**) : Loads a literal of up to 64 bits into `dst_reg`. Bytes beyond `length` are zero. A `length` above 8 traps.
 
 | Byte | Name | Desc |
 | :--- | :--- | :--- |
@@ -177,7 +188,7 @@ opcode: 2
 | `6..7` | `padding` | `0x00` |
 
 ## Allocate Memory Slot (`ALLOC`)
-`opcode: 0x15` (64-bit) : Allocates `size_reg` bytes in a new VM memory slot and writes `(new_slot_id, 0)` `MemPtr` to `dst_reg`.
+`opcode: 0x15` (64-bit) : Allocates `size_reg` bytes in a new VM memory slot and writes `(new_slot_id, 0)` `MemPtr` to `dst_reg`. The memory is zeroed. Size 0 gives a valid empty slot. Writes `0` if the memory is not available or the size exceeds `0xFFFFFFFF`.
 
 | Byte | Name | Desc |
 | :--- | :--- | :--- |
@@ -187,7 +198,7 @@ opcode: 2
 | `3..7` | `padding` | `0x00` |
 
 ## Free Memory Slot (`FREE`)
-`opcode: 0x16` (64-bit) : Releases the heap slot referenced by `ptr_reg` (traps if `ptr_reg.offset != 0` or slot is a static Code/Data section).
+`opcode: 0x16` (64-bit) : Releases the heap slot referenced by `ptr_reg` (traps if `ptr_reg.offset != 0` or slot is the stack or a static Code/Data section). Freeing null does nothing.
 
 | Byte | Name | Desc |
 | :--- | :--- | :--- |
@@ -197,7 +208,7 @@ opcode: 2
 
 ## Reallocate Memory Slot (`REALLOC`)
 
-`opcode: 0x18` (64-bit): Reallocate a memory block
+`opcode: 0x18` (64-bit): Reallocate a memory block. The slot id does not change, so existing pointers stay valid. Added bytes are zero. A null `src_reg` works like `ALLOC`. On failure the result is `0` and the old block is unchanged. Traps if the offset is not 0 or the slot was not created by `ALLOC`.
 
 | Byte | Name | Desc |
 | :--- | :--- | :--- |
@@ -209,7 +220,8 @@ opcode: 2
 
 ## Memory Copy
 
-`opcode: 0x17` (64-bit):  Copy a block of memory
+`opcode: 0x17` (64-bit):  Copy a block of memory. The ranges may overlap. Both are checked before anything is written. Length 0 never traps.
+
 | Byte | Name | Desc |
 | :--- | :--- | :--- |
 | `0` | `opcode` | `0x17` |
@@ -285,7 +297,7 @@ opcode: 2
 | Byte | Name | Desc |
 | :--- | :--- | :--- |
 | `0` | `opcode` | `0x25` |
-| `1` | `val_reg` | Register holding return value (`0` if void) |
+| `1` | `val_reg` | Register holding return value (`0` if void; the caller then treats its `ret_reg` as clobbered) |
 | `2..7` | `padding` | `0x00` |
 
 ## System Call (`SYSCALL`)
@@ -315,5 +327,6 @@ All function invocations (`CALL_SYM`, `CALL_PTR`, and `SYSCALL`) follow a unifie
    - The callee reads overflow argument `i` (`i >= 15`) via `LOAD [r15 + (i - 15) * 8]`.
    - **Buffer Ownership:** The caller retains ownership of the overflow buffer and is responsible for releasing it via `FREE` after the call returns.
 4. **Return Value:**
-   - Before executing `RET`, the callee places its return value in `r0` (or `0` for `void` functions).
-   - Upon `RET`, the VM pops the callee frame and copies `r0` into the caller's `ret_reg`.
+   - `RET` names the register holding the return value. By convention compilers use `r0`.
+   - Upon `RET`, the VM pops the callee frame and copies `val_reg` into the caller's `ret_reg`.
+5. **Limits:** An `arg_count` above 16 traps. Exceeding the maximum call depth traps as stack overflow.
