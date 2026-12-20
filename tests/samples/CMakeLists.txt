@@ -23,14 +23,32 @@ sevm_sample_test(c $<TARGET_FILE:embedding_c>)
 sevm_sample_test(cpp $<TARGET_FILE:embedding_cpp>)
 
 if(SEVM_SANITIZE OR SEVM_SANITIZE_THREAD)
-  message(STATUS "sample-embedding-csharp is left out: dotnet cannot load a library that was built with a sanitizer")
+  message(STATUS "the samples with a C# host are left out: dotnet cannot load a library that was built with a sanitizer")
   return()
 endif()
 sevm_dotnet_tool(embedding_csharp ${embedding}/csharp/embedding.csproj embedding.dll SOURCES ${CMAKE_SOURCE_DIR}/src/bindings/csharp)
 add_custom_target(embedding_csharp_all ALL DEPENDS embedding_csharp)
 sevm_sample_test(csharp ${DOTNET_EXECUTABLE} ${embedding_csharp_DLL})
+
+# The stdio sample: a C# host with its own syscalls, and C# programs that use them.
+set(stdio ${CMAKE_SOURCE_DIR}/samples/stdio)
+sevm_dotnet_tool(stdio_host ${stdio}/host/host.csproj host.dll SOURCES ${CMAKE_SOURCE_DIR}/src/bindings/csharp)
+add_custom_target(stdio_host_all ALL DEPENDS stdio_host)
+foreach(program ${stdio}/hello/hello ${stdio}/echo/echo ${CMAKE_CURRENT_SOURCE_DIR}/stdio_files/stdio_files)
+  get_filename_component(name ${program} NAME)
+  get_filename_component(dir ${program} DIRECTORY)
+  string(REGEX REPLACE "^stdio_" "" name ${name})
+  set(output ${CMAKE_CURRENT_BINARY_DIR}/stdio_${name}.sevm)
+  sevm_cil(stdio_${name} ${output} ${program}.csproj SOURCES ${stdio}/libc)
+  # run.cmake starts a program with options and the module: here dotnet with the host.
+  add_test(NAME sample-stdio-${name} COMMAND ${CMAKE_COMMAND} -DURT=${DOTNET_EXECUTABLE} -DNO_OPTIONS=1
+    -Doptions=${stdio_host_DLL} -DSOURCE=${dir}/Program.cs -DPROGRAM=${output}
+    -DDIR=${CMAKE_CURRENT_BINARY_DIR}/run/stdio_${name} -P ${CMAKE_SOURCE_DIR}/tests/urt/run.cmake)
+  list(APPEND stdio_tests sample-stdio-${name})
+endforeach()
+
 if(WIN32)
-  set_property(TEST sample-embedding-csharp PROPERTY ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:sevm>")
+  set_property(TEST sample-embedding-csharp ${stdio_tests} PROPERTY ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:sevm>")
 else()
-  set_property(TEST sample-embedding-csharp PROPERTY ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:sevm>")
+  set_property(TEST sample-embedding-csharp ${stdio_tests} PROPERTY ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:sevm>")
 endif()

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../src/tools/sevmciltcore/Sevm.Program.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../samples/stdio/libc/libc.csproj" />
+  </ItemGroup>
+</Project>

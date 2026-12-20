@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../src/tools/sevmciltcore/Sevm.Program.props" />
+  <PropertyGroup>
+    <!-- The type names are those of C: all lower case. -->
+    <NoWarn>$(NoWarn);CS8981</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/tools/sevmciltcore/sevmciltcore.csproj" />
+  </ItemGroup>
+</Project>

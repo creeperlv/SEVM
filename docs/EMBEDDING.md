@@ -1,6 +1,6 @@
 # Embedding SEVM
 
-How to run SEVM modules inside a C, C++ or .NET program. The exact rules are in [DESIGN.md](DESIGN.md#apis) and in the comments of [sevm.h](../src/SEVM/include/sevm.h). [samples/embedding](../samples/embedding) has one complete program per language, which all run the same module.
+How to run SEVM modules inside a C, C++ or .NET program. The exact rules are in [DESIGN.md](DESIGN.md#apis) and in the comments of [sevm.h](../src/SEVM/include/sevm.h). [samples/embedding](../samples/embedding) has one complete program per language, which all run the same module. [samples/stdio](../samples/stdio) is a C# host with its own `fopen`, `fread`, `fwrite` and `fclose`, and C# programs that use them.
 
 ## Adding SEVM to your project
 
