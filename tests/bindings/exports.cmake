@@ -1,0 +1,18 @@
+# cmake -DLIBRARY= -DTOOL= -DWINDOWS= -P exports.cmake
+# The shared library exports the functions in exports.txt and nothing else.
+if(WINDOWS)
+  execute_process(COMMAND ${TOOL} /dump /nologo /exports ${LIBRARY} OUTPUT_VARIABLE text COMMAND_ERROR_IS_FATAL ANY)
+  # ordinal, hint, address, name
+  string(REGEX MATCHALL "\n +[0-9]+ +[0-9A-F]+ +[0-9A-F]+ +[^ \r\n]+" lines "${text}")
+else()
+  execute_process(COMMAND ${TOOL} -D --defined-only ${LIBRARY} OUTPUT_VARIABLE text COMMAND_ERROR_IS_FATAL ANY)
+  string(REGEX MATCHALL "[0-9a-f]+ [A-Za-z] [^\n]+" lines "${text}")
+endif()
+list(TRANSFORM lines REPLACE ".* " "")
+file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/exports.txt wanted)
+set(missing ${wanted})
+list(REMOVE_ITEM missing ${lines})
+list(REMOVE_ITEM lines ${wanted})
+if(missing OR lines)
+  message(FATAL_ERROR "not exported: ${missing}\nexported by mistake: ${lines}")
+endif()

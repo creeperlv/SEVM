@@ -176,6 +176,10 @@ The authoritative declarations are in [sevm.h](../src/SEVM/include/sevm.h). Hand
 | Memory access | `SEVM_GetMemValuePtr` (read only), `SEVM_GetMemValuePtrMut`, `SEVM_GetMemValuePtrWrite` (copy out), `SEVM_WriteMemValuePtr` (copy in), `SEVM_GetMemValue_<T>`, `SEVM_SetMemValue_<T>` |
 | Concurrency | `SEVM_PinMem`, `SEVM_UnpinMem`, `SEVM_EnterBlocking`, `SEVM_ExitBlocking` |
 
+### ABI
+
+`SEVM_ABI_VERSION` is the number that `SEVM_GetAbiVersion()` returns. It changes when a function, a structure, a constant or a callback changes in a way that breaks compiled callers. Adding a function does not change it. New members of `SEVM_Config` go to its end, and `struct_size` tells which ones the caller knows. `tests/bindings` checks the names that the shared library exports, every type and every constant. The bindings refuse a library with another ABI version.
+
 ### Calls
 
 Every CPU has a *host frame*. Arguments are set in its `r0`-`r15` with `SEVM_SetRegValue_<T>`. After the call its `r0` holds the result. `SEVM_Call` never destroys the CPU, so the result, and data on the stack, can be read until the caller uses `SEVM_DestroyVM_CPU` or makes another call.
