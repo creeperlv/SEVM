@@ -19,6 +19,8 @@ public static class Strings
         Show.Line("ne", s != "hello, world");
         Show.Line("equals", s.Equals("Hello, World"));
         Show.Line("static", string.Equals(null, s));
+        Show.Line("hash", s.GetHashCode() == string.Concat("Hello,", " World").GetHashCode());
+        Show.Line("tostring", s.ToString());
         Show.Line("null", string.Equals(null, null));
         Show.Line("substring", s.Substring(7) + s.Substring(0, 5) + s.Substring(3, 0) + s.Substring(12));
         Show.Line("index", s.IndexOf('o') * 100 + s.IndexOf('o', 5) * 10 + s.IndexOf('x'));

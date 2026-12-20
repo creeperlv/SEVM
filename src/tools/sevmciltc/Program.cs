@@ -103,10 +103,7 @@ public static class Program
     /// <summary>Returns a file without names in its data section, or null after errors.</summary>
     public static SefFile? Translate(string path, Diagnostics diagnostics)
     {
-        using var resolver = new DefaultAssemblyResolver();
-        foreach (string known in resolver.GetSearchDirectories())
-            resolver.RemoveSearchDirectory(known);
-        resolver.AddSearchDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
+        using var resolver = new Resolver(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var parameters = new ReaderParameters
         {
             AssemblyResolver = resolver,
