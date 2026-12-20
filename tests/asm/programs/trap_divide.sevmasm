@@ -1,0 +1,6 @@
+; expect: trap SEVM_ERR_TRAP
+code:
+.main:
+set.int32 $0 1
+math2 div int32 $0 $1 $0
+ret $0

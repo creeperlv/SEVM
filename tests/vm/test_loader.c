@@ -150,6 +150,11 @@ static void rejected(void)
     mod_symbol(&m, "g", SEVM_SYM_GLOBAL, SEVM_SYM_FLAG_IMPORT, 0, 0, 0);
     CHECK_EQ(load(&m, error), SEVM_ERR_INVALID_BINARY); /* its own library */
     m.name = "m";
+    op_ret(&m, 0);
+    mod_symbol(&m, "library", SEVM_SYM_LIBRARY, 0, SEVM_NO_INDEX, 0, 0);
+    mod_symbol(&m, "f", SEVM_SYM_FUNCTION, 0, 0, 0, 0);
+    CHECK_EQ(load(&m, error), SEVM_ERR_INVALID_BINARY);
+    m.name = "m";
     mod_symbol(&m, "t", 9, 0, SEVM_NO_INDEX, 0, 0);
     CHECK_EQ(load(&m, error), SEVM_ERR_INVALID_BINARY);
     m.name = "m";

@@ -1,0 +1,16 @@
+; expect: exit 12
+; A counter in the data section keeps its value between calls.
+data:
+counter int64 10
+code:
+.main:
+call 0 $0 .bump
+call 0 $0 .bump
+ret $0
+.bump:
+sym $1 counter
+load int64 $1 $0
+set.int64 $2 1
+math2 add int64 $0 $2 $0
+store int64 $1 $0
+ret $0

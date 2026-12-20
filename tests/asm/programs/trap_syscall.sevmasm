@@ -1,0 +1,5 @@
+; expect: trap SEVM_ERR_TRAP
+code:
+.main:
+syscall 0 $0 0x0100 1
+ret $0

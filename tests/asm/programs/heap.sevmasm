@@ -1,0 +1,37 @@
+; expect: exit 36
+; Fills a block, grows it, copies it onto itself with overlap and sums it.
+code:
+.main:
+set.uint64 $1 8
+alloc $1 $2
+set.uint64 $10 0
+set.uint64 $11 1
+.fill:
+math2 add memptr $2 $10 $3
+math2 add uint64 $10 $11 $10
+store uint8 $3 $10          ; bytes 1..8
+cmp lt uint64 $10 $1 $4
+jnz $4 .fill
+set.uint64 $5 64
+realloc $2 $5 $2
+set.uint64 $6 4
+math2 add memptr $2 $6 $7
+memcpy $2 $7 $1             ; 1 2 3 4 1 2 3 4 5 6 7 8
+load int32 $2 $8 8
+set.int32 $9 0x08070605
+cmp neq int32 $8 $9 $12
+jnz $12 .bad
+set.uint64 $10 0
+set.uint64 $13 0
+.sum:
+math2 add memptr $7 $10 $3
+load uint8 $3 $4
+math2 add uint64 $13 $4 $13
+math2 add uint64 $10 $11 $10
+cmp lt uint64 $10 $1 $4
+jnz $4 .sum
+free $2
+ret $13
+.bad:
+set.int64 $0 -1
+ret $0

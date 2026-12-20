@@ -116,6 +116,8 @@ static SEVM_Status parse_symbols(SEVMModule* m, const uint8_t* table)
         default:
             BAD("symbol %u: unknown type %u", (unsigned)i, (unsigned)s->type);
         }
+        if (!import && s->type != SEVM_SYM_NATIVE && s->lib_index != SEVM_NO_INDEX)
+            BAD("symbol %u: only imports and natives belong to a library", (unsigned)i);
         if (import && s->type != SEVM_SYM_NATIVE) {
             if (s->lib_index == SEVM_NO_INDEX)
                 return sevm_vm_error(vm, SEVM_ERR_UNRESOLVED_SYMBOL,

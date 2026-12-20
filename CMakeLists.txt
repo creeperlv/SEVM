@@ -64,6 +64,8 @@ foreach(lib sevm_static sevm)
   endif()
 endforeach()
 
+include(cmake/dotnet.cmake)
+
 if(SEVM_BUILD_URT AND EXISTS ${CMAKE_SOURCE_DIR}/src/tools/sevm-urt/CMakeLists.txt)
   add_subdirectory(src/tools/sevm-urt)
 endif()

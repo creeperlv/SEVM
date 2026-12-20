@@ -38,6 +38,7 @@ math1 sin float $20 $21
 
 | Statement | Meaning |
 | :--- | :--- |
+| `module name "app"` | File header: `name`, `author`, `version`, `license` or `url` |
 | `library io "std.io"` | `SYM_LIBRARY`; `io` is the local alias |
 | `import func io .puts ["external name"]` | Imported function, optionally under another local name |
 | `import global io counter ["external name"]` | Imported global |
@@ -45,14 +46,18 @@ math1 sin float $20 $21
 | `native func "host" .now ["external name"]` | `SYM_NATIVE`, provided by the host |
 | `entry .main` | Sets `SYM_FLAG_ENTRY` |
 | `export .main ["external name"]` | Sets `SYM_FLAG_EXPORT`, works for functions and globals |
-| `func .util` | Makes a label a local function symbol |
+| `func .util ["external name"]`, `global tbl ["external name"]` | Makes a label or a data name a local symbol at this place of the symbol table |
 | `readonly msg` | Sets `SYM_FLAG_READONLY` |
 
 The leading `.` of a label is part of its name in the source, but not of the symbol name in the binary: `export .main` exports `main`.
 
+Symbols appear in the table in this order: as first mentioned in `symbols`, then the remaining data names, then the remaining functions.
+
 Without any `entry` statement, the label `.main`, if present, is the entry point.
 
 ## data
+
+A statement is a name followed by one or more items. `_` instead of a name creates no symbol.
 
 | Statement | Content |
 | :--- | :--- |
@@ -63,9 +68,10 @@ Without any `entry` statement, the label `.main`, if present, is the entry point
 | `name zero 256` | Zero bytes |
 | `name <dtype> 1 2 3` | Values of a data type, little endian |
 | `name @.main @msg+2` | 8-byte `MemPtr`s, filled in through relocations |
+| `name @+0x10` | `MemPtr` to this offset of the file's own data section |
 | `name lstr "text"` | `uint32` byte length, UTF-8 bytes, NUL: the string layout of the CIL transpiler |
 
-Every name becomes a local `SYM_GLOBAL` with its size. `align 8` pads the data section. Pointers and `%name` values are aligned to 8 bytes automatically, typed values to their size, `lstr` to 4.
+Every name becomes a local `SYM_GLOBAL` with its size. The start of a statement is aligned for its first item: pointers and `%name` to 8, typed values to their size, `lstr` to 4, everything else to 1. Items within a statement follow each other without gaps. `align 8` pads the data section.
 
 ## code
 
@@ -93,6 +99,7 @@ Labels are written `.name:`. They are jump targets. A label becomes a function s
 | `callptr <argc> $ret $fn` | `0x24` |
 | `ret $val` | `0x25` |
 | `syscall <argc> $ret <ns> <fn>` | `0x26` |
+| `bytes x"00 …"` | Raw code, a multiple of 8 bytes |
 
 # Example
 
@@ -111,6 +118,87 @@ set.int64 $0 0
 ret $0
 ```
 
+All kinds of statements:
+
+```asm
+symbols:
+module name "kinds"
+module version "1.0"
+library io "std.io"
+import func io .puts
+import global io 'line count' "line_count"
+extern func .helper
+extern global tbl
+native func "host" .now "now_ns"
+entry .start
+export .start "_start"
+func .util
+global numbers
+readonly numbers
+data:
+numbers int32 -1 2 0x10 double 0.5 -inf
+included $"./file"
+included_len %included
+table @.start @.util @tbl+8 @+0x4
+mixed "text" x"00 01" zero 6
+_ zero 2
+align 16
+greeting lstr "Hello"
+code:
+.start:
+set.int32 $1 -5
+set.double $2 1e-3
+set.uint32 $3 %greeting
+sym $4 'line count'
+load int32 $4 $5
+store int32 $4 $1 -0
+jz $5 .skip
+call 1 $0 .puts
+call 0 $0 .helper
+call 0 $0 .now
+.skip:
+bytes x"00 00 00 00 00 00 00 00"
+halt
+.util:
+ret $0
+```
+
 # Object files
 
 A `.sevo` file uses the same format as a `.sevm` file. A symbol that another object must define has `SYM_FLAG_IMPORT` set and `ModuleIndex = 0xFFFFFFFF`. The linker binds such symbols by name to exported or local definitions of the other objects: exported ones first. Two exported definitions with the same name are an error.
+
+# Tool
+
+```text
+sevmasm asm <in.sevmasm> -o <out.sevo>
+sevmasm link <in.sevo>... -o <out.sevm> [--name --author --version --license --url --entry <text>] [--strip-locals]
+sevmasm build <in.sevmasm|in.sevo>... -o <out.sevm> [link options]
+sevmasm disasm <file> [-o <out.sevmasm>]
+sevmasm inspect <file>
+```
+
+The module name is `--name`, or the first `module name` of the inputs, or the name of the output file. `--strip-locals` removes local symbols, and the names of those that are still needed. Assembling the output of `disasm` gives the same bytes again.
+
+# Errors
+
+Printed as `file:line:column: error ASM004: message`.
+
+| Code | Meaning |
+| :--- | :--- |
+| `ASM001` | Malformed text: missing quote, invalid escape or UTF-8 |
+| `ASM002` | Unknown statement or instruction |
+| `ASM003` | Wrong number of operands |
+| `ASM004` | Operand of the wrong form |
+| `ASM005` | Unknown data type or operation |
+| `ASM006` | Value out of range |
+| `ASM007` | Name declared twice |
+| `ASM008` | Name not defined |
+| `ASM009` | Name of the wrong kind |
+| `ASM010` | File cannot be read |
+| `ASM011` | Statement outside of a section |
+| `ASM012` | Illegal combination of operation and data type, or namespace 0 |
+| `LNK001` | No object defines an external name |
+| `LNK002` | Two objects export the same name |
+| `LNK003` | Several local definitions and no exported one |
+| `LNK004` | The function given with `--entry` does not exist |
+| `LNK005` | More than one entry point |

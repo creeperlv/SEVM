@@ -262,7 +262,7 @@ Implementing only part of an opcode group is fine as long as the rest is a regis
 One executable, `sevmasm`:
 
 ```text
-sevmasm asm <in.sevmasm>... -o <out.sevo>
+sevmasm asm <in.sevmasm> -o <out.sevo>
 sevmasm link <in.sevo>... -o <out.sevm> [--name --author --version --license --url --entry --strip-locals]
 sevmasm build <in.sevmasm>... -o <out.sevm>      asm + link
 sevmasm disasm <file> [-o <out.sevmasm>]
@@ -270,6 +270,8 @@ sevmasm inspect <file>                           headers, symbols, relocations, 
 ```
 
 ### 6.1 Language
+
+The sketch this phase started from. [ASSEMBLY.md](ASSEMBLY.md) is authoritative.
 
 Operands follow the byte order of INSTRUCTIONS.md, as the existing example does. `float` is an alias of `single`. Registers are `$0`–`$255`. Integers are decimal or `0x` hex. `;` starts a comment.
 

@@ -1,0 +1,21 @@
+; expect: exit 6765
+; Recursive calls, comparisons and both conditional jumps.
+code:
+.main:
+set.int32 $0 20
+call 1 $0 .fib
+halt
+.fib:
+set.int32 $16 2
+cmp lt int32 $0 $16 $17
+jnz $17 .small
+mov $0 $18
+set.int32 $19 1
+math2 sub int32 $18 $19 $0
+call 1 $20 .fib
+math2 sub int32 $18 $16 $0
+call 1 $21 .fib
+math2 add int32 $20 $21 $0
+ret $0
+.small:
+ret $0

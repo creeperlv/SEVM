@@ -1,0 +1,11 @@
+symbols:
+extern func .count
+export .square
+data:
+own "shifts the data of other objects"
+code:
+.square:
+mov $0 $16
+call 0 $17 .count
+math2 mul int64 $16 $16 $0
+ret $0

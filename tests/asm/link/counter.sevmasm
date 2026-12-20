@@ -1,0 +1,15 @@
+symbols:
+export .count
+export counter
+data:
+pointer @counter
+counter int64 0
+code:
+.count:
+sym $1 pointer
+load memptr $1 $1
+load int64 $1 $2
+set.int64 $3 1
+math2 add int64 $2 $3 $2
+store int64 $1 $2
+ret $2

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds and tests the working tree on Linux, outside of the source directory.
 # From Windows: wsl -- sh scripts/verify-linux.sh [preset...]
+# Without arguments also runs the C# tests.
 set -e
 src=$(cd "$(dirname "$0")/.." && pwd)
 work=${SEVM_VERIFY_DIR:-$HOME/.cache/sevm-verify}
@@ -14,7 +15,12 @@ done | sort > "$work/files"
   comm -23 - "$work/files" | (cd "$work/src" && xargs -r -d '\n' rm -f)
 tar cf - -T "$work/files" | tar xf - -C "$work/src"
 cd "$work/src"
-[ $# -eq 0 ] && set -- gcc clang asan-ubsan tsan
+if [ $# -eq 0 ]; then
+  set -- gcc clang asan-ubsan tsan
+  echo "== dotnet"
+  dotnet test Sevm.slnx > "$work/dotnet.log" 2>&1 || { tail -60 "$work/dotnet.log"; exit 1; }
+  grep -E '^Passed!' "$work/dotnet.log"
+fi
 for p in "$@"; do
   echo "== $p"
   cmake --preset "$p" > "$work/$p.log" 2>&1 || { tail -30 "$work/$p.log"; exit 1; }

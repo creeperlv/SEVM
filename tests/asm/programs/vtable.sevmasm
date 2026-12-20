@@ -1,0 +1,32 @@
+; expect: exit 321
+; Calls three functions through a table of pointers in the data section.
+symbols:
+readonly table
+data:
+table @.one @.two @.three
+code:
+.main:
+sym $20 table
+set.int64 $21 0          ; sum
+set.int64 $22 3          ; counter
+set.int64 $23 1
+set.int64 $24 8
+.loop:
+load memptr $20 $25
+mov $21 $0
+callptr 1 $21 $25
+math2 add memptr $20 $24 $20
+math2 sub int64 $22 $23 $22
+jnz $22 .loop
+ret $21
+.one:
+set.int64 $1 1
+jmp .add
+.two:
+set.int64 $1 20
+jmp .add
+.three:
+set.int64 $1 300
+.add:
+math2 add int64 $0 $1 $0
+ret $0

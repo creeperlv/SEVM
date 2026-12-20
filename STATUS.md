@@ -1,20 +1,20 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 1, VM · **Next task:** ASM-01
+**Last updated:** 2026-12-21 · **Current phase:** 3, URT · **Next task:** URT-01
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
 ## Summary
 
-The VM core works: loader, interpreter, memory, modules, calls, coroutines and the C API are implemented and tested. Only the long fuzzing run is still open. There is no assembler, runtime or transpiler yet.
+The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. The long fuzzing run of the VM is still open. There is no runtime or transpiler yet.
 
 ## Phases
 
 | Phase | State | Tasks done |
 | :--- | :--- | :--- |
-| 0 Foundations | Started | 4 / 5 (F-05 withdrawn) |
+| 0 Foundations | Done | 5 / 5 (F-05 withdrawn) |
 | 1 VM | Started | 14 / 15 |
-| 2 ASM | Not started | 0 / 7 |
+| 2 ASM | Done | 7 / 7 |
 | 3 URT (POSIX, then FFI) | Not started | 0 / 15 |
 | 4 CIL transpiler and limited BCL | Not started | 0 / 14 |
 | 5 Bindings | Not started | 0 / 6 |
@@ -26,16 +26,13 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 | Task | State | Notes |
 | :--- | :--- | :--- |
-| F-03 C# solution | doing | `Sevm.slnx` builds; the first test project comes with ASM-01 |
-| VM-01 to VM-12 | done | |
-| VM-13 Concurrency | done | |
 | VM-14 Fuzzing | doing | Target and corpus replay exist, the one-hour run is in progress |
-| VM-15 Benchmarks | done | Baseline below |
+| URT-01 to URT-15 | todo | |
 
 ## Next steps
 
 1. Finish VM-14.
-2. ASM-01.
+2. URT-01 to URT-03.
 
 ## Decisions
 
@@ -73,8 +70,8 @@ Rules: [AGENTS.md](AGENTS.md#stubs). Next free ID: **S-004**.
 
 | Platform | Build | Tests |
 | :--- | :--- | :--- |
-| Windows x64 | MSVC 14.52 | All pass |
-| Linux x64 (WSL) | GCC 14.2, Clang 19 | All pass, also with ASan/UBSan and TSan |
+| Windows x64 | MSVC 14.52 | All C and C# tests pass |
+| Linux x64 (WSL) | GCC 14.2, Clang 19 | All C and C# tests pass, the C tests also with ASan/UBSan and TSan |
 | All other Tier-1 platforms | Not verified for now | Not verified for now |
 
 Tools found on the current development machine:

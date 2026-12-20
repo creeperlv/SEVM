@@ -1,0 +1,5 @@
+; expect: trap SEVM_ERR_OUT_OF_BOUNDS
+code:
+.main:
+load int64 $0 $1 16
+ret $1

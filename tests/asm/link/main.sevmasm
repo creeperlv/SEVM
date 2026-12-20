@@ -1,0 +1,19 @@
+symbols:
+extern func .square
+extern global counter
+data:
+own int64 7
+code:
+.main:
+set.int64 $0 5
+call 1 $16 .square
+call 1 $16 .square       ; r0 is still 5
+sym $17 counter
+load int64 $17 $18       ; 2 calls
+set.int64 $19 100
+math2 mul int64 $18 $19 $18
+math2 add int64 $16 $18 $0
+sym $17 own
+load int64 $17 $18
+math2 add int64 $0 $18 $0
+ret $0                   ; 25 + 200 + 7

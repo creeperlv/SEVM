@@ -1,0 +1,31 @@
+if(NOT DOTNET_EXECUTABLE)
+  return()
+endif()
+
+# Every program states its expected end in a comment: "; expect: exit 42" or
+# "; expect: trap SEVM_ERR_TRAP".
+sevm_c_test(sevm_conformance runner.c)
+file(GLOB programs CONFIGURE_DEPENDS programs/*.sevmasm)
+set(outputs "")
+foreach(source IN LISTS programs)
+  get_filename_component(name ${source} NAME_WE)
+  file(STRINGS ${source} expect REGEX "^; expect: " LIMIT_COUNT 1)
+  string(REGEX REPLACE "^.*expect: " "" expect "${expect}")
+  separate_arguments(expect)
+  set(output ${CMAKE_CURRENT_BINARY_DIR}/${name}.sevm)
+  sevm_assemble(${output} SOURCES ${source})
+  list(APPEND outputs ${output})
+  add_test(NAME asm-${name} COMMAND sevm_conformance ${output} ${expect})
+endforeach()
+
+# The order of the objects must not change the behaviour.
+set(link ${CMAKE_CURRENT_SOURCE_DIR}/link)
+foreach(order "main;square;counter" "counter;square;main")
+  string(REPLACE ";" "_" name "${order}")
+  list(TRANSFORM order REPLACE "(.+)" "${link}/\\1.sevmasm")
+  set(output ${CMAKE_CURRENT_BINARY_DIR}/link_${name}.sevm)
+  sevm_assemble(${output} SOURCES ${order} OPTIONS --strip-locals)
+  list(APPEND outputs ${output})
+  add_test(NAME asm-link-${name} COMMAND sevm_conformance ${output} exit 232)
+endforeach()
+add_custom_target(asm_programs ALL DEPENDS ${outputs})

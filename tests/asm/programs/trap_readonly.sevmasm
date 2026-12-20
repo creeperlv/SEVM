@@ -1,0 +1,11 @@
+; expect: trap SEVM_ERR_READONLY_WRITE
+symbols:
+readonly text
+data:
+text "constant"
+code:
+.main:
+sym $0 text
+set.uint8 $1 65
+store uint8 $0 $1 8
+ret $0
