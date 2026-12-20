@@ -47,6 +47,10 @@ foreach(config Release Debug)
     -P ${CMAKE_CURRENT_SOURCE_DIR}/diff.cmake)
 endforeach()
 
+# The translation as a part of dotnet build.
+add_test(NAME cil-msbuild COMMAND ${CMAKE_COMMAND} -DDOTNET=${DOTNET_EXECUTABLE} -DROOT=${CMAKE_SOURCE_DIR}
+  -DURT=$<TARGET_FILE:sevm-urt> -DSEVMASM=${sevmasm_DLL} -DDIR=${out}/msbuild -P ${CMAKE_CURRENT_SOURCE_DIR}/msbuild.cmake)
+
 # Errors end the program with a message. Each line: argument, then a part of the message.
 sevm_cil(panics ${out}/panics.sevm ${CMAKE_CURRENT_SOURCE_DIR}/panics/cil-panics.csproj)
 foreach(case
@@ -73,6 +77,6 @@ if(SEVM_URT_FFI)
   set_tests_properties(cil-ffi-no-function PROPERTIES PASS_REGULAR_EXPRESSION "EntryPointNotFoundException.*no_such_function")
   foreach(test cil-ffi cil-ffi-no-function)
     set_property(TEST ${test} PROPERTY ENVIRONMENT_MODIFICATION
-      "LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:urt_testlib>;PATH=path_list_prepend:$<TARGET_FILE_DIR:urt_testlib>")
+      "DYLD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:urt_testlib>;LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:urt_testlib>;PATH=path_list_prepend:$<TARGET_FILE_DIR:urt_testlib>")
   endforeach()
 endif()

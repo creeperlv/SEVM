@@ -19,15 +19,14 @@ cmake --build --preset msvc-x64
 $env:PATH = "$PWD\build\msvc-x64\bin\Release;$env:PATH"
 ```
 
-Compile a program, translate it, run it:
+Build a program and run it. The build makes the `.sevm` file next to the `.dll`:
 
 ```powershell
 dotnet build samples/stdio/echo -c Release
-dotnet run --project src/tools/sevmciltc -- samples/stdio/echo/bin/Release/netstandard2.0/echo.dll -o build/echo.sevm
-"one", "two" | dotnet run --project samples/stdio/host -- build/echo.sevm
+"one", "two" | dotnet run --project samples/stdio/host -- samples/stdio/echo/bin/Release/netstandard2.0/echo.sevm
 ```
 
-On Linux, use the preset `gcc` and `export LD_LIBRARY_PATH=$PWD/build/gcc/bin`.
+On Linux, use the preset `gcc` and `export LD_LIBRARY_PATH=$PWD/build/gcc/bin`. On macOS, use the preset `clang` and copy `build/clang/bin/libsevm.dylib` to the output directory of the host.
 
 ## The syscalls
 

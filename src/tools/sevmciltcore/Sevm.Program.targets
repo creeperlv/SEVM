@@ -1,0 +1,65 @@
+<!-- Makes a build produce the .sevm file. Sevm.Program.props imports this.
+     Programs (OutputType Exe) are translated. Set SevmModule to true for a library that is a module of
+     its own, or to false to leave the translation out. All properties: docs/Tools/CSHARP-GUIDE.md.
+     The project sets its properties after the import, so they are read only inside of targets. -->
+<Project>
+  <!-- The targets follow each other, because MSBuild looks at a condition before it runs dependencies.
+       They start once the references are next to the program, where sevmciltc looks for them. -->
+  <Target Name="_SevmSettings" AfterTargets="CopyFilesToOutputDirectory">
+    <PropertyGroup>
+      <SevmModule Condition="'$(SevmModule)' == '' and '$(OutputType)' == 'Exe'">true</SevmModule>
+      <SevmModuleName Condition="'$(SevmModuleName)' == ''">$(AssemblyName)</SevmModuleName>
+      <!-- Other modules are found by file name, which is that of the module. -->
+      <SevmOutput Condition="'$(SevmOutput)' == ''">$(OutDir)$(SevmModuleName).sevm</SevmOutput>
+      <SevmModuleVersion Condition="'$(SevmModuleVersion)' == ''">$(Version)</SevmModuleVersion>
+
+      <_SevmOptions>--name "$(SevmModuleName)" --version "$(SevmModuleVersion)"</_SevmOptions>
+      <_SevmOptions Condition="'$(SevmAuthor)' != ''">$(_SevmOptions) --author "$(SevmAuthor)"</_SevmOptions>
+      <_SevmOptions Condition="'$(SevmLicense)' != ''">$(_SevmOptions) --license "$(SevmLicense)"</_SevmOptions>
+      <_SevmOptions Condition="'$(SevmUrl)' != ''">$(_SevmOptions) --url "$(SevmUrl)"</_SevmOptions>
+      <_SevmOptions Condition="'$(SevmStripLocals)' == 'true'">$(_SevmOptions) --strip-locals</_SevmOptions>
+      <_SevmOptions Condition="'$(SevmDumpAsm)' == 'true'">$(_SevmOptions) --dump-asm</_SevmOptions>
+      <_SevmOptions Condition="'$(SevmSignFile)' != ''">$(_SevmOptions) --sign "$(SevmSignFile)"</_SevmOptions>
+      <_SevmPassword Condition="'$(SevmSignPassword)' != ''">--sign-password "$(SevmSignPassword)"</_SevmPassword>
+
+      <_SevmOptionsFile>$(IntermediateOutputPath)$(MSBuildProjectName).sevm.options</_SevmOptionsFile>
+      <_SevmBuildTranslator Condition="'$(SevmTranslator)' == ''">true</_SevmBuildTranslator>
+      <_SevmDotnet>$(DOTNET_HOST_PATH)</_SevmDotnet>
+      <_SevmDotnet Condition="'$(_SevmDotnet)' == ''">dotnet</_SevmDotnet>
+    </PropertyGroup>
+  </Target>
+
+  <!-- Builds sevmciltc from this repository, unless SevmTranslator is the path of a sevmciltc.dll.
+       The output directory and similar properties of the command line are only for the program. -->
+  <Target Name="_SevmTranslator" AfterTargets="_SevmSettings" Condition="'$(SevmModule)' == 'true'">
+    <PropertyGroup>
+      <_SevmTranslatorProject>$(MSBuildThisFileDirectory)../sevmciltc/sevmciltc.csproj</_SevmTranslatorProject>
+      <_SevmOnlyForProgram>OutputPath;OutDir;PublishDir;_CommandLineDefinedOutputPath;BaseOutputPath;BaseIntermediateOutputPath;IntermediateOutputPath;AssemblyName;OutputType;TargetFramework;RuntimeIdentifier;Platform;Version;NoBuild;SevmModule</_SevmOnlyForProgram>
+    </PropertyGroup>
+    <MSBuild Condition="'$(_SevmBuildTranslator)' == 'true'" Projects="$(_SevmTranslatorProject)" Targets="Restore"
+      Properties="Configuration=Release;MSBuildRestoreSessionId=sevm" RemoveProperties="$(_SevmOnlyForProgram)" />
+    <MSBuild Condition="'$(_SevmBuildTranslator)' == 'true'" Projects="$(_SevmTranslatorProject)" Targets="Build"
+      Properties="Configuration=Release" RemoveProperties="$(_SevmOnlyForProgram)">
+      <Output TaskParameter="TargetOutputs" PropertyName="SevmTranslator" />
+    </MSBuild>
+    <WriteLinesToFile File="$(_SevmOptionsFile)" Lines="$(_SevmOptions)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <!-- Also when the translation is up to date, so that a clean removes them. -->
+    <ItemGroup>
+      <FileWrites Include="$(SevmOutput);$(_SevmOptionsFile)" />
+      <FileWrites Condition="'$(SevmDumpAsm)' == 'true'" Include="$([System.IO.Path]::ChangeExtension('$(SevmOutput)', '.sevmasm'))" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="SevmTranslate" AfterTargets="_SevmTranslator"
+    Condition="'$(SevmModule)' == 'true'"
+    Inputs="@(IntermediateAssembly);@(ReferenceCopyLocalPaths);$(SevmTranslator);$(_SevmOptionsFile);$(SevmSignFile)" Outputs="$(SevmOutput)">
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(SevmOutput)'))" />
+    <!-- MSBuild reports the errors of sevmciltc with their file and line. -->
+    <Exec Command="&quot;$(_SevmDotnet)&quot; &quot;$(SevmTranslator)&quot; &quot;@(IntermediateAssembly->'$(OutDir)%(Filename)%(Extension)')&quot; -o &quot;$(SevmOutput)&quot; $(_SevmOptions) $(_SevmPassword)"
+      EchoOff="true" StandardOutputImportance="low" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="_SevmExitCode" />
+    </Exec>
+    <Error Condition="'$(_SevmExitCode)' != '0'" Text="sevmciltc failed with exit code $(_SevmExitCode)" />
+    <Message Importance="high" Text="$(MSBuildProjectName) -> $([System.IO.Path]::GetFullPath('$(SevmOutput)'))" />
+  </Target>
+</Project>

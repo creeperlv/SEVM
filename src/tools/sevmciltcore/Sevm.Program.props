@@ -1,6 +1,7 @@
 <!-- Settings of a C# project for SEVM: SevmCore replaces the .NET libraries.
      Import it. Reference sevmciltcore.csproj as well for the SDK, and Sevm.Net.Standard.csproj
-     for Console, File, Environment, Posix, DllImport and the arguments of Main, which need sevm-urt. -->
+     for Console, File, Environment, Posix, DllImport and the arguments of Main, which need sevm-urt.
+     The build of a program also writes its .sevm file, see Sevm.Program.targets. -->
 <Project>
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
@@ -21,4 +22,5 @@
   <ItemGroup>
     <ProjectReference Include="$(MSBuildThisFileDirectory)../SevmCore/SevmCore.csproj" />
   </ItemGroup>
+  <Import Project="Sevm.Program.targets" />
 </Project>

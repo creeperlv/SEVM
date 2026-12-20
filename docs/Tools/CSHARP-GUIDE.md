@@ -9,6 +9,7 @@ A project imports `Sevm.Program.props`. This replaces the .NET libraries with `S
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <OutputType>Exe</OutputType>
     <SevmRoot>/path/to/SEVM/</SevmRoot>
   </PropertyGroup>
   <Import Project="$(SevmRoot)src/tools/sevmciltcore/Sevm.Program.props" />
@@ -28,15 +29,32 @@ public static class Program
 }
 ```
 
-Build it, translate it, run it. `sevm-urt` comes from the CMake build.
+Build it and run it. The build also translates the program with `sevmciltc`, which it builds first if necessary. `sevm-urt` comes from the CMake build.
 
 ```text
 dotnet build hello -c Release
-dotnet run --project /path/to/SEVM/src/tools/sevmciltc -- hello/bin/Release/netstandard2.0/hello.dll -o hello.sevm
-sevm-urt hello.sevm
+sevm-urt hello/bin/Release/netstandard2.0/hello.sevm
 ```
 
-`sevmciltc` translates only code that the program can reach, and rejects only what it finds there. Errors have a code (`SCIL002`) and, if there is a `.pdb`, a source line.
+`sevmciltc` translates only code that the program can reach, and rejects only what it finds there. Errors have a code (`SCIL002`) and, if there is a `.pdb`, a source line. The build and the IDE show them like errors of the C# compiler.
+
+## Build settings
+
+A project with `OutputType` `Exe` becomes a module. Other projects are libraries, which become a part of the modules that use them. These properties change the result:
+
+| Property | Effect |
+| :--- | :--- |
+| `SevmModule` | `true` makes a module of a library, for a host or for other modules. `false` leaves the translation out |
+| `SevmModuleName` | Name of the module and its file. Default: `AssemblyName` |
+| `SevmModuleVersion` | Default: `Version` |
+| `SevmOutput` | Path of the `.sevm` file. Default: the output directory of the project |
+| `SevmAuthor`, `SevmLicense`, `SevmUrl` | Metadata of the module |
+| `SevmStripLocals` | `true` removes the names of internal functions |
+| `SevmDumpAsm` | `true` also writes a `.sevmasm` file |
+| `SevmSignFile`, `SevmSignPassword` | Signs the module with a `.pfx` file. Do not write the password into the project: pass it with `-p:SevmSignPassword=…` or as an environment variable |
+| `SevmTranslator` | Path of a `sevmciltc.dll` that is used instead of building it |
+
+Set them in the project or on the command line, for example `dotnet build -p:SevmDumpAsm=true`.
 
 ## Which libraries to use
 
@@ -104,6 +122,8 @@ Native functions take and return integers, floating-point numbers and pointers. 
 A host that embeds a module with static constructors makes its first call from one thread only.
 
 ## Releasing a module
+
+Use the [build settings](#build-settings), or call `sevmciltc` yourself:
 
 ```text
 sevmciltc app.dll -o app.sevm --author "Me" --license MIT --strip-locals --sign key.pfx --sign-password <password>

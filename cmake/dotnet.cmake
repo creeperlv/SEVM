@@ -21,6 +21,7 @@ function(sevm_dotnet_tool target project assembly)
   get_property(previous GLOBAL PROPERTY SEVM_LAST_DOTNET_TOOL)
   add_custom_command(OUTPUT ${dir}/${assembly}
     COMMAND ${CMAKE_COMMAND} -E env --unset=LIB ${DOTNET_EXECUTABLE} build ${project} -c ${D_CONFIG} -o ${dir} --nologo -v quiet
+      -p:SevmModule=false # sevm_cil translates with the options of each test
     COMMAND ${CMAKE_COMMAND} -E touch ${dir}/${assembly}
     DEPENDS ${sources} ${previous}
     COMMENT "Building ${target}" VERBATIM)

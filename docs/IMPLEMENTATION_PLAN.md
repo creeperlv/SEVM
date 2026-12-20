@@ -145,7 +145,8 @@ scripts/                               repository checks, run with `cmake -P`
 | :--- | :--- |
 | **Windows x64** | Verified. Visual Studio 2026 (MSVC 14.52) with CMake |
 | Linux x64 | Local: WSL Debian 13, GCC and Clang |
-| Windows x86, arm64; Linux x86, arm32, arm64; macOS x64, arm64 | **Not verified for now.** They remain Tier-1 targets: code must stay portable to them (pointer size, alignment, OS differences), but they block no task or phase |
+| Linux arm64, macOS arm64 | Basic tests on machines of the owner, from time to time. They block no task or phase |
+| Windows x86, arm64; Linux x86, arm32; macOS x64 | **Not verified for now.** They remain Tier-1 targets: code must stay portable to them (pointer size, alignment, OS differences), but they block no task or phase |
 
 ---
 
@@ -523,6 +524,7 @@ Errors without exceptions: BCL functions that would throw call `panic` with the 
 | CIL-12 | Signing (`--sign`) in the transpiler. Verification tool: `sevmasm inspect --verify` | A signed file verifies, any changed byte fails. The URT has no built-in verifier in this stage and refuses signed modules unless `--allow-unverified-signature` is given |
 | CIL-13 | Samples and a short user guide, including the limits from 8.3 | Samples run as part of the test suite |
 | CIL-14 | P/Invoke: `[SevmDllImport]` and `[DllImport]` with lazy binding, as in the spec and D-30 | C# calls the URT-14 test library with strings, arrays, `ref`/`out` and more than 14 arguments; each function is bound once; a missing library or symbol panics with its name |
+| CIL-15 | MSBuild integration: `dotnet build` of a project that imports `Sevm.Program.props` makes the `.sevm` file | Programs, library modules and all options work with `dotnet build` only; nothing is translated again without a change; errors have the source line |
 
 The differential tests in CIL-10 use real .NET as the reference, so expected outputs are not written by hand.
 
