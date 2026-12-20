@@ -55,7 +55,14 @@ ptr++;
 ptr[0] = 11;
 ```
 
-Special mem ids: 0 is always for stack memory on each VMCpu. 0xFFFF_FFFF is the first loaded module, and later loaded are in id that is last module id -1. Thus anything other than mem id = 0 is shared with all CPUs in a VM instance.
+Special mem ids:
+
+- `0` is the null slot. It never exists, so a `MemPtr` of `0` is null and any access through slot 0 traps.
+- `1` is always the stack memory of each VMCpu.
+- Each loaded module uses two ids, code then data, counting down from `0xFFFF_FFFF`: the first module has code `0xFFFF_FFFF` and data `0xFFFF_FFFE`, the second `0xFFFF_FFFD` and `0xFFFF_FFFC`, and so on.
+- Allocated and mapped memory uses ids from `2` upwards.
+
+Thus anything other than mem id = 1 is shared with all CPUs in a VM instance.
 
 # Binary Format
 
@@ -96,6 +103,7 @@ CodeSign will hash everything from header to the byte before code signature sect
 | `Flags` | 2 bytes, `uint16` | Bitmask for visibility and linkage (`LOCAL`, `EXPORT`, `IMPORT`, `WEAK`, `CONST`). |
 | `ModuleIndex` | 4 bytes, `uint32` | **If `IMPORT` flag is set:** 0-based index into this Symbol Table pointing to the `SYM_LIBRARY` entry this symbol belongs to.<br> <br>**If defined locally:** `0xFFFFFFFF` (`UINT32_MAX`). |
 | `SectionOffset` | 8 bytes, `uint64` or `memptr` | **If `SYM_FUNCTION` (local):** Byte offset from the start of `Code Section`.<br> <br>**If `SYM_GLOBAL` (local):** Byte offset from the start of `Data Section`.<br> <br>**If `IMPORT` or `SYM_LIBRARY`:** `0` at rest; patched by the VM loader at runtime with the resolved VM address or library handle. |
+| `Size` | 8 bytes, `uint64` | Size of the symbol in bytes. Required (non-zero) for `SYM_GLOBAL` with `SYM_FLAG_READONLY`, as it defines the protected range. `0` if unknown or not applicable. |
 
 ## Relocation Table Entry
 
@@ -154,7 +162,7 @@ Relocation overwrites the placeholder SlotID (and resolves SymbolIndex pointers)
 - SEVM_DestroyVM_CPU(SEVMCpu* cpu)
 - SEVM_Step(SEVMCpu* cpu)
 - SEVM_PrepareCall(SEVM* vm, SEVMCpu* ptr) // ptr is the pointer recieve the created cpu. Preparing a Call will create a cpu, create a default `stack` memory block.
-- SEVM_Call(SEVMCpu* ptr, char* func_name) // CPU will be automatically released/destroied after the call is finished.
+- SEVM_Call(SEVMCpu* ptr, char* func_name) // Runs until the function finishes. CPU will NOT be automatically released/destroyed, so the return value (r0) and data on the stack can still be read. The caller must call SEVM_DestroyVM_CPU.
 - SEVM_CallCorroutine(SEVMCpu* ptr, char* func_name) // CPU will be NOT automatically released/destroied after the call is finished.
 - SEVM_LoadModule
 - SEVM_SetSyscall
@@ -173,6 +181,7 @@ Relocation overwrites the placeholder SlotID (and resolves SymbolIndex pointers)
 - SEVM_WriteMemValuePtr(SEVMCpu* vm, uint64 vmptr, void* ptr, uint32 length)
 - SEVM_GetRegValuePtr(SEVMCpu* vm, uint8 id): void*
 - SEVM_GetRegValue<T>(SEVMCpu* vm, uint8 id): <T>
+- SEVM_SetRegValue<T>(SEVMCpu* vm, uint8 id, <T> value) // Pass arguments before a call
 - SEVM_GetMemSlotCount(SEVMCpu*vm)
 - SEVM_GetMemNextSlotID(SEVMCpu*vm, int current_id)
 - SEVM_MemMap(SEVM* vm, void* ptr, uint32_t len, free_mem_handler handler): uint32 // mapped mem id, which map a region of memory to VM.
@@ -182,28 +191,32 @@ Relocation overwrites the placeholder SlotID (and resolves SymbolIndex pointers)
 
 ## Assembler
 
-A assembler that take `ASSEMBLY.md` as reference
+A assembler that take `ASSEMBLY.md` as reference. The assembler and linker are written in C# and share the SEF reader/writer and instruction codec with the CIL transpiler.
 
 ## CIL transpiler
 
 See [CILTranspiler.md](./Tools/CILTranspiler.md). It's a CIL transpiler that compiles compiled .NET assemblies
 
-## sevm-pc-rt
+## sevm-urt
 
-`sevm-pc-rt` is the reference PC host runtime for Windows, Linux, and macOS (`x86_64` / `arm64`). It embeds the portable C99 `libsevm` core and exposes native OS/library FFI (P/Invoke) via a dedicated `SYSCALL` (`0x26`) namespace (`ns_id = 0x0010`) backed by `libffi` (or `dyncall`) and platform dynamic loaders (`LoadLibrary`/`dlopen`).
+`sevm-urt` is the reference PC host runtime for Windows, Linux, and macOS (`x86_64` / `arm64`). It embeds the portable C99 `libsevm` core and exposes native OS/library FFI (P/Invoke) via a dedicated `SYSCALL` (`0x26`) namespace (`ns_id = 0x0010`) backed by `libffi` and platform dynamic loaders (`LoadLibrary`/`dlopen`).
 
 ### FFI Syscall Interface (`ns_id = 0x0010`)
 
 | `fn_id` | Operation | Input Registers | Return (`ret_reg`) |
 | :--- | :--- | :--- | :--- |
-| `0x0001` | `ffi_load_lib` | `r0`: `MemPtr` to UTF-8 library path/name | `uint64` `lib_handle` (`0` on failure) |
-| `0x0002` | `ffi_bind_fn` | `r0`: `lib_handle`<br>`r1`: `MemPtr` to UTF-8 C symbol name<br>`r2`: `uint8` return `dtype`<br>`r3`: `MemPtr` to `uint8[]` parameter `dtype`s | `uint64` `call_id` (`0` on failure) |
+| `0x0001` | `ffi_load_lib` | `r0`: `MemPtr` to NUL-terminated UTF-8 library path/name | `uint64` `lib_handle` (`0` on failure) |
+| `0x0002` | `ffi_bind_fn` | `r0`: `lib_handle`<br>`r1`: `MemPtr` to NUL-terminated UTF-8 C symbol name<br>`r2`: `uint8` return `dtype` (not `0x0B`)<br>`r3`: `MemPtr` to parameter `dtype` bytes, terminated by `0x00` | `uint64` `call_id` (`0` on failure) |
 | `0x0003` | `ffi_invoke` | `r0`: `call_id`<br>`r1..r14`: direct arguments `0..13`<br>`r15`: overflow `MemPtr` (when total args $> 15$) | Native return value packed into `uint64` |
-| `0x0004` | `ffi_create_closure` | `r0`: SEVM function `MemPtr`<br>`r1`: `uint8` return `dtype`<br>`r2`: `MemPtr` to `uint8[]` parameter `dtype`s | `uint64` native C callback pointer (`0` on failure) |
+| `0x0004` | `ffi_create_closure` | `r0`: SEVM function `MemPtr`<br>`r1`: `uint8` return `dtype`<br>`r2`: `MemPtr` to parameter `dtype` bytes, terminated by `0x00` | `uint64` native C callback pointer (`0` on failure) |
 | `0x0005` | `ffi_free_lib` | `r0`: `lib_handle` | `0` |
+| `0x0006` | `ffi_map` | `r0`: `uint64` native address<br>`r1`: length in bytes | `MemPtr` to the mapped native memory (`0` on failure) |
+| `0x0007` | `ffi_unmap` | `r0`: `MemPtr` returned by `ffi_map` | `0` |
+| `0x0008` | `ffi_free_closure` | `r0`: native callback pointer | `0` |
 
 ### Marshaling & Runtime Rules
 - **Primitives (`0x01`–`0x0A`):** Unpacked from 64-bit SEVM registers into native ABI integer/float slots via `ffi_call`.
-- **Pointers & Strings (`0x0B` `MemPtr`):** `0` maps to `NULL`. Non-null `MemPtr`s resolve via `SEVM_GetMemValuePtr` (adding `+ 4` for SEVM length-prefixed strings so native C receives the null-terminated `const char*` directly). Returned native pointers are wrapped with `SEVM_MemMap`.
+- **Pointers (`0x0B` `MemPtr`):** `0` maps to `NULL`. Non-null `MemPtr`s resolve via `SEVM_GetMemValuePtr` and are passed exactly as given. The runtime cannot tell strings from raw buffers, so the caller passes the address of the data itself; the CIL transpiler adds `4` to skip the length header of `string` and `T[]` arguments.
+- **Returned native pointers:** Returned as plain `uint64` addresses, because their size is unknown. The guest maps them with a known length via `ffi_map`. Return `dtype` `0x0B` is rejected by `ffi_bind_fn`.
 - **Calling Convention Offset:** Because `r0` carries `call_id` in `0x0010:0x0003`, user arguments occupy `r1..r14` (14 direct registers), with arguments `14..N-1` passed via an `ALLOC`-backed overflow buffer in `r15`.
 - **Sandboxing:** Namespace `0x0010` is disabled by default (trapping with `SEVM_ERR_TRAP`) and enabled explicitly via CLI/host configuration (`--allow-ffi`).

@@ -22,7 +22,7 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 
 ### Rejected Features (Compile-Time Errors)
 * `try` / `catch` / `finally` / `throw` exception blocks (use return codes or host trap syscalls).
-* Unresolved `System.*` BCL calls outside the minimal `sevmciltcore` SDK.
+* Unresolved `System.*` BCL calls outside the limited BCL in `SevmCore`.
 * Runtime reflection (`typeof`, `GetType()`), `dynamic`, `async`/`await` state machines requiring `Task` BCL types, and multi-dimensional arrays (`T[,]`).
 * Interfaces (`interface` dispatch) in v1 (use `abstract` / `virtual` base classes).
 
@@ -30,7 +30,7 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 
 ## 3. Custom SDK Attributes (`sevmciltcore.dll`)
 
-Script projects compile with `<NoStdLib>true</NoStdLib>` against a lightweight `sevmciltcore.dll` providing core primitive stubs and custom metadata attributes:
+Script projects compile with `<NoStdLib>true</NoStdLib>` against two lightweight assemblies: `SevmCore.dll`, the limited BCL with the `System.*` types, and `sevmciltcore.dll`, the transpiler SDK with these custom metadata attributes:
 
 | Attribute | Target | SEVM Emission Effect |
 | :--- | :--- | :--- |
@@ -264,10 +264,10 @@ sevmciltc <input.dll> -o <output.sevm> [options]
 
 ### 1. SDK Attribute & Supported Signatures
 
-In `SevmCore`, native imports use `[SevmDllImport]` (standard `[DllImport]` metadata on `MethodDefinition.PInvokeInfo` is also recognized by `sevmciltc`):
+In `sevmciltcore`, native imports use `[SevmDllImport]` (standard `[DllImport]` metadata on `MethodDefinition.PInvokeInfo` is also recognized by `sevmciltc`):
 
 ```csharp
-namespace SevmCore
+namespace sevmciltcore
 {
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
     public sealed class SevmDllImportAttribute : Attribute
@@ -284,7 +284,7 @@ namespace SevmCore
 
 ```
 
-* **Validation Rules:** The method must be `static extern` (no CIL body). All parameter and return types must map to valid SEVM primitives (`0x01`–`0x0A`), `MemPtr` (`string`, `T[]`, `ref`/`out` pointers), or `void` (return only).
+* **Validation Rules:** The method must be `static extern` (no CIL body). All parameter and return types must map to valid SEVM primitives (`0x01`–`0x0A`), `MemPtr` (`string`, `T[]`, `ref`/`out` pointers; parameters only), or `void` (return only). Native pointers are returned as `ulong` and mapped explicitly with `ffi_map`.
 * **No Symbol Table Entry:** Like `[SevmSyscall]`, P/Invoke methods do not emit `SYM_IMPORT` entries; resolution happens dynamically at runtime via `ns_id = 0x0010`.
 
 ### 2. Codegen Lowering Strategy
@@ -293,13 +293,14 @@ For each distinct native library and imported function, `sevmciltc` emits:
 
 1. **Hidden Global Cache Slots (`Data Section`):**
 * One `uint64` slot per unique library name (`$ffi_lib_<hash>`, initialized to `0`).
-* One `uint64` slot per imported function (`$ffi_fn_<hash>`, initialized to `0`), plus a read-only `uint8[]` descriptor in `.data` containing the parameter `dtype` codes (`0x01`–`0x0B`).
+* One `uint64` slot per imported function (`$ffi_fn_<hash>`, initialized to `0`), plus a read-only `uint8[]` descriptor in `.data` containing the parameter `dtype` codes (`0x01`–`0x0B`), terminated by `0x00`. Library and symbol names are emitted as NUL-terminated UTF-8.
 
 
 2. **Generated Wrapper Function:**
 * **Lazy Resolution Check:** On entry, loads `$ffi_fn_<hash>`. If `0`, loads `$ffi_lib_<hash>` (calling `SYSCALL 0x0010:0x0001` `ffi_load_lib` if `0`), calls `SYSCALL 0x0010:0x0002` `ffi_bind_fn` with the symbol name, return `dtype`, and parameter `dtype` array pointer, and caches the returned `call_id`.
 * **Invocation (`SYSCALL 0x0010:0x0003`):**
 * Places cached `call_id` into `r0`.
+* Adds `4` to every non-null `string` and `T[]` argument, so native code receives the address of the data instead of the length header.
 * For $N \le 14$ user arguments: copies arguments `0..N-1` into `r1..rN` and sets `arg_count = N + 1`.
 * For $N > 14$ user arguments: copies arguments `0..13` into `r1..r14`, allocates `(N - 14) * 8` bytes via `ALLOC` (`0x15`) into `r15`, writes arguments `14..N-1` via `STORE` (`0x14`), sets `arg_count = 16`, and emits `FREE r15` (`0x16`) immediately after `SYSCALL` returns.
 
