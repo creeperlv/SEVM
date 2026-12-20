@@ -4,6 +4,10 @@ if(WINDOWS)
   execute_process(COMMAND ${TOOL} /dump /nologo /exports ${LIBRARY} OUTPUT_VARIABLE text COMMAND_ERROR_IS_FATAL ANY)
   # ordinal, hint, address, name
   string(REGEX MATCHALL "\n +[0-9]+ +[0-9A-F]+ +[0-9A-F]+ +[^ \r\n]+" lines "${text}")
+elseif(CMAKE_HOST_APPLE)
+  execute_process(COMMAND ${TOOL} -gU ${LIBRARY} OUTPUT_VARIABLE text COMMAND_ERROR_IS_FATAL ANY)
+  string(REGEX MATCHALL "[0-9a-f]+ [A-Za-z] _[^\n]+" lines "${text}")
+  list(TRANSFORM lines REPLACE " _" " ") # every C name starts with it
 else()
   execute_process(COMMAND ${TOOL} -D --defined-only ${LIBRARY} OUTPUT_VARIABLE text COMMAND_ERROR_IS_FATAL ANY)
   string(REGEX MATCHALL "[0-9a-f]+ [A-Za-z] [^\n]+" lines "${text}")

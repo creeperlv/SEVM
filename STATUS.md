@@ -51,7 +51,7 @@ Full text: [section 2 of the plan](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-sp
 | D-27 | No garbage collector for transpiled C# in this stage |
 | D-28 | In the limited BCL, string length and indexing count UTF-8 bytes |
 | D-30 | FFI passing rules: the transpiler, not the runtime, skips length headers; native pointers are mapped explicitly with a length; closures can be freed |
-| – | No GitHub Actions workflow. Only Windows x64 and Linux x64 (WSL) are verified for now |
+| – | No GitHub Actions workflow. Windows x64 and Linux x64 (WSL) are verified for every task, Linux arm64 and macOS arm64 from time to time |
 
 **Still proposed:** all others. They settle smaller details, and work continues with their defaults.
 
@@ -68,6 +68,8 @@ Rules: [AGENTS.md](AGENTS.md#stubs). Next free ID: **S-005**.
 | :--- | :--- | :--- |
 | Windows x64 | MSVC 14.52 | All C and C# tests pass |
 | Linux x64 (WSL) | GCC 14.2, Clang 19 | All C and C# tests pass, the C tests also with ASan/UBSan and TSan |
+| Linux arm64 (Debian 12) | GCC 12.2 | Basic tests pass on 2026-12-21: CTest without the differential, fuzz replay, MSBuild and CMake project tests. The C# unit tests were not run |
+| macOS arm64 (15) | Apple Clang 17 | All C and C# tests pass on 2026-12-21, on .NET 11 with `DOTNET_ROLL_FORWARD=Major` |
 | All other Tier-1 platforms | Not verified for now | Not verified for now |
 
 Tools found on the current development machine:

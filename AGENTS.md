@@ -32,7 +32,7 @@ For the current stage, the URT implements **POSIX-related features, and after th
 Also by owner decision:
 
 - **Do not create GitHub Actions workflows.** Verification runs locally.
-- **Only Windows x64 and Linux x64 (WSL) are verified for now.** Keep the code portable to the other Tier-1 platforms, but do not let them block a task, and never claim that they work.
+- **Only Windows x64 and Linux x64 (WSL) are verified for every task.** Linux arm64 and macOS arm64 get basic tests when the owner asks. Keep the code portable to the other Tier-1 platforms, but do not let them block a task, and never claim that they work.
 
 ## No mocks
 

@@ -83,8 +83,10 @@ static void test_tcp(int family)
     CHECK(I32(buf) >= 60 && I32(buf) < 100);
     CHECK_EQ(SYS("io.set_nonblock", b, 1), 0);
     CHECK_EQ(SYS("net.recv", b, B, 0), -U_EAGAIN);
-    while ((n = SYS("net.send", b, B, 0)) > 0 && total < 1000000000)
-        total += n;
+    do /* the system may still move data to the receiver, which makes room again */
+        while ((n = SYS("net.send", b, B, 0)) > 0 && total < 1000000000)
+            total += n;
+    while (n == -U_EAGAIN && poll1(b, U_POLLOUT, 100, &ev) == 1);
     CHECK_EQ(n, -U_EAGAIN); /* full */
     CHECK_EQ(poll1(b, U_POLLOUT, 0, &ev), 0);
     while (total > 0 && (n = SYS("net.recv", a, B, 0)) > 0)
@@ -161,7 +163,11 @@ static void test_errors(void)
     CHECK_EQ(SYS("net.socket", 1, U_STREAM, 0), -U_EAFNOSUPPORT);
     CHECK_EQ(SYS("net.socket", U_INET, 9, 0), -U_EPROTOTYPE);
     CHECK_EQ(SYS("net.bind", a, bytes(bad, 32)), -U_EAFNOSUPPORT);
-    CHECK_EQ(SYS("net.send", a, S("x"), 0), IS_WINDOWS ? -U_ENOTCONN : -U_EPIPE);
+#ifdef __linux__
+    CHECK_EQ(SYS("net.send", a, S("x"), 0), -U_EPIPE);
+#else
+    CHECK_EQ(SYS("net.send", a, S("x"), 0), -U_ENOTCONN);
+#endif
     CHECK_EQ(SYS("net.recv", a, B, 0), -U_ENOTCONN);
     CHECK_EQ(SYS("net.recv", a, B, 4), -U_EINVAL);
     CHECK_EQ(SYS("net.setsockopt", a, 1, 99, 0), -U_ENOPROTOOPT);

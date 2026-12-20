@@ -8,9 +8,12 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <SevmWindows>$([MSBuild]::IsOSPlatform('Windows'))</SevmWindows>
     <SevmBuildDir Condition="'$(SevmBuildDir)' == '' and '$(SevmWindows)' == 'true'">$(MSBuildThisFileDirectory)../../build/msvc-x64/</SevmBuildDir>
+    <SevmMac>$([MSBuild]::IsOSPlatform('OSX'))</SevmMac>
+    <SevmBuildDir Condition="'$(SevmBuildDir)' == '' and '$(SevmMac)' == 'true'">$(MSBuildThisFileDirectory)../../build/clang/</SevmBuildDir>
     <SevmBuildDir Condition="'$(SevmBuildDir)' == ''">$(MSBuildThisFileDirectory)../../build/gcc/</SevmBuildDir>
     <SevmNative Condition="'$(SevmWindows)' == 'true'">$(SevmBuildDir)bin/Release/sevm.dll</SevmNative>
-    <SevmNative Condition="'$(SevmWindows)' != 'true'">$(SevmBuildDir)bin/libsevm.so</SevmNative>
+    <SevmNative Condition="'$(SevmMac)' == 'true'">$(SevmBuildDir)bin/libsevm.dylib</SevmNative>
+    <SevmNative Condition="'$(SevmNative)' == ''">$(SevmBuildDir)bin/libsevm.so</SevmNative>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

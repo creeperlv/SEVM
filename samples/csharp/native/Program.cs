@@ -25,14 +25,42 @@ public static class Linux
     [DllImport(M)] public static extern double pow(double x, double y);
 }
 
+public static class MacOS
+{
+    private const string C = "libSystem.dylib";
+    [DllImport(C)] public static extern ulong strlen(string s);
+    [DllImport(C)] public static extern int abs(int v);
+    [DllImport(C)] public static extern double pow(double x, double y);
+}
+
 public static class Program
 {
     public static void Main()
     {
-        // A library is loaded at the first call, so the other one need not exist.
-        bool windows = Info.Os() == OsId.WINDOWS;
-        Console.WriteLine("strlen: " + (windows ? Windows.strlen("hello there") : Linux.strlen("hello there")).ToString());
-        Console.WriteLine("abs: " + (windows ? Windows.abs(-5) : Linux.abs(-5)).ToString());
-        Console.WriteLine("pow: " + ((int)(windows ? Windows.pow(2, 10) : Linux.pow(2, 10))).ToString());
+        // A library is loaded at the first call, so the others need not exist.
+        ulong length;
+        int positive;
+        double power;
+        switch (Info.Os())
+        {
+            case OsId.WINDOWS:
+                length = Windows.strlen("hello there");
+                positive = Windows.abs(-5);
+                power = Windows.pow(2, 10);
+                break;
+            case OsId.MACOS:
+                length = MacOS.strlen("hello there");
+                positive = MacOS.abs(-5);
+                power = MacOS.pow(2, 10);
+                break;
+            default:
+                length = Linux.strlen("hello there");
+                positive = Linux.abs(-5);
+                power = Linux.pow(2, 10);
+                break;
+        }
+        Console.WriteLine("strlen: " + length.ToString());
+        Console.WriteLine("abs: " + positive.ToString());
+        Console.WriteLine("pow: " + ((int)power).ToString());
     }
 }
