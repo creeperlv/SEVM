@@ -27,6 +27,15 @@ foreach(name system imports)
   run_program(${name} SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/${name}/Program.cs PROJECT ${CMAKE_CURRENT_SOURCE_DIR}/${name}/cil-${name}.csproj)
 endforeach()
 
+set(samples hello wordcount primes)
+if(SEVM_URT_FFI)
+  list(APPEND samples native)
+endif()
+foreach(name IN LISTS samples)
+  set(dir ${CMAKE_SOURCE_DIR}/samples/csharp/${name})
+  run_program(sample_${name} SOURCE ${dir}/Program.cs PROJECT ${dir}/${name}.csproj)
+endforeach()
+
 # The same source on .NET and on SEVM, optimised and not.
 sevm_dotnet_tool(cil_differential_net ${CMAKE_CURRENT_SOURCE_DIR}/differential/net/differential-net.csproj differential-net.dll
   SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/differential/source)

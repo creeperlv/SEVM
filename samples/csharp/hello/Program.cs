@@ -1,3 +1,5 @@
+//; out: Hello, World!
+//; expect: exit 0
 using System;
 
 public static class Program

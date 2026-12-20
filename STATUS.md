@@ -1,6 +1,6 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 4, CIL transpiler · **Next task:** CIL-13
+**Last updated:** 2026-12-21 · **Current phase:** 5, bindings · **Next task:** BND-01
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
@@ -16,7 +16,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 1 VM | Done | 15 / 15 |
 | 2 ASM | Done | 7 / 7 |
 | 3 URT (POSIX, then FFI) | Done | 15 / 15 |
-| 4 CIL transpiler and limited BCL | In progress | 13 / 14 |
+| 4 CIL transpiler and limited BCL | Done | 14 / 14 |
 | 5 Bindings | Not started | 0 / 6 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
@@ -26,13 +26,11 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 | Task | State | Notes |
 | :--- | :--- | :--- |
-| CIL-01 to CIL-12, CIL-14 | done | |
-| CIL-13 | doing | Hello World exists. More samples and the user guide are missing |
+| BND-01 to BND-06 | todo | |
 
 ## Next steps
 
-1. CIL-13 samples and guide.
-2. Phase 5, starting with the ABI freeze (BND-01).
+1. BND-01, the ABI freeze, then the C++ wrapper and the C# binding.
 
 ## Decisions
 

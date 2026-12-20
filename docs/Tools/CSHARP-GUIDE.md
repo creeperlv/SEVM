@@ -1,0 +1,102 @@
+# Writing programs in C#
+
+How to write a C# program for SEVM, and what differs from .NET. The exact rules are in [CILTranspiler.md](CILTranspiler.md). Working examples are in [samples/csharp](../../samples/csharp).
+
+## First program
+
+A project imports `Sevm.Program.props`. This replaces the .NET libraries with `SevmCore`, so the C# compiler reports everything that is not available.
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <SevmRoot>/path/to/SEVM/</SevmRoot>
+  </PropertyGroup>
+  <Import Project="$(SevmRoot)src/tools/sevmciltcore/Sevm.Program.props" />
+  <ItemGroup>
+    <!-- Only for the attributes, Memory and Posix -->
+    <ProjectReference Include="$(SevmRoot)src/tools/sevmciltcore/sevmciltcore.csproj" />
+  </ItemGroup>
+</Project>
+```
+
+```csharp
+using System;
+
+public static class Program
+{
+    public static void Main() => Console.WriteLine("Hello, World!");
+}
+```
+
+Build it, translate it, run it. `sevm-urt` comes from the CMake build.
+
+```text
+dotnet build hello -c Release
+dotnet run --project /path/to/SEVM/src/tools/sevmciltc -- hello/bin/Release/netstandard2.0/hello.dll -o hello.sevm
+sevm-urt hello.sevm
+```
+
+`sevmciltc` translates only code that the program can reach, and rejects only what it finds there. Errors have a code (`SCIL002`) and, if there is a `.pdb`, a source line.
+
+## What works
+
+- Classes with inheritance, virtual and abstract methods, static constructors, properties, indexers, operators
+- Structs, enums, `ref`, `out` and `in`
+- Arrays, arrays of arrays, `foreach`, `switch`, pattern matching on values
+- Strings, `Console`, `Math`, `File`, `Environment`, `BitConverter`, and `Parse`, `TryParse` and `ToString` of integers
+- Files, processes, threads, atomic operations and sockets through `sevmciltcore.Posix`
+
+## What does not
+
+| Not available | Instead |
+| :--- | :--- |
+| `try`, `catch`, `throw`, `using`, `lock` | Return error codes. `Environment.FailFast` ends the program. Use `Threads.MutexLock` and `MutexUnlock` |
+| Generics, so also `List<T>` and `Dictionary<K, V>` | Arrays and classes of your own |
+| Delegates, lambdas, events, LINQ | Abstract classes with virtual methods |
+| Calling methods through an interface | Abstract classes |
+| Boxing (`object o = 5`), strings and arrays as `object` | Typed code, `ToString()` before concatenating structs |
+| `is`, `as` and casts to a derived class | A virtual method, or a field with the kind |
+| `checked`, multi-dimensional arrays, `stackalloc`, `volatile`, reflection, `async` | – |
+| Formatting floating-point numbers | Convert to an integer |
+
+## Differences from .NET
+
+**There is no garbage collector.** Every object, array and string stays in memory until the program ends, or until `Memory.Free(x)`. A short program can ignore this. A program that runs for long must release what it creates in its loops, including the results of `+` on strings. Never free a string literal, and never use an object after freeing it: the program then stops with an error.
+
+**Strings are UTF-8.** `Length`, `s[i]`, `IndexOf` and `Substring` count bytes. For ASCII text this is the same as in .NET. `"é".Length` is 2, and `foreach` over a string gives bytes, not characters.
+
+**Errors end the program.** An index out of range, a null reference, a division by zero or a failed `Parse` prints a message to standard error and exits with code 134. Use `TryParse` and `File.Exists` before, not exceptions after.
+
+## Memory and system calls
+
+`MemPtr` is a pointer inside SEVM. `Memory.Alloc`, `Load…`, `Store` and `Free` work with it, and every access is checked. `Memory.DataOf` gives the address of the content of an array or string, which most system calls want:
+
+```csharp
+byte[] buffer = new byte[256];
+long n = Io.Read(0, Memory.DataOf(buffer), buffer.Length);
+if (n < 0) { /* -n is a number from Errno */ }
+```
+
+A thread starts in an exported function that takes a `ulong` and returns a `long`. See [primes](../../samples/csharp/primes/Program.cs).
+
+## Other modules, hosts and native libraries
+
+| Attribute | Effect |
+| :--- | :--- |
+| `[SevmExport("name")]` | Other modules and the host can call the method or use the static field |
+| `[SevmImport("module", "name")]` | Uses a function or variable of another module, found next to the program or with `--lib-path` |
+| `[SevmSyscall(ns, fn)]` | Calls a function that the host registered with `SEVM_SetSyscall` |
+| `[DllImport("library")]`, `[SevmDllImport("library")]` | Calls a native function. Needs `sevm-urt --allow-ffi` |
+
+Native functions take and return integers, floating-point numbers and pointers. A string or array is passed as the address of its content. Declare a returned pointer as `ulong`. A wrong declaration can crash the process, because native code is not checked.
+
+A host that embeds a module with static constructors makes its first call from one thread only.
+
+## Releasing a module
+
+```text
+sevmciltc app.dll -o app.sevm --author "Me" --license MIT --strip-locals --sign key.pfx --sign-password <password>
+sevmasm inspect --verify app.sevm
+```
+
+`sevm-urt` cannot check signatures yet. It refuses signed modules unless it is started with `--allow-unverified-signature`.

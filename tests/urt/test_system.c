@@ -430,6 +430,42 @@ static void test_atomics(void)
     CHECK_EQ(SYS0("atomic.fence"), 0);
 }
 
+/* This runtime cannot verify signatures, so it runs signed modules only if told to. */
+static void test_signed_module(void)
+{
+    static const char* const none[] = { NULL };
+    urt_options o;
+    int64_t code = -1;
+    size_t flag = 8;
+    int i;
+    Mod m = { 0 };
+    Buf b;
+    FILE* f = fopen("signed.sevm", "wb");
+    CHECK(f != NULL);
+    if (!f)
+        return;
+    m.name = "signed";
+    mod_symbol(&m, "main", SEVM_SYM_FUNCTION, SEVM_SYM_FLAG_ENTRY, SEVM_NO_INDEX, 0, 0);
+    op_set(&m, 0, 9);
+    op_ret(&m, 0);
+    b = mod_build(&m);
+    for (i = 0; i < 5; i++)
+        flag += 4u + b.p[flag]; /* the texts are short */
+    CHECK_EQ(b.p[flag], 0);
+    b.p[flag] = 1;
+    buf_int(&b, 3, 4);
+    buf_put(&b, "sig", 3);
+    fwrite(b.p, 1, b.n, f);
+    fclose(f);
+    memset(&o, 0, sizeof o);
+    CHECK_EQ(urt_run(&o, "signed.sevm", none, 0, &code), 0);
+    o.allow_unverified = 1;
+    CHECK(urt_run(&o, "signed.sevm", none, 0, &code));
+    CHECK_EQ(code, 9);
+    buf_free(&b);
+    mod_free(&m);
+}
+
 int main(int argc, char** argv)
 {
     char** args;
@@ -453,6 +489,7 @@ int main(int argc, char** argv)
     RUN(test_info);
     RUN(test_sync);
     RUN(test_atomics);
+    RUN(test_signed_module);
     stop_urt();
     if (args != argv)
         pal_free_list(args);

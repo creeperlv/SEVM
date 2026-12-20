@@ -1,5 +1,7 @@
 # DESIGN: SEVM CIL Transpiler (`CILTranspiler.md`)
 
+For writing programs, start with [CSHARP-GUIDE.md](CSHARP-GUIDE.md).
+
 ## 1. Overview & Architecture
 
 The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler tool that translates compiled .NET assemblies (`.dll`)—produced by standard `dotnet build` / Roslyn—into standalone, Little Endian **`.sevm`** binary modules conforming to `DESIGN.md` and `INSTRUCTIONS.md`.
