@@ -1,17 +1,26 @@
 # Builds the C# tools for tests and samples that need SEVM programs.
 find_program(DOTNET_EXECUTABLE dotnet)
 
-# sevm_dotnet_tool(<target> <project directory> <assembly name>)
+# sevm_dotnet_tool(<target> <project file> <assembly name> [CONFIG Debug] [SOURCES <more source directories>...])
 # The assembly is in ${CMAKE_BINARY_DIR}/tools/<target>/. One target builds after
 # the other, because they share project dependencies.
 set_property(GLOBAL PROPERTY SEVM_LAST_DOTNET_TOOL "")
 function(sevm_dotnet_tool target project assembly)
+  cmake_parse_arguments(D "" "CONFIG" "SOURCES" ${ARGN})
+  if(NOT D_CONFIG)
+    set(D_CONFIG Release)
+  endif()
+  get_filename_component(own ${project} DIRECTORY)
+  list(APPEND D_SOURCES ${own})
+  list(TRANSFORM D_SOURCES APPEND "/*.cs")
   set(dir ${CMAKE_BINARY_DIR}/tools/${target})
-  file(GLOB_RECURSE sources CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/tools/*.cs ${CMAKE_SOURCE_DIR}/src/tools/*.csproj)
+  file(GLOB_RECURSE sources CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/tools/*.cs ${CMAKE_SOURCE_DIR}/src/tools/*.csproj
+    ${CMAKE_SOURCE_DIR}/src/tools/*.props ${project} ${D_SOURCES})
+  list(REMOVE_DUPLICATES sources)
   list(FILTER sources EXCLUDE REGEX "/(bin|obj)/")
   get_property(previous GLOBAL PROPERTY SEVM_LAST_DOTNET_TOOL)
   add_custom_command(OUTPUT ${dir}/${assembly}
-    COMMAND ${CMAKE_COMMAND} -E env --unset=LIB ${DOTNET_EXECUTABLE} build ${project} -c Release -o ${dir} --nologo -v quiet
+    COMMAND ${CMAKE_COMMAND} -E env --unset=LIB ${DOTNET_EXECUTABLE} build ${project} -c ${D_CONFIG} -o ${dir} --nologo -v quiet
     COMMAND ${CMAKE_COMMAND} -E touch ${dir}/${assembly}
     DEPENDS ${sources} ${previous}
     COMMENT "Building ${target}" VERBATIM)
@@ -29,8 +38,22 @@ function(sevm_assemble output)
     COMMENT "Assembling ${output}" VERBATIM)
 endfunction()
 
+# sevm_cil(<target> <output.sevm> <project file> [CONFIG Debug] [SOURCES <directories>...] [OPTIONS <sevmciltc options>...])
+# Builds a C# project for SEVM and translates it. The name of the assembly is that of the project file.
+function(sevm_cil target output project)
+  cmake_parse_arguments(C "" "CONFIG" "SOURCES;OPTIONS" ${ARGN})
+  get_filename_component(name ${project} NAME_WLE)
+  sevm_dotnet_tool(cil_${target} ${project} ${name}.dll CONFIG ${C_CONFIG} SOURCES ${C_SOURCES})
+  add_custom_command(OUTPUT ${output}
+    COMMAND ${DOTNET_EXECUTABLE} ${sevmciltc_DLL} ${cil_${target}_DLL} -o ${output} ${C_OPTIONS}
+    DEPENDS cil_${target} ${cil_${target}_DLL} sevmciltc ${sevmciltc_DLL}
+    COMMENT "Translating ${output}" VERBATIM)
+  add_custom_target(cil_${target}_sevm ALL DEPENDS ${output})
+endfunction()
+
 if(DOTNET_EXECUTABLE)
   sevm_dotnet_tool(sevmasm ${CMAKE_SOURCE_DIR}/src/tools/asm/sevmasm.csproj sevmasm.dll)
+  sevm_dotnet_tool(sevmciltc ${CMAKE_SOURCE_DIR}/src/tools/sevmciltc/sevmciltc.csproj sevmciltc.dll)
 else()
   message(WARNING "dotnet was not found: tests that need the assembler are left out")
 endif()

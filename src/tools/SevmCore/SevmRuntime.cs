@@ -28,6 +28,31 @@ namespace System
             return a;
         }
 
+        /// <summary>The hash of a UTF-16 string that the C# compiler uses for `switch`.</summary>
+        internal static uint ComputeStringHash(string s)
+        {
+            uint hash = 0;
+            if (s == null)
+                return hash;
+            hash = 2166136261;
+            for (int i = 0; i < s.Length;)
+            {
+                uint c = s[i++];
+                int more = c < 0xC0 ? 0 : c < 0xE0 ? 1 : c < 0xF0 ? 2 : 3;
+                if (more > 0)
+                    c &= 0x3Fu >> more;
+                for (; more > 0 && i < s.Length; more--)
+                    c = c << 6 | (uint)(s[i++] & 0x3F);
+                if (c >= 0x10000)
+                {
+                    hash = (hash ^ (0xD7C0 + (c >> 10))) * 16777619;
+                    c = 0xDC00 | (c & 0x3FF);
+                }
+                hash = (hash ^ c) * 16777619;
+            }
+            return hash;
+        }
+
         /// <summary>The arguments of Main.</summary>
         internal static string[] Arguments()
         {

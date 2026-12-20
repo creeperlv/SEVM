@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../src/tools/sevmciltcore/Sevm.Program.props" />
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Optimize>false</Optimize>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <ProjectReference Include="../../../src/tools/sevmciltcore/sevmciltcore.csproj" />
+    <ProjectReference Include="missing/missing.csproj" Private="false" />
+  </ItemGroup>
+</Project>

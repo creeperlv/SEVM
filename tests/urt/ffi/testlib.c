@@ -78,6 +78,12 @@ EXPORT void reverse(char* s, int32_t n)
         s[n - 1 - i] = t;
     }
 }
+EXPORT void split(double value, int64_t* whole, double* rest);
+EXPORT void split(double value, int64_t* whole, double* rest)
+{
+    *whole += (int64_t)value;
+    *rest = value - (double)(int64_t)value;
+}
 EXPORT int32_t* new_numbers(int32_t n);
 EXPORT int32_t* new_numbers(int32_t n)
 {

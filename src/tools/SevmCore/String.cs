@@ -7,8 +7,11 @@ namespace System
     /// UTF-8 text. Length and the indexer count bytes, which equals .NET for ASCII text only.
     /// Memory: uint length, the bytes, NUL.
     /// </summary>
-    public sealed class String
+    public sealed class String : Collections.IEnumerable
     {
+        /* The C# compiler wants this for foreach, but generates a loop. Interface calls are rejected. */
+        [SevmIntrinsic] extern Collections.IEnumerator Collections.IEnumerable.GetEnumerator();
+
         public static readonly string Empty = "";
 
         public extern int Length { [SevmIntrinsic] get; }

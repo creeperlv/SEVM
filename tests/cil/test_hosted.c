@@ -1,0 +1,236 @@
+/* Runs functions that C# exports, as a host of its own. */
+#include "sevm.h"
+#include "sevm_test.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+static SEVM* vm;
+static SEVMCpu* cpu;
+static int void_calls;
+
+static uint64_t argument(SEVMCpu* c, const uint64_t* args, int i, int total)
+{
+    if (total <= 16 || i < 15)
+        return args[i];
+    return SEVM_GetMemValue_uint64(c, args[15] + (uint64_t)(i - 15) * 8u);
+}
+
+static SEVM_Status sum17(SEVMCpu* c, uint16_t ns, uint16_t fn, const uint64_t* args, uint8_t argc,
+                         uint64_t* ret, void* user)
+{
+    int64_t sum = 0;
+    int i;
+    (void)ns; (void)fn; (void)user;
+    CHECK_EQ(argc, 16);
+    CHECK_EQ(SEVM_GetMemSize(c, args[15]), 16);
+    for (i = 0; i < 17; i++)
+        sum += (int64_t)argument(c, args, i, 17);
+    *ret = (uint64_t)sum;
+    return SEVM_OK;
+}
+
+static SEVM_Status sum30(SEVMCpu* c, uint16_t ns, uint16_t fn, const uint64_t* args, uint8_t argc,
+                         uint64_t* ret, void* user)
+{
+    double sum = 0;
+    int i;
+    (void)ns; (void)fn; (void)user;
+    CHECK_EQ(argc, 16);
+    for (i = 0; i < 30; i++) {
+        uint64_t v = argument(c, args, i, 30);
+        uint32_t low = (uint32_t)v;
+        double d;
+        float f;
+        switch (i % 10) {
+        case 8: memcpy(&f, &low, 4); d = (double)f; break;
+        case 9: memcpy(&d, &v, 8); break;
+        case 7: d = (double)v; break;
+        default: d = (double)(int64_t)v; break; /* registers are extended to 64 bits */
+        }
+        sum += d;
+    }
+    memcpy(ret, &sum, 8);
+    return SEVM_OK;
+}
+
+static SEVM_Status fill(SEVMCpu* c, uint16_t ns, uint16_t fn, const uint64_t* args, uint8_t argc,
+                        uint64_t* ret, void* user)
+{
+    uint32_t i, length = SEVM_GetMemValue_uint32(c, args[0]);
+    (void)ns; (void)fn; (void)user;
+    CHECK_EQ(argc, 3);
+    CHECK_EQ(length, 3);
+    for (i = 0; i < length; i++)
+        CHECK_EQ(SEVM_SetMemValue_int32(c, args[0] + 4 + i * 4, (int32_t)(100 + i)), SEVM_OK);
+    CHECK_EQ(SEVM_SetMemValue_int64(c, args[1], SEVM_GetMemValue_int64(c, args[1]) + 1), SEVM_OK);
+    CHECK_EQ(SEVM_SetMemValue_uint64(c, args[2], 0), SEVM_OK);
+    *ret = (uint64_t)(int64_t)-22;
+    return SEVM_OK;
+}
+
+static SEVM_Status nothing(SEVMCpu* c, uint16_t ns, uint16_t fn, const uint64_t* args, uint8_t argc,
+                           uint64_t* ret, void* user)
+{
+    (void)c; (void)ns; (void)args; (void)user;
+    if (fn == 5) {
+        void_calls++;
+        CHECK_EQ(argc, 3);
+        CHECK_EQ(args[0], 1);
+        CHECK_EQ(args[1], 0x1234);
+        CHECK_EQ(args[2], 0);
+    } else {
+        CHECK_EQ(argc, 0);
+        *ret = (uint64_t)(int64_t)-1;
+    }
+    return SEVM_OK;
+}
+
+static SEVM_Status call(const char* name)
+{
+    SEVM_Status s = SEVM_Call(cpu, name);
+    if (s != SEVM_OK)
+        fprintf(stderr, "%s: %s\n", name, SEVM_GetLastErrorCPU(cpu));
+    CHECK_EQ(s, SEVM_OK);
+    return s;
+}
+
+static int64_t call1(const char* name, int32_t a)
+{
+    SEVM_SetRegValue_int32(cpu, 0, a);
+    call(name);
+    return SEVM_GetRegValue_int32(cpu, 0);
+}
+
+static void exports(void)
+{
+    uint64_t ptr, text;
+    SEVM_SetRegValue_int32(cpu, 0, 40);
+    SEVM_SetRegValue_int32(cpu, 1, -2);
+    call("add");
+    CHECK_EQ(SEVM_GetRegValue_int64(cpu, 0), 38);
+    CHECK_EQ(SEVM_FindSymbol(vm, "counter", &ptr), SEVM_OK);
+    CHECK_EQ(SEVM_GetMemValue_int32(cpu, ptr), 5);
+    CHECK_EQ(call1("increment", 0), 12);
+    CHECK_EQ(call1("increment", 0), 19); /* the static constructor ran once */
+    CHECK_EQ(SEVM_GetMemValue_int32(cpu, ptr), 19);
+    CHECK_EQ(SEVM_SetMemValue_int32(cpu, ptr, 41), SEVM_OK);
+    call("text");
+    text = SEVM_GetRegValue_uint64(cpu, 0);
+    CHECK_EQ(SEVM_GetMemValue_uint32(cpu, text), 7);
+    CHECK_STR((const char*)SEVM_GetMemValuePtr(cpu, text + 4), "host 41");
+    SEVM_SetRegValue_int8(cpu, 0, 100);
+    SEVM_SetRegValue_uint8(cpu, 1, 200);
+    call("small");
+    CHECK_EQ(SEVM_GetRegValue_int64(cpu, 0), 44);
+    SEVM_SetRegValue_float(cpu, 0, 1.5f);
+    SEVM_SetRegValue_uint64(cpu, 1, text);
+    call("Hosted::Mangled(single,string)");
+    CHECK(SEVM_GetRegValue_float(cpu, 0) > 10.4f && SEVM_GetRegValue_float(cpu, 0) < 10.6f);
+}
+
+static void read_only(void)
+{
+    uint64_t ptr;
+    CHECK_EQ(SEVM_FindSymbol(vm, "Hosted::Limit", &ptr), SEVM_OK);
+    CHECK_EQ(SEVM_GetMemValue_int64(cpu, ptr), (int64_t)1 << 40);
+    CHECK_EQ(SEVM_SetMemValue_int64(cpu, ptr, 1), SEVM_ERR_READONLY_WRITE);
+    CHECK_EQ(call1("constants", 0), 902); /* 9 * 100 + 5 - 3 */
+}
+
+static void many_arguments(void)
+{
+    uint64_t overflow = SEVM_AllocMem(cpu, 16);
+    int i;
+    for (i = 0; i < 15; i++)
+        SEVM_SetRegValue_int32(cpu, (uint8_t)i, i + 1);
+    CHECK_EQ(SEVM_SetMemValue_int8(cpu, overflow, -2), SEVM_OK); /* the upper bytes stay 0 */
+    CHECK_EQ(SEVM_SetMemValue_double(cpu, overflow + 8, 1.5), SEVM_OK);
+    SEVM_SetRegValue_uint64(cpu, 15, overflow);
+    call("seventeen");
+    CHECK_EQ(SEVM_GetRegValue_int64(cpu, 0), 105 + 1500 - 2000 + 15000);
+    CHECK_EQ(SEVM_FreeMem(cpu, overflow), SEVM_OK);
+}
+
+/* Result storage, pointer to the argument, then the others. */
+static void structs(void)
+{
+    uint64_t in = SEVM_AllocMem(cpu, 32), out = SEVM_AllocMem(cpu, 32);
+    CHECK_EQ(SEVM_SetMemValue_uint8(cpu, in, 9), SEVM_OK);
+    CHECK_EQ(SEVM_SetMemValue_double(cpu, in + 16, 1.25), SEVM_OK);
+    CHECK_EQ(SEVM_SetMemValue_int16(cpu, in + 24, -5), SEVM_OK);
+    SEVM_SetRegValue_uint64(cpu, 0, out);
+    SEVM_SetRegValue_uint64(cpu, 1, in);
+    SEVM_SetRegValue_int32(cpu, 2, 3);
+    call("outer");
+    CHECK_EQ(SEVM_GetMemValue_uint8(cpu, out), 9);
+    CHECK(SEVM_GetMemValue_double(cpu, out + 16) > 2.49 && SEVM_GetMemValue_double(cpu, out + 16) < 2.51);
+    CHECK_EQ(SEVM_GetMemValue_int16(cpu, out + 24), -2);
+    SEVM_FreeMem(cpu, in);
+    SEVM_FreeMem(cpu, out);
+}
+
+static void layout(void) { CHECK_EQ(call1("layout", 0), 0); }
+
+static void leaks(void)
+{
+    static const struct { const char* name; int32_t way; int64_t result; uint32_t left; } calls[] = {
+        { "leak_address", 0, 1, 0 }, { "leak_address", 1, 8, 0 }, { "leak_address", 2, 113, 0 },
+        { "leak_struct", 4, 5, 0 }, { "leak_arguments", 3, 6, 0 }, { "leak_free", 5, 6, 1 },
+    };
+    size_t i;
+    for (i = 0; i < sizeof calls / sizeof *calls; i++) {
+        uint32_t before = SEVM_GetMemSlotCount(cpu);
+        CHECK_EQ(call1(calls[i].name, calls[i].way), calls[i].result);
+        CHECK_EQ(SEVM_GetMemSlotCount(cpu) - before, calls[i].left);
+    }
+}
+
+static void syscalls(void)
+{
+    uint32_t before = SEVM_GetMemSlotCount(cpu);
+    CHECK_EQ(call1("syscalls", 1), 0);
+    CHECK_EQ(void_calls, 1);
+    CHECK_EQ(SEVM_GetMemSlotCount(cpu) - before, 1); /* the array */
+}
+
+static void* read_file(const char* path, size_t* length)
+{
+    FILE* f = fopen(path, "rb");
+    char* bytes = (char*)malloc(1u << 20);
+    if (!f || !bytes) {
+        fprintf(stderr, "cannot read %s\n", path);
+        exit(1);
+    }
+    *length = fread(bytes, 1, 1u << 20, f);
+    fclose(f);
+    return bytes;
+}
+
+int main(int argc, char** argv)
+{
+    SEVMModule* module;
+    size_t length;
+    void* bytes;
+    if (argc != 2)
+        return 2;
+    bytes = read_file(argv[1], &length);
+    CHECK_EQ(SEVM_CreateVM(&vm), SEVM_OK);
+    CHECK_EQ(SEVM_LoadModule(vm, bytes, length, &module), SEVM_OK);
+    free(bytes);
+    SEVM_SetSyscall(vm, 0x100, 1, sum17, NULL);
+    SEVM_SetSyscall(vm, 0x100, 2, sum30, NULL);
+    SEVM_SetSyscall(vm, 0x100, 3, fill, NULL);
+    SEVM_SetSyscall(vm, 0x100, 4, nothing, NULL);
+    SEVM_SetSyscall(vm, 0x100, 5, nothing, NULL);
+    CHECK_EQ(SEVM_PrepareCall(vm, &cpu), SEVM_OK);
+    RUN(exports);
+    RUN(read_only);
+    RUN(many_arguments);
+    RUN(structs);
+    RUN(layout);
+    RUN(leaks);
+    RUN(syscalls);
+    SEVM_DestroyVM_CPU(cpu);
+    SEVM_DestroyVM(vm);
+    return TEST_RESULT();
+}

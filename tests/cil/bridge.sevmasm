@@ -1,0 +1,15 @@
+; Called by imports/Program.cs, calls library/Program.cs.
+symbols:
+library library "library"
+import func library .twice
+export .twice_plus
+export base_value
+data:
+base_value int32 10
+code:
+.twice_plus:
+call 1 $16 .twice
+sym $17 base_value
+load int32 $17 $17
+math2 add int32 $16 $17 $0
+ret $0

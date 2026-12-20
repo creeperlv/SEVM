@@ -147,9 +147,23 @@ namespace System
 
         private static MemPtr buffer;
         private static int position, available;
+        private static bool afterReturn;
 
         /// <summary>The next byte of standard input, or -1 at the end.</summary>
         public static int Read()
+        {
+            int c = Next();
+            if (afterReturn)
+            {
+                /* The rest of a line end that ReadLine found. */
+                afterReturn = false;
+                if (c == '\n')
+                    c = Next();
+            }
+            return c;
+        }
+
+        private static int Next()
         {
             if (position == available)
             {
@@ -167,14 +181,14 @@ namespace System
             return Memory.LoadByte(buffer + position++);
         }
 
-        /// <summary>A line without its end, or null at the end of the input.</summary>
+        /// <summary>A line without its end (CR, LF or both), or null at the end of the input.</summary>
         public static string ReadLine()
         {
             int capacity = 64, length = 0, c = Read();
             if (c < 0)
                 return null;
             MemPtr line = Memory.Alloc((ulong)capacity);
-            for (; c >= 0 && c != '\n'; c = Read())
+            for (; c >= 0 && c != '\n' && c != '\r'; c = Read())
             {
                 if (length == capacity)
                 {
@@ -183,8 +197,7 @@ namespace System
                 }
                 Memory.Store(line + length++, (byte)c);
             }
-            if (length > 0 && Memory.LoadByte(line + (length - 1)) == '\r')
-                length--;
+            afterReturn = c == '\r';
             string result = SevmString.FromBytes(line, length);
             Memory.Free(line);
             return result;

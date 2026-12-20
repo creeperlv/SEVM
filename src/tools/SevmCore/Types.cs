@@ -102,6 +102,9 @@ namespace System.Runtime.CompilerServices
         }
     }
 
+    /// <summary>Lets `volatile` fields compile, so that the transpiler can explain the alternative.</summary>
+    public static class IsVolatile { }
+
     public enum MethodImplOptions
     {
         NoInlining = 0x0008,

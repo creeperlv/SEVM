@@ -78,7 +78,7 @@ namespace sevmciltcore
 #endif
     sealed class SevmReadOnlyAttribute : Attribute { }
 
-    /* STUB(S-004): the transpiler that generates this code is CIL-03 to CIL-07 */
+    /* The transpiler generates the code of these methods. On .NET they do not exist. */
     /// <summary>The transpiler generates code for this method itself.</summary>
     [AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor, AllowMultiple = false, Inherited = false)]
 #if SEVMCORE

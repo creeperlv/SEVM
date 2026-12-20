@@ -1,0 +1,33 @@
+using System;
+
+/* Runs on .NET and on SEVM. Both must print the same. */
+public static class Program
+{
+    public static int Main(string[] args)
+    {
+        Numbers.Run();
+        Flow.Run();
+        Objects.Run();
+        Arrays.Run();
+        Structs.Run();
+        Calls.Run();
+        Strings.Run();
+        Library.Run(args);
+        return 42;
+    }
+}
+
+public static class Show
+{
+    private static bool IsNaN(double v) => double.IsNaN(v);
+    public static void Line(string name, int v) => Console.WriteLine(name + "=" + v.ToString());
+    public static void Line(string name, uint v) => Console.WriteLine(name + "=" + v.ToString());
+    public static void Line(string name, long v) => Console.WriteLine(name + "=" + v.ToString());
+    public static void Line(string name, ulong v) => Console.WriteLine(name + "=" + v.ToString());
+    public static void Line(string name, bool v) => Console.WriteLine(name + "=" + v.ToString());
+    public static void Line(string name, string v) => Console.WriteLine(name + "=" + (v ?? "<null>"));
+    public static void Line(string name, double v) =>
+        Console.WriteLine(name + "=" + (IsNaN(v) ? "NaN" : BitConverter.DoubleToInt64Bits(v).ToString()));
+    public static void Line(string name, float v) =>
+        Console.WriteLine(name + "=" + (IsNaN(v) ? "NaN" : BitConverter.SingleToInt32Bits(v).ToString()));
+}

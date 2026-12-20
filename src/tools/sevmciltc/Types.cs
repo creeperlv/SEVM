@@ -1,0 +1,275 @@
+using Mono.Cecil;
+using Sevm.Format;
+
+namespace Sevm.Cil;
+
+public static class Names
+{
+    public static string Type(TypeReference t)
+    {
+        t = t.Strip();
+        return t switch
+        {
+            ArrayType a => Type(a.ElementType) + "[]",
+            ByReferenceType r => Type(r.ElementType) + "&",
+            _ => t.FullName switch
+            {
+                "System.SByte" => "int8", "System.Int16" => "int16", "System.Int32" => "int32", "System.Int64" => "int64",
+                "System.Byte" => "uint8", "System.UInt16" => "uint16", "System.UInt32" => "uint32", "System.UInt64" => "uint64",
+                "System.Single" => "single", "System.Double" => "double", "System.Boolean" => "bool", "System.Char" => "char",
+                "System.String" => "string", "System.Object" => "object", Types.MemPtr => "memptr",
+                _ => t.FullName.Replace('/', '.')
+            }
+        };
+    }
+
+    public static string Method(MethodReference m)
+    {
+        string name = $"{m.DeclaringType.FullName.Replace('/', '.')}::{m.Name}({string.Join(",", m.Parameters.Select(p => Type(p.ParameterType)))})";
+        return m.Name is "op_Explicit" or "op_Implicit" ? $"{name}:{Type(m.ReturnType)}" : name;
+    }
+
+    public static string Field(FieldReference f) => $"{f.DeclaringType.FullName.Replace('/', '.')}::{f.Name}";
+}
+
+/// <summary>A primitive inside of a struct.</summary>
+public readonly record struct Leaf(int Offset, DType Type);
+
+public sealed class StructLayout
+{
+    public int Size, Align = 1;
+    public List<Leaf> Leaves { get; } = [];
+    public Dictionary<string, int> Offsets { get; } = [];
+
+    /// <summary>Small structs are kept in registers, one for each primitive.</summary>
+    public bool IsSmall => Leaves.Count <= 4;
+}
+
+public sealed class ClassLayout
+{
+    public int Size = 8;
+    public Dictionary<string, int> Offsets { get; } = [];
+}
+
+/// <summary>Virtual methods of a class: who introduced each slot, and who implements it.</summary>
+public sealed class VTable
+{
+    public List<(MethodDefinition Root, MethodDefinition Implementation)> Slots { get; } = [];
+    public int IndexOf(MethodDefinition root) => Slots.FindIndex(s => s.Root == root);
+}
+
+/// <summary>Sizes, offsets and virtual slots, as in section 4.2 of the specification.</summary>
+public static class Types
+{
+    public const string MemPtr = "sevmciltcore.MemPtr";
+
+    private static readonly Dictionary<TypeDefinition, StructLayout?> structs = [];
+    private static readonly Dictionary<TypeDefinition, ClassLayout> classes = [];
+    private static readonly Dictionary<TypeDefinition, VTable> vtables = [];
+
+    /// <summary>Removes modifiers such as that of an `in` parameter.</summary>
+    public static TypeReference Strip(this TypeReference t)
+    {
+        while (t is IModifierType or PinnedType)
+            t = ((TypeSpecification)t).ElementType;
+        return t;
+    }
+
+    public static bool Is(this TypeReference t, string fullName) => t.Strip().FullName == fullName;
+    public static bool IsVoid(this TypeReference t) => t.Is("System.Void");
+
+    public static TypeDefinition Definition(TypeReference t)
+    {
+        TypeDefinition? d = null;
+        try
+        {
+            d = t.Resolve();
+        }
+        catch (AssemblyResolutionException)
+        {
+        }
+        return d ?? throw new CilException(Codes.Unresolved, $"the type {t.FullName} is not available; SevmCore has only a small part of .NET");
+    }
+
+    /// <summary>The data type of a value, or null for a struct.</summary>
+    public static DType? Primitive(TypeReference type)
+    {
+        TypeReference t = type.Strip();
+        switch (t)
+        {
+            case ByReferenceType r:
+                Check(r.ElementType);
+                return DType.MemPtr;
+            case ArrayType a:
+                if (!a.IsVector)
+                    throw new CilException(Codes.MultiDimensional, $"the multi-dimensional array {t.FullName} is not supported; use an array of arrays");
+                Check(a.ElementType);
+                return DType.MemPtr;
+            case PointerType:
+                throw new CilException(Codes.Pointers, $"the native pointer {t.FullName} is not supported; use MemPtr and ref");
+            case FunctionPointerType:
+                throw new CilException(Codes.Delegates, "function pointers are not supported");
+            case GenericParameter or GenericInstanceType:
+                throw new CilException(Codes.Generics, $"the generic type {t.FullName} is not supported");
+        }
+        switch (t.FullName)
+        {
+            case "System.Boolean" or "System.Byte": return DType.UInt8;
+            case "System.Char" or "System.UInt16": return DType.UInt16;
+            case "System.SByte": return DType.Int8;
+            case "System.Int16": return DType.Int16;
+            case "System.Int32": return DType.Int32;
+            case "System.UInt32": return DType.UInt32;
+            case "System.Int64" or "System.IntPtr": return DType.Int64;
+            case "System.UInt64" or "System.UIntPtr": return DType.UInt64;
+            case "System.Single": return DType.Single;
+            case "System.Double": return DType.Double;
+            case "System.String" or "System.Object" or MemPtr: return DType.MemPtr;
+            case "System.Void": return DType.Void;
+            case "System.RuntimeTypeHandle" or "System.RuntimeFieldHandle" or "System.RuntimeMethodHandle" or "System.Type":
+                throw new CilException(Codes.Reflection, $"reflection with {t.FullName} is not supported");
+        }
+        TypeDefinition d = Definition(t);
+        if (d.HasGenericParameters)
+            throw new CilException(Codes.Generics, $"the generic type {t.FullName} is not supported");
+        if (IsDelegate(d))
+            throw new CilException(Codes.Delegates, $"the delegate {t.FullName} is not supported; use a virtual method");
+        if (d.IsEnum)
+            return Primitive(d.Fields.First(f => !f.IsStatic).FieldType);
+        return d.IsValueType ? null : DType.MemPtr;
+    }
+
+    /// <summary>Throws if the type is not supported. Does not look at the fields of classes.</summary>
+    public static void Check(TypeReference t)
+    {
+        if (Primitive(t) == null)
+            Struct(t);
+    }
+
+    public static bool IsDelegate(TypeDefinition d) => d.BaseType?.FullName is "System.MulticastDelegate" or "System.Delegate";
+
+    public static StructLayout Struct(TypeReference type)
+    {
+        TypeDefinition d = Definition(type.Strip());
+        if (structs.TryGetValue(d, out StructLayout? known))
+            return known ?? throw new CilException(Codes.Layout, $"the struct {d.FullName} contains itself");
+        if (d.IsExplicitLayout)
+            throw new CilException(Codes.Layout, $"the explicit layout of {d.FullName} is not supported");
+        structs[d] = null;
+        try
+        {
+            var layout = new StructLayout();
+            foreach (FieldDefinition f in d.Fields.Where(f => !f.IsStatic))
+            {
+                (int size, int align) = SizeOf(f.FieldType);
+                if (d.PackingSize > 0)
+                    align = Math.Min(align, d.PackingSize);
+                int at = Align(layout.Size, align);
+                layout.Offsets[f.Name] = at;
+                if (Primitive(f.FieldType) is { } p)
+                    layout.Leaves.Add(new Leaf(at, p));
+                else
+                    layout.Leaves.AddRange(Struct(f.FieldType).Leaves.Select(l => l with { Offset = l.Offset + at }));
+                layout.Size = checked(at + size);
+                layout.Align = Math.Max(layout.Align, align);
+            }
+            layout.Size = Math.Max(Align(layout.Size, layout.Align), Math.Max(d.ClassSize, 1));
+            structs[d] = layout;
+            return layout;
+        }
+        finally
+        {
+            if (structs[d] == null)
+                structs.Remove(d);
+        }
+    }
+
+    public static (int Size, int Align) SizeOf(TypeReference t)
+    {
+        if (Primitive(t) is { } p)
+            return (p.Size(), p.Size());
+        StructLayout s = Struct(t);
+        return (s.Size, s.Align);
+    }
+
+    public static int Align(int value, int align) => (value + align - 1) / align * align;
+
+    public static ClassLayout Class(TypeDefinition d)
+    {
+        if (classes.TryGetValue(d, out ClassLayout? layout))
+            return layout;
+        layout = new ClassLayout();
+        if (d.BaseType != null)
+            layout.Size = Class(Definition(d.BaseType)).Size;
+        foreach (FieldDefinition f in d.Fields.Where(f => !f.IsStatic))
+        {
+            (int size, int align) = SizeOf(f.FieldType);
+            int at = Align(layout.Size, align);
+            layout.Offsets[f.Name] = at;
+            layout.Size = checked(at + size);
+        }
+        return classes[d] = layout;
+    }
+
+    public static int FieldOffset(FieldDefinition f) =>
+        f.DeclaringType.IsValueType ? Struct(f.DeclaringType).Offsets[f.Name] : Class(f.DeclaringType).Offsets[f.Name];
+
+    /// <summary>Methods that implement an interface only, and cannot be overridden, need no slot.</summary>
+    public static bool HasSlot(MethodDefinition m) => m.IsVirtual && !(m.IsNewSlot && m.IsFinal);
+
+    public static bool SameSignature(MethodReference a, MethodReference b)
+    {
+        if (a.Name != b.Name || a.Parameters.Count != b.Parameters.Count)
+            return false;
+        for (int i = 0; i < a.Parameters.Count; i++)
+            if (a.Parameters[i].ParameterType.FullName != b.Parameters[i].ParameterType.FullName)
+                return false;
+        return true;
+    }
+
+    public static VTable Virtuals(TypeDefinition d)
+    {
+        if (vtables.TryGetValue(d, out VTable? table))
+            return table;
+        table = new VTable();
+        if (d.BaseType != null)
+            table.Slots.AddRange(Virtuals(Definition(d.BaseType)).Slots);
+        foreach (MethodDefinition m in d.Methods.Where(HasSlot))
+        {
+            int slot = m.IsNewSlot ? -1 : table.Slots.FindLastIndex(s => SameSignature(s.Implementation, m));
+            if (slot >= 0)
+                table.Slots[slot] = (table.Slots[slot].Root, m);
+            else
+                table.Slots.Add((m, m));
+            /* An override with another return type has a slot of its own and replaces the old one. */
+            foreach (MethodDefinition o in m.Overrides.Select(o => o.Resolve()).Where(o => o is { DeclaringType.IsInterface: false }))
+                for (int i = 0; i < table.Slots.Count; i++)
+                    if (table.Slots[i].Root == Root(o))
+                        table.Slots[i] = (table.Slots[i].Root, m);
+        }
+        return vtables[d] = table;
+    }
+
+    /// <summary>The method that introduced the slot of a virtual method.</summary>
+    public static MethodDefinition Root(MethodDefinition m)
+    {
+        for (TypeDefinition? d = m.DeclaringType; !m.IsNewSlot && d?.BaseType != null;)
+        {
+            d = Definition(d.BaseType);
+            if (d.Methods.FirstOrDefault(b => HasSlot(b) && SameSignature(b, m)) is { } found)
+                m = found;
+        }
+        return m;
+    }
+
+    public static bool DerivesFrom(TypeDefinition? d, TypeDefinition ancestor)
+    {
+        for (; d != null; d = d.BaseType == null ? null : Definition(d.BaseType))
+            if (d == ancestor)
+                return true;
+        return false;
+    }
+
+    public static CustomAttribute? Attribute(this ICustomAttributeProvider p, string name) =>
+        p.HasCustomAttributes ? p.CustomAttributes.FirstOrDefault(a => a.AttributeType.FullName == $"sevmciltcore.Sevm{name}Attribute") : null;
+}

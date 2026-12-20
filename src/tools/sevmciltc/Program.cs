@@ -1,0 +1,104 @@
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+using Sevm.Format;
+
+namespace Sevm.Cil;
+
+public static class Program
+{
+    private const string Usage = """
+        sevmciltc <input.dll> [-o <output.sevm>] [options]
+
+        --name --author --version --license --url <text>   metadata of the module
+        --strip-locals                                      remove the names of internal functions
+        --dump-asm                                          also write <output>.sevmasm
+        """;
+
+    private sealed class UsageException(string message) : Exception(message);
+
+    public static int Main(string[] args)
+    {
+        try
+        {
+            return Run(args);
+        }
+        catch (UsageException e)
+        {
+            Console.Error.WriteLine($"error: {e.Message}\n\n{Usage}");
+            return 2;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or BadImageFormatException)
+        {
+            Console.Error.WriteLine($"error {Codes.Input}: {e.Message}");
+            return 1;
+        }
+    }
+
+    private static int Run(string[] args)
+    {
+        string? input = null;
+        bool strip = false, dump = false;
+        var options = new Dictionary<string, string>();
+        for (int i = 0; i < args.Length; i++)
+        {
+            string a = args[i] == "--output" ? "-o" : args[i];
+            if (a == "--strip-locals")
+                strip = true;
+            else if (a == "--dump-asm")
+                dump = true;
+            else if (a is "-o" or "--name" or "--author" or "--version" or "--license" or "--url")
+                options[a] = ++i < args.Length ? args[i] : throw new UsageException($"{a} needs a value");
+            else if (a.StartsWith('-'))
+                throw new UsageException($"unknown option {a}");
+            else if (input != null)
+                throw new UsageException("there can be only one input file");
+            else
+                input = a;
+        }
+        if (input == null)
+            throw new UsageException("no input file");
+
+        var diagnostics = new Diagnostics();
+        SefFile? file = Translate(input, diagnostics);
+        foreach (Diagnostic d in diagnostics.Errors)
+            Console.Error.WriteLine(d);
+        if (file == null)
+            return 1;
+        file.Name = options.GetValueOrDefault("--name") ?? file.Name;
+        file.Version = options.GetValueOrDefault("--version") ?? file.Version;
+        file.Author = options.GetValueOrDefault("--author") ?? "";
+        file.License = options.GetValueOrDefault("--license") ?? "";
+        file.Url = options.GetValueOrDefault("--url") ?? "";
+        if (strip)
+            file.StripLocals();
+        file.AppendNames();
+        string output = options.GetValueOrDefault("-o") ?? Path.ChangeExtension(input, ".sevm");
+        File.WriteAllBytes(output, file.ToBytes());
+        if (dump)
+            File.WriteAllText(Path.ChangeExtension(output, ".sevmasm"), Disassembler.Run(file));
+        return 0;
+    }
+
+    /// <summary>Returns a file without names in its data section, or null after errors.</summary>
+    public static SefFile? Translate(string path, Diagnostics diagnostics)
+    {
+        using var resolver = new DefaultAssemblyResolver();
+        foreach (string known in resolver.GetSearchDirectories())
+            resolver.RemoveSearchDirectory(known);
+        resolver.AddSearchDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
+        var parameters = new ReaderParameters
+        {
+            AssemblyResolver = resolver,
+            ReadSymbols = true,
+            SymbolReaderProvider = new DefaultSymbolReaderProvider(throwIfNoSymbol: false)
+        };
+        using AssemblyDefinition assembly = AssemblyDefinition.ReadAssembly(path, parameters);
+        SefFile? file = new ModuleCompiler(assembly.MainModule, diagnostics).Compile();
+        if (file != null)
+        {
+            file.Name = assembly.Name.Name;
+            file.Version = assembly.Name.Version.ToString(3);
+        }
+        return file;
+    }
+}

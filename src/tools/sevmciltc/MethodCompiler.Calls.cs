@@ -1,0 +1,429 @@
+using Mono.Cecil;
+using Sevm.Format;
+using Ins = Sevm.Format.Instruction;
+
+namespace Sevm.Cil;
+
+public sealed partial class MethodCompiler
+{
+    /// <summary>What goes into a call register: a value, the address of frame memory, or nothing yet.</summary>
+    private readonly record struct Operand(Val? Value, TypeReference? Type, int FrameOffset)
+    {
+        public static readonly Operand Later = new(null, null, -1);
+        public static Operand Address(int frameOffset) => new(null, null, frameOffset);
+    }
+
+    private int RuntimeFunction(string name)
+    {
+        MethodDefinition m = module.Runtime(name);
+        uses.Calls.Add(m);
+        return module.Function(m);
+    }
+
+    /// <summary>Fills r0 to r15. Returns the argument count of the instruction.</summary>
+    private int PlaceArguments(List<Operand> operands)
+    {
+        int direct = operands.Count > 16 ? 15 : operands.Count;
+        for (int i = 0; i < direct; i++)
+            Place(operands[i], i, i);
+        if (operands.Count <= 16)
+            return operands.Count;
+        code.Emit(Ins.Set(15, (ulong)(operands.Count - 15) * 8));
+        code.Emit(Ins.Alloc(15, 15));
+        for (int i = 15; i < operands.Count; i++)
+        {
+            int from = Place(operands[i], -1, S1);
+            code.Emit(Ins.Store(DType.UInt64, 15, (byte)from, checked((short)((i - 15) * 8))));
+        }
+        return 16;
+    }
+
+    /* Target -1: the value may stay where it is. */
+    private int Place(Operand o, int target, int scratch)
+    {
+        if (o.Value is not { } v)
+        {
+            if (o.FrameOffset >= 0)
+                AddOffset(Frame, o.FrameOffset, scratch);
+            return scratch;
+        }
+        int from;
+        if (v.Kind == Kind.Struct)
+        {
+            StructLayout s = StructOf(v, o.Type!);
+            if (v.InMemory)
+                from = v.Reg;
+            else
+            {
+                int copy = Temp(s.Size);
+                StoreTo(Frame, copy, o.Type!, v);
+                AddOffset(Frame, copy, scratch);
+                return scratch;
+            }
+        }
+        else
+            from = Convert(v, o.Type!, scratch);
+        if (target < 0)
+            return from;
+        Move(from, target);
+        return target;
+    }
+
+    private void FreeOverflow(int operandCount)
+    {
+        if (operandCount > 16)
+            code.Emit(Ins.Free(15));
+    }
+
+    private List<Val> PopArguments(MethodDefinition m)
+    {
+        var values = new Val[m.Parameters.Count];
+        for (int i = values.Length - 1; i >= 0; i--)
+            values[i] = Pop();
+        return [.. values];
+    }
+
+    private void Call(MethodDefinition m, bool isVirtual)
+    {
+        TypeReference? constraint = constrained;
+        constrained = null;
+        if (m.DeclaringType.FullName == "<PrivateImplementationDetails>" && m.Name == "ComputeStringHash")
+            m = module.Runtime("ComputeStringHash"); /* the same for UTF-8 */
+        List<Val> values = PopArguments(m);
+        Val? self = m.HasThis ? Pop() : null;
+        if (constraint != null)
+            (m, isVirtual, self) = Constrain(m, constraint, self!);
+
+        if (m.Attribute("Intrinsic") != null && m.FullName != "System.String System.Object::ToString()")
+        {
+            Intrinsic(m, self, values);
+            return;
+        }
+        if (m.FullName == "System.Void System.Object::.ctor()")
+            return;
+
+        bool direct = !isVirtual || !Types.HasSlot(m);
+        MethodDefinition? root = null;
+        if (!direct)
+        {
+            root = Types.Root(m);
+            /* Strings have no table, and sealed classes do not need it. */
+            if (self!.Type is ArrayType)
+                throw new CilException(Codes.StringAsObject, $"{m.Name} of an array is not supported, because arrays have no virtual methods");
+            if (self.Type != null && self.Type is not NullType && Types.Definition(self.Type) is { IsSealed: true } type)
+            {
+                m = Types.Virtuals(type).Slots.First(s => s.Root == root).Implementation;
+                direct = true;
+            }
+        }
+
+        var operands = new List<Operand>();
+        if (self != null)
+        {
+            TypeReference type = m.DeclaringType.IsValueType ? new ByReferenceType(m.DeclaringType) : m.DeclaringType;
+            if (self.Kind != Kind.Local && self.Kind != Kind.Ref)
+                throw new CilException(Codes.Unsupported, $"{Names.Method(m)} is called on {Describe(self)}");
+            if (type.Is("System.Object"))
+                type = self.Type is null or NullType ? type : self.Type; /* no complaint about strings here */
+            if (isVirtual && direct && !self.IsThis && !m.DeclaringType.IsValueType)
+                code.Emit(Ins.Load(DType.UInt8, (byte)Use(self), S0)); /* traps for null */
+            operands.Add(new Operand(self, type, -1));
+        }
+        int returned = AddResult(m, operands);
+        /* These only look at the address. */
+        bool anyObject = m.DeclaringType.FullName == "System.Runtime.CompilerServices.RuntimeHelpers" || m.Name == "ReferenceEquals";
+        for (int i = 0; i < values.Count; i++)
+            operands.Add(new Operand(anyObject ? Untyped(values[i]) : values[i], m.Parameters[i].ParameterType, -1));
+
+        if (m.Attribute("Syscall") is { } syscall)
+        {
+            Syscall(m, syscall, operands);
+            return;
+        }
+        if (direct)
+            CallDirect(m, operands);
+        else
+        {
+            module.CallsVirtual(root!);
+            uses.Virtuals.Add(root!);
+            int slot = Types.Virtuals(m.DeclaringType).IndexOf(root!);
+            int argc = PlaceArguments(operands);
+            code.Emit(Ins.Load(DType.MemPtr, 0, S0));
+            code.Emit(Ins.Load(DType.MemPtr, S0, S0, checked((short)(slot * 8))));
+            code.Emit(Ins.CallPtr((byte)argc, (byte)ResultRegister(m), S0));
+            FreeOverflow(operands.Count);
+        }
+        PushResult(m, returned);
+    }
+
+    private static Val Untyped(Val v)
+    {
+        Val copy = Copy(v);
+        if (v.Kind == Kind.Ref)
+            copy.Type = null;
+        return copy;
+    }
+
+    /// <summary>A call through `constrained.`: the receiver is the address of a T.</summary>
+    private (MethodDefinition, bool, Val) Constrain(MethodDefinition m, TypeReference constraint, Val self)
+    {
+        if (!constraint.IsValueType || constraint.Is(Types.MemPtr))
+            throw new CilException(Codes.Unsupported, $"a constrained call on {constraint.FullName} is not supported");
+        TypeDefinition type = Types.Definition(constraint);
+        MethodDefinition? found = type.Methods.FirstOrDefault(x => x.Overrides.Any(o => o.FullName == m.FullName))
+            ?? type.Methods.FirstOrDefault(x => x.IsVirtual && Types.SameSignature(x, m));
+        return found == null
+            ? throw new CilException(Codes.Boxing, $"{type.FullName} does not override {m.Name}, so the call would need boxing, which is not supported")
+            : (found, false, self);
+    }
+
+    /// <summary>Adds the hidden argument for a struct result. Returns where the result will be, or -1.</summary>
+    private int AddResult(MethodDefinition m, List<Operand> operands)
+    {
+        if (Types.Primitive(m.ReturnType) != null)
+            return -1;
+        int at = Temp(Types.Struct(m.ReturnType).Size);
+        operands.Add(Operand.Address(at));
+        return at;
+    }
+
+    private int ResultRegister(MethodDefinition m) =>
+        m.ReturnType.IsVoid() || Types.Primitive(m.ReturnType) == null ? S0 : NextHome();
+
+    private void PushResult(MethodDefinition m, int returned)
+    {
+        if (returned >= 0)
+            LoadFrom(Frame, returned, m.ReturnType);
+        else if (!m.ReturnType.IsVoid())
+            PushNew(m.ReturnType);
+    }
+
+    private void CallDirect(MethodDefinition m, List<Operand> operands)
+    {
+        int symbol;
+        if (m.Attribute("Import") is { } import)
+            symbol = m.IsStatic ? module.Import(import, m.Name, SymbolType.Function)
+                : throw new CilException(Codes.Interop, $"{Names.Method(m)} must be static, because it has [SevmImport]");
+        else if (m.Attribute("DllImport") != null || m.HasPInvokeInfo)
+            symbol = PInvoke.Wrapper(module, m, name =>
+            {
+                uses.Calls.Add(module.Runtime(name));
+                return module.Function(module.Runtime(name));
+            });
+        else
+        {
+            if (!m.HasCode() && m.FullName != "System.String System.Object::ToString()")
+                throw new CilException(Codes.Interop, m.IsAbstract ? $"{Names.Method(m)} is abstract"
+                    : $"{Names.Method(m)} is extern and needs [SevmSyscall], [SevmImport] or [SevmDllImport]");
+            if (m.IsStatic || m.IsConstructor)
+                TriggersCall(m.DeclaringType);
+            uses.Calls.Add(m);
+            symbol = module.Function(m);
+        }
+        int argc = PlaceArguments(operands);
+        code.Emit(Ins.CallSym((byte)argc, (byte)ResultRegister(m), (uint)symbol));
+        FreeOverflow(operands.Count);
+    }
+
+    /* Without an explicit static constructor, only the access to a field needs it. */
+    private void TriggersCall(TypeDefinition t)
+    {
+        if (!t.IsBeforeFieldInit)
+            Triggers(t);
+    }
+
+    private void Syscall(MethodDefinition m, CustomAttribute a, List<Operand> operands)
+    {
+        ushort ns = (ushort)a.ConstructorArguments[0].Value, fn = (ushort)a.ConstructorArguments[1].Value;
+        if (!m.IsStatic || m.HasCode())
+            throw new CilException(Codes.Interop, $"{Names.Method(m)} must be static extern, because it has [SevmSyscall]");
+        if (ns == 0)
+            throw new CilException(Codes.Interop, $"{Names.Method(m)} uses the syscall namespace 0, which is invalid");
+        CheckPrimitives(m);
+        int argc = PlaceArguments(operands);
+        DType type = Types.Primitive(m.ReturnType)!.Value;
+        int target = type == DType.Void ? S0 : NextHome();
+        code.Emit(Ins.Syscall((byte)argc, (byte)target, ns, fn));
+        FreeOverflow(operands.Count);
+        if (type == DType.Void)
+            return;
+        if (type.IsInteger() && type.Size() < 8)
+            code.Emit(Ins.Cvt(DType.Int64, type, (byte)target, (byte)target));
+        PushNew(m.ReturnType);
+    }
+
+    /// <summary>Hosts and native code take no structs.</summary>
+    public static void CheckPrimitives(MethodDefinition m)
+    {
+        foreach (TypeReference t in m.Parameters.Select(p => p.ParameterType).Append(m.ReturnType))
+            if (Types.Primitive(t) == null)
+                throw new CilException(Codes.Interop, $"{Names.Method(m)} cannot use the struct {t.FullName} by value");
+    }
+
+    private void New(MethodDefinition constructor)
+    {
+        TypeDefinition type = constructor.DeclaringType;
+        List<Val> values = PopArguments(constructor);
+        if (type.FullName == "System.String")
+        {
+            MethodDefinition create = type.Methods.First(m => m.Name == "Create" && m.Parameters.Count == values.Count
+                && m.Parameters[0].ParameterType.FullName == constructor.Parameters[0].ParameterType.FullName);
+            CallDirect(create, values.Select((v, i) => new Operand(v, create.Parameters[i].ParameterType, -1)).ToList());
+            PushResult(create, -1);
+            return;
+        }
+        TriggersCall(type);
+        bool isStruct = type.IsValueType;
+        int temp = -1;
+        var operands = new List<Operand>();
+        if (isStruct)
+        {
+            temp = Temp(Types.Struct(type).Size);
+            Zero(Frame, temp, type);
+            operands.Add(Operand.Address(temp));
+        }
+        else
+            operands.Add(Operand.Later);
+        for (int i = 0; i < values.Count; i++)
+            operands.Add(new Operand(values[i], constructor.Parameters[i].ParameterType, -1));
+        bool empty = constructor.FullName == "System.Void System.Object::.ctor()";
+        int argc = PlaceArguments(operands);
+        if (!isStruct)
+        {
+            int home = NextHome();
+            code.Emit(Ins.Set(0, (ulong)Types.Class(type).Size));
+            code.Emit(Ins.Alloc(0, 0));
+            int allocated = code.NewLabel();
+            code.JumpIf(0, false, allocated);
+            code.Emit(Ins.CallSym(0, S0, (uint)RuntimeFunction("OutOfMemory")));
+            code.Mark(allocated);
+            code.Emit(Ins.LoadSym(S0, (uint)module.VTableOf(type)));
+            code.Emit(Ins.Store(DType.MemPtr, 0, S0));
+            code.Emit(Ins.Mov(0, (byte)home));
+        }
+        if (!empty)
+        {
+            uses.Calls.Add(constructor);
+            code.Emit(Ins.CallSym((byte)argc, S0, (uint)module.Function(constructor)));
+        }
+        FreeOverflow(operands.Count);
+        if (isStruct)
+            LoadFrom(Frame, temp, type);
+        else
+            PushNew(Kind.Ref, DType.MemPtr, type);
+    }
+
+    /* ---- Intrinsics -------------------------------------------------------- */
+
+    private void Intrinsic(MethodDefinition m, Val? self, List<Val> values)
+    {
+        byte Arg(int i) => (byte)Convert(values[i], m.Parameters[i].ParameterType, i == 0 ? S0 : S1);
+        /* Objects of any type are fine when only the address counts. */
+        byte Object(int i) => (byte)Use(values[i]);
+        byte home = (byte)(m.ReturnType.IsVoid() ? S0 : NextHome());
+        string type = m.DeclaringType.Name;
+
+        void Offset(int pointer, int offset)
+        {
+            AddOffset(pointer, offset, home);
+            PushNew(m.ReturnType);
+        }
+        void Same(Val v, Kind kind) =>
+            Push(new Val { Kind = kind, Reg = Use(v), Repr = Types.Primitive(m.ReturnType)!.Value, Type = m.ReturnType.Strip() });
+
+        switch (type, m.Name)
+        {
+            case ("MemPtr", "op_Explicit"):
+                if (m.ReturnType.Is(Types.MemPtr))
+                    Same(values[0], Kind.Ref);
+                else
+                    Same(values[0], Kind.I8);
+                return;
+            case ("MemPtr", "op_Addition" or "op_Subtraction"):
+                code.Emit(Ins.Math2(m.Name == "op_Addition" ? Math2Op.Add : Math2Op.Sub, DType.MemPtr, Arg(0), Arg(1), home));
+                break;
+
+            case ("Memory", "Alloc"):
+                code.Emit(Ins.Alloc(Arg(0), home));
+                break;
+            case ("Memory", "Realloc"):
+                code.Emit(Ins.Realloc(Arg(0), Arg(1), home));
+                break;
+            case ("Memory", "Free"):
+                code.Emit(Ins.Free(Object(0)));
+                return;
+            case ("Memory", "Copy"):
+            {
+                byte from = Arg(0), to = Arg(1);
+                code.Emit(Ins.MemCpy(from, to, (byte)Convert(values[2], m.Parameters[2].ParameterType, S2)));
+                return;
+            }
+            case ("Memory", "IsNull"):
+                code.Emit(Ins.Set(S1, 0));
+                code.Emit(Ins.Cmp(CmpOp.Eq, DType.UInt64, Arg(0), S1, home));
+                break;
+            case ("Memory", "AddressOf" or "AsString"):
+                Same(values[0], Kind.Ref);
+                return;
+            case ("Memory", "DataOf"):
+                Offset(Object(0), 4);
+                return;
+            case ("Memory", "FunctionAddress"):
+            {
+                string name = values[0].Literal ?? throw new CilException(Codes.Interop, "FunctionAddress needs a literal");
+                code.DropConstant(values[0].Reg);
+                code.Emit(Ins.LoadSym(home, (uint)module.ExportedFunction(name)));
+                break;
+            }
+            case ("Memory", "Store"):
+            {
+                DType t = Types.Primitive(m.Parameters[1].ParameterType)!.Value;
+                code.Emit(Ins.Store(t, Arg(0), Arg(1)));
+                return;
+            }
+            case ("Memory", _) when m.Name.StartsWith("Load"):
+                code.Emit(Ins.Load(Types.Primitive(m.ReturnType)!.Value, Arg(0), home));
+                break;
+
+            case ("MathOps", "BitsOf"):
+                Same(values[0], KindOf(Types.Primitive(m.ReturnType)!.Value));
+                return;
+            case ("MathOps", "DoubleOf"):
+                Same(values[0], Kind.R8);
+                return;
+            case ("MathOps", "SingleOf"):
+                code.Emit(Ins.Mov(Arg(0), home)); /* Arg gives the canonical uint: the upper half is 0 */
+                break;
+            case ("MathOps", "Pow" or "Atan2"):
+                code.Emit(Ins.Math2(m.Name == "Pow" ? Math2Op.Pow : Math2Op.Atan2, Types.Primitive(m.ReturnType)!.Value, Arg(0), Arg(1), home));
+                break;
+            case ("MathOps", _):
+                code.Emit(Ins.Math1(m.Name == "Ceiling" ? Math1Op.Ceil : Enum.Parse<Math1Op>(m.Name), Types.Primitive(m.ReturnType)!.Value, Arg(0), home));
+                break;
+
+            case ("Array" or "String", "get_Length"):
+                code.Emit(Ins.Load(DType.Int32, (byte)Use(self!), home));
+                break;
+            case ("String", "get_Chars"):
+                Address(self!, values[0], 1);
+                code.Emit(Ins.Load(DType.UInt8, S2, home, 4));
+                PushNew(Kind.I4, DType.UInt8, m.ReturnType);
+                return;
+            case ("RuntimeHelpers", "InitializeArray"):
+            {
+                if (values[1].Token is not { } field)
+                    throw new CilException(Codes.Reflection, "InitializeArray needs a field with data");
+                byte[] content = field.InitialValue;
+                code.Emit(Ins.LoadSym(S1, (uint)module.Constant($"$data_{field.Name}", content)));
+                AddOffset(Object(0), 4, S2);
+                code.Emit(Ins.Set(S3, (ulong)content.Length));
+                code.Emit(Ins.MemCpy(S1, S2, S3));
+                return;
+            }
+            default:
+                throw new CilException(Codes.Interop, $"{Names.Method(m)} has no body and is not known to the transpiler");
+        }
+        if (!m.ReturnType.IsVoid())
+            PushNew(m.ReturnType);
+    }
+}

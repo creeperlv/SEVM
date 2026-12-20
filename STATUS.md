@@ -1,12 +1,12 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 4, CIL transpiler · **Next task:** CIL-01
+**Last updated:** 2026-12-21 · **Current phase:** 4, CIL transpiler · **Next task:** CIL-12
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
 ## Summary
 
-The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. There is no transpiler yet.
+The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs that use the limited BCL; signing is missing.
 
 ## Phases
 
@@ -16,7 +16,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 1 VM | Done | 15 / 15 |
 | 2 ASM | Done | 7 / 7 |
 | 3 URT (POSIX, then FFI) | Done | 15 / 15 |
-| 4 CIL transpiler and limited BCL | Not started | 0 / 14 |
+| 4 CIL transpiler and limited BCL | In progress | 12 / 14 |
 | 5 Bindings | Not started | 0 / 6 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
@@ -26,11 +26,14 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 | Task | State | Notes |
 | :--- | :--- | :--- |
-| CIL-01 to CIL-14 | todo | |
+| CIL-01 to CIL-11, CIL-14 | done | |
+| CIL-12 | todo | `--sign`, `sevmasm inspect --verify` |
+| CIL-13 | doing | Hello World exists. More samples and the user guide are missing |
 
 ## Next steps
 
-1. CIL-01 to CIL-04, up to Hello World in C#.
+1. CIL-12 signing, CIL-13 samples and guide.
+2. Phase 5, starting with the ABI freeze (BND-01).
 
 ## Decisions
 
@@ -60,7 +63,6 @@ Rules: [AGENTS.md](AGENTS.md#stubs). Next free ID: **S-005**.
 
 | ID | Location | Missing | Replaced by |
 | :--- | :--- | :--- | :--- |
-| S-004 | `src/tools/sevmciltcore/Attributes.cs`, every `[SevmIntrinsic]` method | `extern` declarations without code; calling one on .NET throws | CIL-03 to CIL-07, in the transpiler |
 
 ## Verified platforms
 
@@ -89,5 +91,4 @@ Tools found on the current development machine:
 ## Known problems
 
 - A native pointer returned through FFI is declared as `uint64`. On 32-bit platforms this does not match the native type. These are not verified for now.
-- `SevmCore` and `sevmciltcore` compile, but nothing has run their code yet, because the transpiler does not exist.
-- `src/tools/sevmciltc` has only diagnostics and type layout so far. It was never compiled and is not committed. Next: method compiler, module builder, command line (CIL-01 to CIL-04).
+- `$module_init` of transpiled modules is not safe if two host threads make the first calls at the same time. The host makes its first call alone.

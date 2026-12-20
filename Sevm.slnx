@@ -3,5 +3,7 @@
   <Project Path="src/tools/asm/sevmasm.csproj" />
   <Project Path="src/tools/SevmCore/SevmCore.csproj" />
   <Project Path="src/tools/sevmciltcore/sevmciltcore.csproj" />
+  <Project Path="src/tools/sevmciltc/sevmciltc.csproj" />
   <Project Path="tests/asm/Sevm.Asm.Tests/Sevm.Asm.Tests.csproj" />
+  <Project Path="tests/cil/Sevm.Cil.Tests/Sevm.Cil.Tests.csproj" />
 </Solution>

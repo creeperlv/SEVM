@@ -29,11 +29,39 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 * `using` and `lock` statements, because they compile to `try` / `finally`.
 
 ### Semantics
-* **Static constructors:** All reachable ones run once, dependencies first, from a generated `$module_init`. The entry thunk calls it; exported methods check whether it has run.
+* **Static constructors:** All reachable ones run once, dependencies first, from a generated `$module_init`. The generated `$entry` calls it before `Main`. Exported methods call it first, and it returns at once if it has run. This check is not atomic: a host that uses several threads makes its first call alone.
 * **Object lifetime:** There is no garbage collector. Memory is released when the process ends, or with `sevmciltcore.Memory.Free(object)`.
 * **Structs as arguments** are passed as a pointer to a copy owned by the caller. **Struct return values** are written to caller-owned storage, passed as a hidden argument after `this`.
+* **`volatile`** is rejected; `sevmciltcore.Posix.Atomic` has sequentially consistent operations.
+* **Strings and arrays are not objects:** they have no vtable, so they cannot be converted to `object`, except to compare references or to pass them to `sevmciltcore.Memory`.
 * **Array access** checks the index and calls `panic` (`0x0001:0x0002`) if it is out of range. Null references trap.
 * **Strings** are UTF-8. `Length` and the indexer count bytes, so they match .NET only for ASCII text.
+
+### Diagnostics
+
+All errors in reachable code are reported, as `File.cs(line): error SCILnnn: message` if there is a PDB.
+
+| Code | Meaning |
+| :--- | :--- |
+| `SCIL001` | Input file, entry point, or an assembly that does not use `SevmCore` |
+| `SCIL002` | `try`, `catch`, `finally`, `throw` |
+| `SCIL003` | `using` or `lock` statement |
+| `SCIL004` | Generics |
+| `SCIL005` | Delegates, lambdas, function pointers |
+| `SCIL006` | Boxing |
+| `SCIL007` | `is`, `as` and casts between classes |
+| `SCIL008` | `checked` arithmetic |
+| `SCIL009` | Finalizers |
+| `SCIL010` | Native pointers, `stackalloc` |
+| `SCIL011` | Calls of interface methods |
+| `SCIL012` | Reflection |
+| `SCIL013` | Multi-dimensional arrays |
+| `SCIL014` | A type or member that is not available |
+| `SCIL015` | Wrong use of an interop attribute |
+| `SCIL016` | Anything else that is not supported, such as `volatile` |
+| `SCIL017` | The method needs too many registers |
+| `SCIL018` | Explicit layout, or a type that is too large |
+| `SCIL019` | A string or array used as `object` |
 
 ---
 
@@ -43,11 +71,11 @@ Script projects compile with `<NoStdLib>true</NoStdLib>` against two lightweight
 
 | Attribute | Target | SEVM Emission Effect |
 | :--- | :--- | :--- |
-| `[SevmEntry]` | `static` method | Sets `SYM_FLAG_ENTRY` (`0x0008`) on the method's `SYM_FUNCTION` entry. |
-| `[SevmExport("alias")]` | Method / `static` field | Sets `SYM_FLAG_EXPORT` (`0x0002`); uses `"alias"` if provided, else mangled name. |
-| `[SevmImport("libName")]` | `extern` method / field | Emits `SYM_LIBRARY` entry for `"libName"` + `SYM_FUNCTION`/`SYM_GLOBAL` with `SYM_FLAG_IMPORT` (`0x0004`). |
+| `[SevmEntry]` | `static` method | The program starts here. Default: the entry point of the assembly, or the only static method `Main`. The generated function `$entry` has `SYM_FLAG_ENTRY` (`0x0008`); it runs `$module_init`, then passes the arguments. |
+| `[SevmExport("alias")]` | Static method / `static` field | Sets `SYM_FLAG_EXPORT` (`0x0002`); uses `"alias"` if provided, else mangled name. If there are static constructors, the export is a small function that runs `$module_init` first. |
+| `[SevmImport("libName")]` | `extern` method / field | Also `[SevmImport("libName", "symbol")]`; without a symbol, the plain name of the member. Emits `SYM_LIBRARY` entry for `"libName"` + `SYM_FUNCTION`/`SYM_GLOBAL` with `SYM_FLAG_IMPORT` (`0x0004`). |
 | `[SevmSyscall(nsId, fnId)]` | `static extern` method | Call sites emit `SYSCALL` (`0x26`) directly with `ns_id` and `fn_id` without a Symbol Table entry. |
-| `[SevmReadOnly]` | `static` field | Sets `SYM_FLAG_READONLY` (`0x0010`) on the `SYM_GLOBAL` entry. |
+| `[SevmReadOnly]` | `static` field | Sets `SYM_FLAG_READONLY` (`0x0010`) on the `SYM_GLOBAL` entry. The value must be a constant, because it is stored in the file. |
 
 ---
 
@@ -76,7 +104,7 @@ Script projects compile with `<NoStdLib>true</NoStdLib>` against two lightweight
   * `[0..3]`: `uint32 Length`
   * `[4..end]`: Contiguous elements (`element_offset = 4 + index * sizeof(T)`).
 * **String (`string`):**
-  * String literals (`ldstr`) are deduplicated and emitted into the `.sevm` **`Data Section`**, with a Relocation entry (`SymbolIndex = 0xFFFFFFFF`) patching the `DataSlotID`.
+  * String literals (`ldstr`) are deduplicated and emitted into the `.sevm` **`Data Section`**, each with a read-only local symbol `$str_<n>` that code loads with `LOAD_SYM`.
   * `[0..3]`: `uint32 ByteLength` (UTF-8 byte count, excluding null terminator)
   * `[4..4+ByteLength]`: UTF-8 bytes followed by `0x00` null terminator (allows zero-copy `const char*` access by C hosts at `ptr + 4`).
 * **Host-Mapped C-Strings / Buffers (`SEVM_MemMap`):**
@@ -84,10 +112,10 @@ Script projects compile with `<NoStdLib>true</NoStdLib>` against two lightweight
   * SDK helper methods (`SevmString.FromCStr(MemPtr cstr)` / `SevmString.AsCStr(string s)`) bridge between raw null-terminated host buffers and length-prefixed SEVM strings without forced copying.
 * **Class Instance (`class`):**
   * Allocated via `ALLOC` (`0x15`) with byte size `8 + sum(aligned_field_sizes)`.
-  * `[0..7]`: `MemPtr vtable_ptr` (points into `Data Section`; `0` if class has no virtual methods).
+  * `[0..7]`: `MemPtr vtable_ptr` (points into `Data Section`).
   * `[8..end]`: Instance fields laid out sequentially in inheritance order (base class fields first, then derived class fields), naturally aligned to `min(field_size, 8)`.
 * **Struct (`struct`):**
-  * **Local structs:** Scalarized into consecutive registers when small ($\le 4$ fields) or allocated in a scratch slot via `ALLOC` (freed via `FREE` before `RET`) when passed by `ref` or taking address (`ldloca`).
+  * **Local structs:** Scalarized into consecutive registers when small ($\le 4$ fields) or kept in the *frame block* when large, passed by `ref`, or when their address is used (`ldloca`). A method that needs one allocates a single frame block with `ALLOC` on entry and releases it with `FREE` before every `RET`.
   * **Embedded structs (inside classes/arrays):** Flattened inline at their field offset with no `vtable_ptr` header.
 
 ---
@@ -99,7 +127,8 @@ To preserve namespaces, classes, and overloaded methods in SEVM's flat Symbol Ta
 * **Methods:** `<Namespace>.<Class>::<MethodName>(<ParamType1>,<ParamType2>)`
   * Example: `Game.AI.Bot::Move(single,single)`
 * **Static Fields:** `<Namespace>.<Class>::<FieldName>`
-* **VTables:** `<Namespace>.<Class>::$vtable`
+* Primitive types have their SEVM names (`int32`, `single`), and `bool`, `char`, `string`, `object`, `memptr`. Conversion operators append `:<ReturnType>`.
+* **VTables:** `<Namespace>.<Class>::$vtable`. The 8 bytes before it, `<Namespace>.<Class>::$name`, point to the name of the class, which `Object.ToString` returns.
 
 ### 5.2 Virtual Dispatch (`virtual` / `override`)
 For each class hierarchy defining `virtual` methods, `sevmciltc` assigns each virtual slot a 0-based index:
@@ -108,6 +137,7 @@ For each class hierarchy defining `virtual` methods, `sevmciltc` assigns each vi
    * `DataOffset` = byte offset of slot `i` in `Data Section`
    * `SymbolIndex` = Symbol Table index of the concrete override `SYM_FUNCTION`
    * `Addend` = `0`
+   * Slots that the program never calls stay `0`, and their methods are not translated.
 3. At a `callvirt` site (`obj.Method(a, b)`):
    * `LOAD memptr r_vtbl, [r_obj + 0]` (`0x13`)
    * `LOAD memptr r_fn, [r_vtbl + slot_index * 8]` (`0x13`)
@@ -177,7 +207,7 @@ When encountering `call <Method>` where `<Method>` carries `[SevmSyscall(nsId, f
 ### 6.4 Reference & Pointer Semantics Across Syscalls
 
 * **Strings & Arrays:** Passed directly as 8-byte `MemPtr` values (`[uint32 length][payload]`). Host handlers read or mutate the underlying slot via `SEVM_GetMemValuePtr` / `SEVM_GetMemValuePtrWrite`.
-* **`ref` / `out` Parameters:** Lowered to `MemPtr`. If a C# local variable's address is taken (`ldloca`) for a `ref`/`out` syscall argument, `sevmciltc` promotes that local from a register to an `ALLOC`-backed 8-byte slot on method entry and releases it via `FREE` prior to `RET`.
+* **`ref` / `out` Parameters:** Lowered to `MemPtr`. If a C# local variable's address is taken (`ldloca`) for a `ref`/`out` syscall argument, `sevmciltc` moves that local from a register to the frame block of the method (section 4.2).
 
 ---
 
@@ -221,9 +251,10 @@ Following `INSTRUCTIONS.md`'s 16-register calling convention:
 * **`r0`–`r15`:** Call registers. They hold the incoming arguments on entry, and every call made by the method overwrites them.
 * **`r16` .. `r(16 + A - 1)`:** The method's `A` arguments (including `this`), copied from `r0`–`r15` or the overflow buffer by the prologue.
 * **`r(16 + A)` .. `r(16 + A + L - 1)`:** Registers for the method's `L` CIL local variables. Scalarized structs use one register per field.
-* **`r(16 + A + L)` .. `r251`:** Simulated CIL evaluation stack (`eval_sp`), incremented on push and decremented on pop.
+* **`r(16 + A + L)` .. `r250`:** Simulated CIL evaluation stack. Each depth has its own register. Copies of locals and arguments stay in the register of the variable until it changes or branches join.
+* **`r251`:** Address of the frame block, if the method has one.
 * **`r252` .. `r255`:** Reserved scratch registers for address arithmetic, array bounds checks, overflow buffer sizing, and vtable pointer loads.
-* *(Guardrail)* If `16 + A + L + max_stack_depth > 252`, `sevmciltc` reports a register-pressure error suggesting splitting the method.
+* *(Guardrail)* If `16 + A + L + max_stack_depth > 251`, `sevmciltc` reports a register-pressure error suggesting splitting the method.
 
 ### 7.2 CIL-to-SEVM Instruction Lowering Summary
 

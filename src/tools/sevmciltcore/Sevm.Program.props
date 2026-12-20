@@ -12,6 +12,8 @@
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
     <CheckForOverflowUnderflow>false</CheckForOverflowUnderflow>
     <DebugType>portable</DebugType>
+    <!-- The length of a string is in bytes, so a switch must not use it. -->
+    <Features>$(Features);disable-length-based-switch</Features>
     <UseAppHost>false</UseAppHost>
     <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
   </PropertyGroup>
