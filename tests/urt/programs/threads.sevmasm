@@ -1,0 +1,100 @@
+; 64 threads at a time, 20 times. Each checks its id and its own TLS value.
+; expect: exit 0
+; out: 1280
+; out: 40320
+symbols:
+extern func .check
+extern func .print_int
+extern func .thread_create
+extern func .thread_join
+extern func .thread_self
+extern func .thread_exit
+extern func .thread_yield
+extern func .thread_tls_create
+extern func .thread_tls_get
+extern func .thread_tls_set
+extern func .atomic_fetch_add
+data:
+align 8
+counter int64 0
+key int64 0
+code:
+.main:
+call 0 $0 .thread_tls_create
+call 1 $0 .check
+sym $16 key
+store int64 $16 $0
+set.uint64 $17 512
+alloc $17 $18               ; thread ids
+set.uint64 $19 1
+set.uint64 $20 8
+set.int64 $21 20            ; rounds
+set.int64 $22 0             ; sum of the results
+set.uint64 $29 16
+alloc $29 $30
+.round:
+set.uint64 $23 64
+.start_next:
+math2 sub uint64 $23 $19 $23
+sym $0 .work
+mov $23 $1
+set.int64 $2 8192
+call 3 $0 .thread_create
+call 1 $24 .check
+math2 mul uint64 $23 $20 $25
+math2 add memptr $18 $25 $25
+store int64 $25 $24
+jnz $23 .start_next
+set.uint64 $23 64
+.join_next:
+math2 sub uint64 $23 $19 $23
+math2 mul uint64 $23 $20 $25
+math2 add memptr $18 $25 $25
+load int64 $25 $0
+mov $30 $1
+call 2 $0 .thread_join
+call 1 $0 .check
+load int64 $30 $26
+math2 add int64 $22 $26 $22
+jnz $23 .join_next
+math2 sub uint64 $21 $19 $21
+jnz $21 .round
+sym $27 counter
+load int64 $27 $0
+call 1 $0 .print_int
+mov $22 $0
+call 1 $0 .print_int
+set.int64 $0 0
+ret $0
+
+.work:
+mov $0 $16
+sym $17 key
+load int64 $17 $18
+mov $18 $0                  ; a pointer into the own stack slot
+set.uint64 $19 8
+alloc $19 $20
+mov $20 $1
+call 2 $0 .thread_tls_get
+call 1 $0 .check
+load uint64 $20 $21
+jnz $21 .work_bad
+mov $18 $0
+mov $16 $1
+call 2 $0 .thread_tls_set
+call 0 $0 .thread_yield
+mov $18 $0
+mov $20 $1
+call 2 $0 .thread_tls_get
+load uint64 $20 $21
+free $20
+cmp eq uint64 $21 $16 $22
+jz $22 .work_bad
+sym $0 counter
+set.int64 $1 7              ; int64
+set.int64 $2 1
+call 3 $0 .atomic_fetch_add
+mov $16 $0
+call 1 $0 .thread_exit
+.work_bad:
+halt

@@ -97,6 +97,26 @@ static const char* run_child(Spawn* s, int32_t* status)
     return host(buf, total);
 }
 
+/* Open handles or descriptors of this process. */
+#ifdef _WIN32
+__declspec(dllimport) int __stdcall GetProcessHandleCount(void*, unsigned long*);
+static int64_t open_handles(void)
+{
+    unsigned long n = 0;
+    GetProcessHandleCount((void*)(intptr_t)-1, &n);
+    return (int64_t)n;
+}
+#else
+static int64_t open_handles(void)
+{
+    int64_t n = 0, dir = SYS("fs.opendir", S("/proc/self/fd"));
+    while (SYS("fs.readdir", dir, B) > 0)
+        n++;
+    SYS("fs.closedir", dir);
+    return n;
+}
+#endif
+
 static const char difficult[] = "args\0\0a b\0\"q\"\0\\\0c\\\\\"d\\\0end\\\\\0\xC3\xA4*%PATH%\0$HOME";
 
 static void test_spawn(void)
@@ -109,6 +129,19 @@ static void test_spawn(void)
     s.args_len = sizeof difficult;
     CHECK_STR(run_child(&s, &status), "[][a b][\"q\"][\\][c\\\\\"d\\][end\\\\][\xC3\xA4*%PATH%][$HOME]");
     CHECK_EQ(status, 7);
+
+    { /* nothing stays open in the parent, whether it works or not */
+        int64_t before, i;
+        Spawn bad = { 0 };
+        bad.args = "";
+        bad.path = "does-not-exist";
+        before = open_handles();
+        for (i = 0; i < 20; i++) {
+            run_child(&s, &status);
+            CHECK_EQ(spawn(&bad), -U_ENOENT);
+        }
+        CHECK(open_handles() <= before + 3); /* the system may cache a few */
+    }
 
     /* environment and directory */
     SYS("fs.mkdir", S("sub"), 0755);

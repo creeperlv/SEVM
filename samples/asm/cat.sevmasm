@@ -1,0 +1,91 @@
+; cat [file...]: copies files, or standard input, to standard output.
+; args: a.txt|none|ü.txt
+; file: a.txt|first file
+; file: ü.txt|second file
+; expect: exit 1
+; out: first file
+; out: second file
+; err: cat: cannot read
+; err: none
+symbols:
+extern func .arg
+extern func .core_args_count
+extern func .fs_open
+extern func .io_close
+extern func .io_read
+extern func .write_all
+extern func .print_error
+data:
+message "cat: cannot read"
+code:
+.main:
+call 0 $16 .core_args_count
+set.int64 $17 0             ; argument
+set.int64 $18 1
+set.int64 $19 0             ; exit code
+jnz $16 .next_file
+set.int64 $0 0
+call 1 $19 .copy
+ret $19
+.next_file:
+mov $17 $0
+set.uint64 $20 8
+alloc $20 $21
+mov $21 $1
+call 2 $22 .arg
+load uint64 $21 $23
+free $21
+mov $22 $0
+mov $23 $1
+set.int64 $2 0
+set.int64 $3 0
+call 4 $24 .fs_open
+set.int64 $25 0
+cmp lt int64 $24 $25 $26
+jnz $26 .unreadable
+mov $24 $0
+call 1 $26 .copy
+jz $26 .close
+mov $18 $19
+.close:
+mov $24 $0
+call 1 $0 .io_close
+jmp .done
+.unreadable:
+mov $18 $19
+sym $0 message
+set.uint64 $1 %message
+call 2 $0 .print_error
+mov $22 $0
+mov $23 $1
+call 2 $0 .print_error
+.done:
+free $22
+math2 add int64 $17 $18 $17
+cmp lt int64 $17 $16 $20
+jnz $20 .next_file
+ret $19
+
+; copy(fd): to standard output. Returns 0 or 1
+.copy:
+mov $0 $16
+set.uint64 $17 65536
+alloc $17 $18
+set.int64 $19 1
+set.int64 $21 0
+.copy_next:
+mov $16 $0
+mov $18 $1
+mov $17 $2
+call 3 $20 .io_read
+cmp lte int64 $20 $21 $22
+jnz $22 .copy_end
+mov $19 $0
+mov $18 $1
+mov $20 $2
+call 3 $20 .write_all
+jz $20 .copy_next
+.copy_end:
+free $18
+cmp neq int64 $20 $21 $22
+ret $22

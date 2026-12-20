@@ -1,0 +1,136 @@
+; echo-server <port> [connections]: sends everything back that it receives.
+; Listens on 127.0.0.1, with port 0 on any free port, and prints the port.
+; Serves each connection on its own thread, and ends after the given number.
+; tests/urt/programs/echo_client.sevmasm talks to it.
+; args: 0|0
+; expect: exit 2
+; err: usage: echo-server
+symbols:
+extern func .arg
+extern func .parse_int
+extern func .check
+extern func .print_int
+extern func .print_error
+extern func .write_all
+extern func .io_read
+extern func .io_close
+extern func .net_socket
+extern func .net_bind
+extern func .net_listen
+extern func .net_getsockname
+extern func .net_accept
+extern func .thread_create
+extern func .thread_join
+extern func .thread_detach
+data:
+usage "usage: echo-server <port> [connections]"
+align 8
+address uint16 2 0 uint32 0 uint8 127 0 0 1 zero 20
+code:
+.main:
+set.int64 $0 0
+set.int64 $1 -1
+call 2 $16 .number_arg
+set.int64 $0 1
+set.int64 $1 0x7FFFFFFF     ; without end, nearly
+call 2 $17 .number_arg
+set.int64 $18 0
+set.int64 $19 65535
+cmp lt int64 $16 $18 $20
+jnz $20 .wrong
+cmp gt int64 $16 $19 $20
+jnz $20 .wrong
+cmp lte int64 $17 $18 $20
+jnz $20 .wrong
+
+set.int64 $0 2              ; IPv4
+set.int64 $1 1              ; TCP
+set.int64 $2 0
+call 3 $0 .net_socket
+call 1 $21 .check
+sym $22 address
+store uint16 $22 $16 2
+mov $21 $0
+mov $22 $1
+call 2 $0 .net_bind
+call 1 $0 .check
+mov $21 $0
+set.int64 $1 16
+call 2 $0 .net_listen
+call 1 $0 .check
+mov $21 $0
+mov $22 $1
+call 2 $0 .net_getsockname
+call 1 $0 .check
+set.int64 $0 0
+load uint16 $22 $0 2
+call 1 $0 .print_int
+
+set.int64 $23 1
+.next:
+mov $21 $0
+set.int64 $1 0
+call 2 $0 .net_accept
+call 1 $24 .check
+sym $0 .serve
+mov $24 $1
+set.int64 $2 0
+call 3 $0 .thread_create
+call 1 $25 .check
+math2 sub int64 $17 $23 $17
+jz $17 .last
+mov $25 $0
+call 1 $0 .thread_detach
+jmp .next
+.last:
+mov $25 $0
+set.int64 $1 0
+call 2 $0 .thread_join
+set.int64 $0 0
+ret $0
+.wrong:
+sym $0 usage
+set.uint64 $1 %usage
+call 2 $0 .print_error
+set.int64 $0 2
+ret $0
+
+; serve(socket), a thread
+.serve:
+mov $0 $16
+set.uint64 $17 4096
+alloc $17 $18
+set.int64 $21 0
+.serve_next:
+mov $16 $0
+mov $18 $1
+mov $17 $2
+call 3 $19 .io_read
+cmp lte int64 $19 $21 $20
+jnz $20 .serve_end
+mov $16 $0
+mov $18 $1
+mov $19 $2
+call 3 $20 .write_all
+jz $20 .serve_next
+.serve_end:
+free $18
+mov $16 $0
+call 1 $0 .io_close
+ret $21
+
+; number_arg(i, default)
+.number_arg:
+mov $1 $16
+set.uint64 $17 8
+alloc $17 $18
+mov $18 $1
+call 2 $0 .arg
+jz $0 .number_arg_default
+load uint64 $18 $1
+free $18
+call 2 $0 .parse_int
+ret $0
+.number_arg_default:
+free $18
+ret $16

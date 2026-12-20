@@ -1,0 +1,124 @@
+; One poll loop waits for a pipe, a socket and a signal from another thread.
+; expect: exit 0
+; out: 7
+symbols:
+extern func .check
+extern func .print_int
+extern func .io_pipe
+extern func .io_poll
+extern func .io_read
+extern func .io_write
+extern func .net_socket
+extern func .net_bind
+extern func .net_getsockname
+extern func .net_sendto
+extern func .process_sig_open
+extern func .process_getpid
+extern func .process_kill
+extern func .thread_create
+extern func .time_nanosleep
+data:
+align 8
+address uint16 2 0 uint32 0 uint8 127 0 0 1 zero 20
+align 4
+fds zero 8
+polls int32 0 1 0 1 0 1
+buffer zero 64
+code:
+.main:
+sym $16 polls
+sym $17 address
+sym $18 fds
+mov $18 $0
+call 1 $0 .io_pipe
+call 1 $0 .check
+load int32 $18 $19
+store int32 $16 $19
+set.int64 $0 2
+set.int64 $1 2
+set.int64 $2 0
+call 3 $0 .net_socket
+call 1 $20 .check
+store int32 $16 $20 8
+mov $20 $0
+mov $17 $1
+call 2 $0 .net_bind
+call 1 $0 .check
+mov $20 $0
+mov $17 $1
+call 2 $0 .net_getsockname
+call 1 $0 .check
+set.int64 $0 4              ; signal 2
+call 1 $0 .process_sig_open
+call 1 $0 .check
+store int32 $16 $0 16
+sym $0 .events
+mov $20 $1
+set.int64 $2 0
+call 3 $0 .thread_create
+call 1 $0 .check
+set.int64 $21 0             ; bits of what was seen
+set.int64 $22 7
+set.uint64 $30 0
+set.uint64 $31 8
+set.uint64 $32 24
+set.int64 $33 1
+.wait:
+mov $16 $0
+set.int64 $1 3
+set.int64 $2 10000
+call 3 $0 .io_poll
+call 1 $23 .check
+jz $23 .timeout
+mov $30 $24
+.entry:
+math2 add memptr $16 $24 $25
+load int16 $25 $26 6
+jz $26 .skip
+load int32 $25 $0
+sym $1 buffer
+set.int64 $2 64
+call 3 $0 .io_read
+call 1 $0 .check
+math2 div uint64 $24 $31 $27
+math2 shl int64 $33 $27 $27
+math2 or int64 $21 $27 $21
+.skip:
+math2 add uint64 $24 $31 $24
+cmp lt uint64 $24 $32 $28
+jnz $28 .entry
+cmp eq int64 $21 $22 $28
+jz $28 .wait
+mov $21 $0
+call 1 $0 .print_int
+set.int64 $0 0
+ret $0
+.timeout:
+halt
+
+.events:
+mov $0 $16
+set.int64 $0 30000000
+call 1 $0 .time_nanosleep
+sym $17 fds
+load int32 $17 $0 4
+mov $17 $1
+set.int64 $2 1
+call 3 $0 .io_write
+call 1 $0 .check
+set.int64 $0 30000000
+call 1 $0 .time_nanosleep
+mov $16 $0
+mov $17 $1
+set.int64 $2 1
+set.int64 $3 0
+sym $4 address
+call 5 $0 .net_sendto
+call 1 $0 .check
+set.int64 $0 30000000
+call 1 $0 .time_nanosleep
+call 0 $0 .process_getpid
+set.int64 $1 2
+call 2 $0 .process_kill
+call 1 $0 .check
+ret $0

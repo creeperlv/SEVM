@@ -1,0 +1,72 @@
+; ls [directory]: one line per entry, "d" or "-" and the name.
+; file: größe.txt|x
+; expect: exit 0
+; out: - größe.txt
+symbols:
+extern func .arg
+extern func .core_args_count
+extern func .process_chdir
+extern func .fs_opendir
+extern func .fs_readdir
+extern func .fs_closedir
+extern func .fs_lstat
+extern func .check
+extern func .print
+extern func .print_line
+data:
+here "."
+directory "d "
+other "- "
+code:
+.main:
+call 0 $16 .core_args_count
+jz $16 .open
+set.uint64 $17 8
+alloc $17 $18
+set.int64 $0 0
+mov $18 $1
+call 2 $0 .arg
+load uint64 $18 $1
+call 2 $0 .process_chdir
+call 1 $0 .check
+.open:
+sym $0 here
+set.uint64 $1 %here
+call 2 $0 .fs_opendir
+call 1 $16 .check
+set.uint64 $17 1024         ; longer than any file name
+alloc $17 $18
+set.uint64 $19 64
+alloc $19 $20
+set.uint32 $21 0xF000
+set.uint32 $22 0x4000
+.next:
+mov $16 $0
+mov $18 $1
+mov $17 $2
+call 3 $0 .fs_readdir
+call 1 $23 .check
+jz $23 .end
+mov $18 $0
+mov $23 $1
+mov $20 $2
+call 3 $0 .fs_lstat
+call 1 $0 .check
+load uint32 $20 $24 16
+math2 and uint32 $24 $21 $24
+cmp eq uint32 $24 $22 $24
+sym $0 directory
+jnz $24 .line
+sym $0 other
+.line:
+set.uint64 $1 %other
+call 2 $0 .print
+mov $18 $0
+mov $23 $1
+call 2 $0 .print_line
+jmp .next
+.end:
+mov $16 $0
+call 1 $0 .fs_closedir
+set.int64 $0 0
+ret $0

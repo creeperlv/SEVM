@@ -1,0 +1,173 @@
+; A counter under a mutex, then a bounded queue with two conditions.
+; expect: exit 0
+; out: 16000
+; out: 8004000
+symbols:
+extern func .check
+extern func .print_int
+extern func .thread_create
+extern func .thread_join
+extern func .thread_mutex_create
+extern func .thread_mutex_lock
+extern func .thread_mutex_unlock
+extern func .thread_mutex_destroy
+extern func .thread_cond_create
+extern func .thread_cond_wait
+extern func .thread_cond_signal
+data:
+align 8
+mutex int64 0
+not_empty int64 0
+not_full int64 0
+counter int64 0
+head uint64 0
+tail uint64 0
+queue zero 32
+code:
+.main:
+call 0 $0 .thread_cond_create
+sym $16 not_empty
+store int64 $16 $0
+call 0 $0 .thread_cond_create
+sym $16 not_full
+store int64 $16 $0
+set.int64 $0 0
+call 1 $0 .thread_mutex_create
+sym $16 mutex
+store int64 $16 $0
+sym $0 .count
+call 1 $0 .run8
+sym $17 counter
+load int64 $17 $0
+call 1 $0 .print_int
+sym $0 .queue_user
+call 1 $0 .run8
+call 1 $0 .print_int
+load int64 $16 $0
+call 1 $0 .thread_mutex_destroy
+call 1 $0 .check
+set.int64 $0 0
+ret $0
+
+; run8(fn): fn(0) to fn(7) on threads, the sum of the results
+.run8:
+mov $0 $16
+set.uint64 $17 72
+alloc $17 $18
+set.uint64 $19 64
+set.uint64 $20 8
+set.int64 $21 0
+.run8_start:
+math2 sub uint64 $19 $20 $19
+mov $16 $0
+math2 div uint64 $19 $20 $1
+set.int64 $2 0
+call 3 $0 .thread_create
+call 1 $22 .check
+math2 add memptr $18 $19 $23
+store int64 $23 $22
+jnz $19 .run8_start
+set.uint64 $19 64
+math2 add memptr $18 $19 $24
+.run8_join:
+math2 sub uint64 $19 $20 $19
+math2 add memptr $18 $19 $23
+load int64 $23 $0
+mov $24 $1
+call 2 $0 .thread_join
+call 1 $0 .check
+load int64 $24 $25
+math2 add int64 $21 $25 $21
+jnz $19 .run8_join
+free $18
+ret $21
+
+.count:
+set.int64 $16 2000
+set.int64 $17 1
+sym $18 mutex
+load int64 $18 $19
+sym $20 counter
+.count_next:
+mov $19 $0
+call 1 $0 .thread_mutex_lock
+call 1 $0 .check
+load int64 $20 $21
+math2 add int64 $21 $17 $21
+store int64 $20 $21
+mov $19 $0
+call 1 $0 .thread_mutex_unlock
+call 1 $0 .check
+math2 sub int64 $16 $17 $16
+jnz $16 .count_next
+ret $16
+
+; Even threads put 1 to 2000 into a queue of 4 entries, odd ones take and add.
+.queue_user:
+set.int64 $16 1
+math2 and int64 $0 $16 $17
+sym $18 mutex
+load int64 $18 $18
+sym $19 not_empty
+load int64 $19 $19
+sym $20 not_full
+load int64 $20 $20
+sym $21 head
+sym $22 tail
+sym $23 queue
+set.uint64 $24 4
+set.uint64 $25 8
+set.int64 $26 0             ; done
+set.int64 $27 2000
+set.int64 $28 0             ; sum
+.queue_next:
+mov $18 $0
+call 1 $0 .thread_mutex_lock
+call 1 $0 .check
+.queue_test:
+load uint64 $21 $30
+load uint64 $22 $31
+math2 sub uint64 $31 $30 $32 ; entries
+jnz $17 .take
+cmp lt uint64 $32 $24 $33
+jnz $33 .put
+mov $20 $0
+mov $18 $1
+call 2 $0 .thread_cond_wait
+call 1 $0 .check
+jmp .queue_test
+.put:
+math2 add int64 $26 $16 $26
+math2 mod uint64 $31 $24 $34
+math2 mul uint64 $34 $25 $34
+math2 add memptr $23 $34 $34
+store int64 $34 $26
+math2 add uint64 $31 $16 $31
+store uint64 $22 $31
+mov $19 $0
+jmp .queue_signal
+.take:
+jnz $32 .take_one
+mov $19 $0
+mov $18 $1
+call 2 $0 .thread_cond_wait
+call 1 $0 .check
+jmp .queue_test
+.take_one:
+math2 add int64 $26 $16 $26
+math2 mod uint64 $30 $24 $34
+math2 mul uint64 $34 $25 $34
+math2 add memptr $23 $34 $34
+load int64 $34 $35
+math2 add int64 $28 $35 $28
+math2 add uint64 $30 $16 $30
+store uint64 $21 $30
+mov $20 $0
+.queue_signal:
+call 1 $0 .thread_cond_signal
+call 1 $0 .check
+mov $18 $0
+call 1 $0 .thread_mutex_unlock
+cmp lt int64 $26 $27 $36
+jnz $36 .queue_next
+ret $28

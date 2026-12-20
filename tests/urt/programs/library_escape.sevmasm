@@ -1,0 +1,12 @@
+; A module name must not lead out of the search directories.
+; options: --lib-path|@BIN@/libs
+; expect: exit 126
+; err: ../libs/triple
+symbols:
+library triple "../libs/triple"
+import func triple .triple
+code:
+.main:
+set.int64 $0 7
+call 1 $0 .triple
+ret $0

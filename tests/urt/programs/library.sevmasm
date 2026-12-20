@@ -1,0 +1,10 @@
+; options: --lib-path|@BIN@/nowhere|--lib-path|@BIN@/libs
+; expect: exit 21
+symbols:
+library triple "triple"
+import func triple .triple
+code:
+.main:
+set.int64 $0 7
+call 1 $0 .triple
+ret $0

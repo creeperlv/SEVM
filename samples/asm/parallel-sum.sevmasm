@@ -1,0 +1,57 @@
+; parallel-sum: adds the numbers below 400000 on 8 threads.
+; expect: exit 0
+; out: 79999800000
+symbols:
+extern func .check
+extern func .print_int
+extern func .thread_create
+extern func .thread_join
+code:
+.main:
+set.uint64 $16 64
+alloc $16 $17               ; 8 thread ids, later their results
+set.int64 $18 0             ; thread
+set.int64 $19 8
+set.int64 $20 1
+.start_next:
+sym $0 .part
+mov $18 $1
+set.int64 $2 0
+call 3 $0 .thread_create
+call 1 $21 .check
+math2 mul int64 $18 $19 $22
+math2 add memptr $17 $22 $22
+store int64 $22 $21
+math2 add int64 $18 $20 $18
+cmp lt int64 $18 $19 $23
+jnz $23 .start_next
+set.int64 $24 0
+.join_next:
+math2 sub int64 $18 $20 $18
+math2 mul int64 $18 $19 $22
+math2 add memptr $17 $22 $22
+load int64 $22 $0
+mov $22 $1
+call 2 $0 .thread_join
+call 1 $0 .check
+load int64 $22 $23
+math2 add int64 $24 $23 $24
+jnz $18 .join_next
+mov $24 $0
+call 1 $0 .print_int
+set.int64 $0 0
+ret $0
+
+; part(i): the sum of 50000 numbers from i * 50000
+.part:
+set.int64 $16 50000
+math2 mul int64 $0 $16 $17
+math2 add int64 $17 $16 $18
+set.int64 $19 1
+set.int64 $20 0
+.part_next:
+math2 add int64 $20 $17 $20
+math2 add int64 $17 $19 $17
+cmp lt int64 $17 $18 $21
+jnz $21 .part_next
+ret $20

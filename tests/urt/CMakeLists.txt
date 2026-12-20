@@ -4,8 +4,8 @@ endif()
 set(std ${CMAKE_SOURCE_DIR}/src/tools/sevm-urt/guest/std.sevmasm)
 
 if(DOTNET_EXECUTABLE)
-  # Programs in SEVM assembly; run.cmake describes their comments.
-  file(GLOB programs CONFIGURE_DEPENDS programs/*.sevmasm)
+  # Programs in SEVM assembly, and the samples; run.cmake describes their comments.
+  file(GLOB programs CONFIGURE_DEPENDS programs/*.sevmasm ${CMAKE_SOURCE_DIR}/samples/asm/*.sevmasm)
   set(outputs "")
   foreach(source IN LISTS programs)
     get_filename_component(name ${source} NAME_WE)
@@ -16,6 +16,15 @@ if(DOTNET_EXECUTABLE)
       -DPROGRAM=${output} -DDIR=${CMAKE_CURRENT_BINARY_DIR}/run/${name} -P ${CMAKE_CURRENT_SOURCE_DIR}/run.cmake)
     set_tests_properties(urt-${name} PROPERTIES SKIP_REGULAR_EXPRESSION "^SKIPPED")
   endforeach()
+  sevm_assemble(${CMAKE_CURRENT_BINARY_DIR}/libs/triple.sevm SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/libs/triple.sevmasm)
+  list(APPEND outputs ${CMAKE_CURRENT_BINARY_DIR}/libs/triple.sevm)
+  add_test(NAME urt-no-program COMMAND sevm-urt does-not-exist.sevm)
+  add_test(NAME urt-bad-option COMMAND sevm-urt --what)
+  set_tests_properties(urt-no-program urt-bad-option PROPERTIES PASS_REGULAR_EXPRESSION "sevm-urt: ")
+  add_test(NAME urt-sevm-path COMMAND ${CMAKE_COMMAND} -E env SEVM_PATH=${CMAKE_CURRENT_BINARY_DIR}/libs
+    ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt> -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/programs/library.sevmasm
+    -DPROGRAM=${CMAKE_CURRENT_BINARY_DIR}/library.sevm -DDIR=${CMAKE_CURRENT_BINARY_DIR}/run/sevm_path -DNO_OPTIONS=1
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/run.cmake)
   add_custom_target(urt_programs ALL DEPENDS ${outputs})
 endif()
 

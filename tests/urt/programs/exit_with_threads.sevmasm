@@ -1,0 +1,47 @@
+; Returning from main ends the process while others sleep, read and compute.
+; expect: exit 3
+symbols:
+extern func .check
+extern func .thread_create
+extern func .time_nanosleep
+extern func .io_pipe
+extern func .io_read
+extern func .io_write
+extern func .io_close
+data:
+align 8
+fds zero 8
+code:
+.main:
+sym $16 fds
+mov $16 $0
+call 1 $0 .io_pipe
+call 1 $0 .check
+sym $0 .sleeper
+set.int64 $1 0
+set.int64 $2 0
+call 3 $0 .thread_create
+sym $0 .reader
+call 3 $0 .thread_create
+sym $0 .runner
+call 3 $0 .thread_create
+set.int64 $0 50000000
+call 1 $0 .time_nanosleep
+load int32 $16 $0           ; the reader still uses it, which is allowed
+call 1 $0 .io_close
+call 1 $0 .check
+set.int64 $0 3
+ret $0
+.sleeper:
+set.int64 $0 60000000000
+call 1 $0 .time_nanosleep
+halt
+.reader:
+sym $16 fds
+load int32 $16 $0
+mov $16 $1
+set.int64 $2 1
+call 3 $0 .io_read
+halt
+.runner:
+jmp .runner

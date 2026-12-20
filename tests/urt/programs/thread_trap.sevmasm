@@ -1,0 +1,22 @@
+; A trap in one thread ends the process, though main waits for a lock.
+; expect: exit 134
+; err: SEVM_ERR_TRAP: integer division by zero
+; err: at thread_trap!work+0x10
+symbols:
+extern func .thread_create
+extern func .thread_sem_create
+extern func .thread_sem_wait
+code:
+.main:
+sym $0 .work
+set.int64 $1 0
+set.int64 $2 0
+call 3 $0 .thread_create
+set.int64 $0 0
+call 1 $0 .thread_sem_create
+call 1 $0 .thread_sem_wait
+ret $0
+.work:
+set.int32 $16 1
+math2 div int32 $16 $0 $16
+ret $16

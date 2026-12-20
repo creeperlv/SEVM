@@ -133,8 +133,12 @@ export .print
 export .print_line
 export .print_int
 export .print_error
+export .parse_int
+export .arg
+export .check
 data:
 newline x"0A"
+failed "syscall failed, errno:"
 code:
 .core_abi_version:
 syscall 0 $0 1 0x01
@@ -593,3 +597,65 @@ math2 sub uint64 $17 $19 $1
 call 2 $16 .print
 free $18
 ret $16
+
+; parse_int(ptr, len): an unsigned decimal number, or -1
+.parse_int:
+set.int64 $16 0
+set.int64 $17 -1
+jz $1 .parse_int_bad
+set.uint64 $18 1
+set.uint8 $19 48
+set.uint8 $20 10
+set.int64 $21 10
+.parse_int_next:
+load uint8 $0 $22
+math2 sub uint8 $22 $19 $22
+cmp lt uint8 $22 $20 $23
+jz $23 .parse_int_bad
+cvt uint8 int64 $22
+math2 mul int64 $16 $21 $16
+math2 add int64 $16 $22 $16
+math2 add memptr $0 $18 $0
+math2 sub uint64 $1 $18 $1
+jnz $1 .parse_int_next
+ret $16
+.parse_int_bad:
+ret $17
+
+; arg(i, out_len): the argument in a new block, or 0 if there is none
+.arg:
+mov $0 $16
+mov $1 $17
+set.int64 $1 0
+set.int64 $2 0
+call 3 $18 .core_arg_get
+set.int64 $19 0
+cmp lt int64 $18 $19 $20
+jnz $20 .arg_none
+store uint64 $17 $18
+alloc $18 $21
+mov $16 $0
+mov $21 $1
+mov $18 $2
+call 3 $0 .core_arg_get
+ret $21
+.arg_none:
+ret $19
+
+; check(result): the same value, but a negative one ends the program
+.check:
+set.int64 $16 0
+cmp lt int64 $0 $16 $17
+jnz $17 .check_failed
+ret $0
+.check_failed:
+math1 neg int64 $0 $18
+sym $0 failed
+set.uint64 $1 %failed
+call 2 $19 .print_error
+mov $18 $0
+call 1 $19 .print_int
+sym $0 failed
+set.uint64 $1 %failed
+call 2 $19 .core_panic
+halt
