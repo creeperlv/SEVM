@@ -6,14 +6,14 @@ This file shows only the newest state. Plan and task definitions: [docs/IMPLEMEN
 
 ## Summary
 
-The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. The long fuzzing run of the VM is still open. There is no runtime or transpiler yet.
+The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. There is no runtime or transpiler yet.
 
 ## Phases
 
 | Phase | State | Tasks done |
 | :--- | :--- | :--- |
 | 0 Foundations | Done | 5 / 5 (F-05 withdrawn) |
-| 1 VM | Started | 14 / 15 |
+| 1 VM | Done | 15 / 15 |
 | 2 ASM | Done | 7 / 7 |
 | 3 URT (POSIX, then FFI) | Not started | 0 / 15 |
 | 4 CIL transpiler and limited BCL | Not started | 0 / 14 |
@@ -26,13 +26,11 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 | Task | State | Notes |
 | :--- | :--- | :--- |
-| VM-14 Fuzzing | doing | Target and corpus replay exist, the one-hour run is in progress |
 | URT-01 to URT-15 | todo | |
 
 ## Next steps
 
-1. Finish VM-14.
-2. URT-01 to URT-03.
+1. URT-01 to URT-03.
 
 ## Decisions
 

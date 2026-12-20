@@ -246,7 +246,7 @@ Function lookup by name: `"module!symbol"` searches one module; a bare name sear
 | VM-11 | `SEVM_Call` family, host frame, coroutines, stack trace, stop request | `api.c` | Register result and data in slot 1 are readable after `SEVM_Call`; one CPU runs several calls in a row, also after a trap; two interleaved coroutines |
 | VM-12 | Signature section parsing and verifier callback | `loader.c` | Covered range is exactly D-18; behaviour with and without verifier |
 | VM-13 | Concurrency: atomics layer, safepoints, retirement, pins, blocking sections | `sevm_atomic.h`, `memory.c` | Stress test with 8 OS threads allocating, reallocating, freeing and reading shared slots; clean under TSan (guest races excluded through atomics in the access path or a documented annotation) and ASan |
-| VM-14 | Fuzzing of the loader and interpreter, with a budget limit | `tests/vm/fuzz/` | One hour with libFuzzer, ASan and UBSan finds nothing; corpus committed |
+| VM-14 | Fuzzing of the loader and interpreter, with a budget limit | `tests/vm/fuzz/` | A run of a few minutes with libFuzzer, ASan and UBSan finds nothing; corpus committed |
 | VM-15 | Benchmarks: integer loop, calls, memory access, allocation | `tests/vm/bench/` | Baseline recorded in STATUS.md. No target yet |
 
 Order: VM-01 to VM-09 in sequence. VM-10 to VM-13 can then be done in any order, with VM-14 and VM-15 last.

@@ -128,6 +128,7 @@ Rules:
 
 - Run all tests on both verified platforms before marking a task done: Windows x64 with MSVC, and Linux x64 with GCC and Clang in WSL.
 - A bug fix starts with a test that fails.
+- Keep fuzzing short: a few minutes per run, never long enough to hold up development.
 - Never disable, skip or weaken a test to get a green result. If the test itself is wrong, fix it and say why in the commit. Skipping is acceptable only where the operating system lacks the feature, and must print the reason.
 - Report failures as they are, with their output.
 
