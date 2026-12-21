@@ -1,0 +1,44 @@
+6.5 512 -8 1 -1 Infinity -Infinity NaN
+12 12 NaN 1 NaN 2 [object Object] 1,23 7
+1 7 6 -6 -2147483648 1 -1 2147483647 4294967295 0 -2147483648 3 1 -1
+true true true false true false true false false true true true
+number string undefined object object function symbol boolean undefined
+true true false false true undefined -3 16 0 12 1000 NaN true false
+a 0 b  2 undefined undefined undefined 5
+optional 
+binary a b c
+assign o k v
+call fn x y
+12 7 2 5
+[ 1, 22, 30 ] 2
+4
+6 number
+256 257 9 true false true false true
+4
+11 20
+set!
+a mid
+a2bcnull1,2 x
+y 2 ABC
+[object Object] T S 2
+3 4 0.30000000000000004 1e+21 1e-7 123456789012345680000 255 5 15 1000
+2147483648 -2147483649 -1 0 0.3333333333333333 10 5e-324 Infinity
+0 3 5
+3 [ 1, <1 empty item>, 3 ] [ <1 empty item> ] [ 1, undefined, 2 ]
+1 1 undefined 1 undefined 1
+3 b undefined 3 3
+0 0 0 true 0 true true false true false
+-0 -0 0 true 0 true true false true false
+1.5 1.5 1 false 1.5 false false false false true
+1 1 1 false 1 false false false false true
+ 0 0 true  true true false true false
+x NaN 0 false x false false false false false
+null 0 0 true null false false true true false
+undefined NaN 0 true undefined false false true false false
+true 1 1 false true false false false false true
+false 0 0 true false true true false true false
+NaN NaN 0 true NaN false false false false false
+Infinity Infinity 0 false Infinity false false false false true
+58926130
+[ 1, 2, [ 3, 4 ] ] 2
+b-131 false true true

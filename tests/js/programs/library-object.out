@@ -1,0 +1,48 @@
+[Number: 1] {} [String: 's'] true [ '1', 'b', 'a' ] [ 'x', 1, 2 ] [ [ '1', 'x' ], [ 'b', 1 ], [ 'a', 2 ] ] [ '1', 'b', 'a' ] [ Symbol(s) ] [ '0', '1' ] TypeError []
+{ '0': 'x', '1': 'y', b: 9, a: 2, Symbol(s): 3 } TypeError [Number: 1] { a: 1 } { g: 'got' }
+{ w: [Getter] } 1 1 2 true true false true false TypeError TypeError [Object: null prototype] {}
+{ value: 1, writable: false, enumerable: false, configurable: false } undefined TypeError true TypeError TypeError TypeError TypeError TypeError
+{
+  x: { value: 1, writable: false, enumerable: false, configurable: false },
+  p: { value: 'p', writable: true, enumerable: true, configurable: true },
+  q: {
+    get: [Function: get],
+    set: undefined,
+    enumerable: false,
+    configurable: true
+  }
+} { p: 'p' }
+now a getter undefined true
+TypeError: Cannot assign to read only property 'a' of object '#<Object>' TypeError: Cannot add property z, object is not extensible TypeError: Cannot delete property 'a' of #<Object> 3 true false true 5
+{ a: 2 } TypeError TypeError true false
+false TypeError true true TypeError
+{ a: 1, b: 2 } { k: 'v' } TypeError TypeError true false true
+1 true true undefined TypeError TypeError
+[Object: null prototype] { odd: [ 1, 3 ], even: [ 2 ] } Map(2) { 1 => [ 1, 3 ], 0 => [ 2 ] }
+[object Object] [object Null] [object Undefined] [object Number] [object Function] [object Map] [object Tag] {} [object Object]
+[ 1, 2, 3 ] [ null, 1, 2 ] [ undefined, undefined, undefined ] [ 0, 'al', undefined ] TypeError [ 1, 2, 3 ] 2 1 bound f TypeError undefined
+{ a: [ 1, 2 ] } true false { value: 'f', writable: false, enumerable: false, configurable: true } true true
+[Function: f] { extra: 1 } [ 'extra' ]
+Symbol(s) s undefined true k undefined TypeError TypeError TypeError true object Symbol(Symbol.iterator) TypeError true
+Map(4) { '1' => 'b', NaN => 'nan', 0 => 'zero', 'k' => 'v' } 4 a b nan zero undefined true true false true [ [ '1', 'b' ], [ NaN, 'nan' ], [ 0, 'zero' ], [ 'k', 'v' ] ] TypeError TypeError Map(0) {} TypeError TypeError
+b 1 true 1
+nan NaN true 1
+zero 0 true 1
+v k true 1
+Map(0) {} 0
+Set(4) { 1, NaN, 0, 5 } 4 true true true [ [ 1, 1 ], [ NaN, NaN ], [ 0, 0 ], [ 5, 5 ] ] [ 1, NaN, 0, 5 ] true Set(4) { 'h', 'e', 'l', 'o' }
+2000 3000000 2999 2998
+[ 0, 1, 2, 3 ] undefined
+true function undefined { value: NaN, writable: false, enumerable: false, configurable: false }
+5 number
+undefined
+124750 250 499 undefined key7
+[ '2', '10', '-1', '01', 'a', 'z' ] {"2":1,"10":1,"-1":1,"01":1,"a":1,"z":2}
+string default NaN true TypeError TypeError TypeError
+true false
+[ 'a', { b: 1 } ] {
+  get: [Function: get a],
+  set: undefined,
+  enumerable: true,
+  configurable: true
+} true

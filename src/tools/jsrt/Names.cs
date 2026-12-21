@@ -62,6 +62,7 @@ namespace Js
         [SevmTagged] public static ulong ToPrimitive;
         [SevmTagged] public static ulong ToStringTag;
         [SevmTagged] public static ulong Species;
+        [SevmTagged] public static ulong Spreadable;
         /// <summary>In an object that is a prototype: the shape of objects without properties that have it.</summary>
         [SevmTagged] public static ulong Root;
 
@@ -131,6 +132,7 @@ namespace Js
             AsyncIterator = NewSymbol(Rt.Atom("Symbol.asyncIterator"), false);
             HasInstance = NewSymbol(Rt.Atom("Symbol.hasInstance"), false);
             ToPrimitive = NewSymbol(Rt.Atom("Symbol.toPrimitive"), false);
+            Spreadable = NewSymbol(Rt.Atom("Symbol.isConcatSpreadable"), false);
             ToStringTag = NewSymbol(Rt.Atom("Symbol.toStringTag"), false);
             Species = NewSymbol(Rt.Atom("Symbol.species"), false);
             Root = NewSymbol(Rt.Undefined, true);

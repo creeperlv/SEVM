@@ -1,0 +1,70 @@
+got A
+got B
+fin
+{ value: 1, done: false } { value: 2, done: false } { value: 'f', done: false } { value: 'end', done: true } { value: undefined, done: true }
+got undefined
+caught T
+fin
+{ value: 'c', done: false } { value: 'f', done: false } { value: 'end', done: true } { value: undefined, done: true }
+got undefined
+fin
+{ value: 'f', done: false } { value: 'R', done: true } { value: undefined, done: true }
+{ value: 5, done: true } { value: undefined, done: true }
+early
+{ value: undefined, done: true }
+[
+  0, 1,  1,  2,  3,
+  5, 8, 13, 21, 34
+]
+inner got undefined
+inner done
+r result
+[ 'i1', 'i2', 7, 8, 'a', 'b' ]
+inner got X
+inner done
+{ value: 'i2', done: false } { value: 'early', done: true } { value: undefined, done: true }
+inner done
+boom
+[ 1, 2, 3, 4, 6 ]
+0
+1
+return called
+return called
+err0
+return called
+return called
+return called
+return called
+0 [ 0, 1, 2 ] 2
+from return
+body wins
+TypeError
+[ [ 1, 1, [ 3, 4 ] ], 4, true ]
+[ 5 ] [object Generator] GeneratorFunction
+[ 0, 'f0', 'f1', 2, 'f2' ]
+[
+  3,    13,   5,
+  '1a', '1b', '2a',
+  '2b'
+]
+a 1
+b 2
+c 3
+[ 'b', 'c' ] [ 2, 3 ] [ [ 'b', 2 ], [ 'c', 3 ] ] [ [ 0, 5 ], [ 1, 6 ] ] [ 0, 1 ]
+[ 2, 3 ] true { value: undefined, done: true }
+[ 1, 2, 3, 11, 12 ]
+a 1
+😀 2
+b 1
+TypeError Generator is already running
+11
+0
+1
+b
+a
+0
+1
+own
+inh
+a
+c

@@ -1,0 +1,42 @@
+helper runs
+base runs with a helper
+geometry runs 0
+first runs, before the module last
+last runs
+main runs 0 0
+3 3 3 0
+own base Own true true false base Square true
+16 25 local 4
+{ from: 'main' } true
+over the border true true
+TypeError
+[Module: null prototype] {
+  Base: [class Base],
+  counter: 3,
+  gen: [GeneratorFunction: gen],
+  increase: [Function: increase],
+  isBase: [Function: isBase],
+  later: [AsyncFunction: later],
+  make: [Function: make],
+  shared: Map(1) { 'k' => { from: 'main' } },
+  symbol: Symbol(shared),
+  thrower: [Function: thrower]
+} [
+  'Base',     'Square',
+  'all',      'baseCounter',
+  'count',    'counter',
+  'default',  'gen',
+  'increase', 'isBase',
+  'later',    'make',
+  'more',     'shared',
+  'square',   'symbol',
+  'thrower',  'total'
+]
+11 12 12 [ 3, 2, 1 ]
+true true true
+true true 3 3 last
+4 4 4 4
+later 5
+lazy runs
+loads runs
+lazy

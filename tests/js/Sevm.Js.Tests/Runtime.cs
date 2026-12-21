@@ -33,7 +33,7 @@ public sealed class Runtime : IDisposable
     private static byte[] Translate(bool stressed)
     {
         string path = typeof(Runtime).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().First(a => a.Key == "Runtime").Value!;
-        var diagnostics = new Diagnostics();
+        var diagnostics = new Cil.Diagnostics();
         var file = Cil.Program.Translate(path, diagnostics, true, stressed);
         Assert.True(file != null, string.Join("\n", diagnostics.Errors));
         file!.Name = "jsrt";

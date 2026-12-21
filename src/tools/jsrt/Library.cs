@@ -559,6 +559,17 @@ namespace Js
             Append(p, Names.HasInstance, 0, FunctionHasInstance);
             AsyncFunctionProto = NewProto(FunctionProto);
             Tag(AsyncFunctionProto, "AsyncFunction");
+            KindConstructor("AsyncFunction", AsyncFunctionProto);
+        }
+
+        /* The constructors that programs find only through a function. */
+        private static void KindConstructor(string name, ulong proto)
+        {
+            Fn f = NewMany(Atom(name), (ulong)(delegate*<ulong, ulong, uint, Value[], ulong>)&FunctionConstructor, 1);
+            f.Type |= FnType.Constructor;
+            Complete(f);
+            Append(f, Names.Prototype, 0, proto);
+            Append(AsObj(proto << 32), Names.Constructor, Attr.Configurable, Of(f));
         }
 
         private static ulong FunctionConstructor(ulong f, ulong self, uint argc, Value[] a) =>
@@ -769,6 +780,7 @@ namespace Js
             Constant(c, "toPrimitive", Names.ToPrimitive);
             Constant(c, "toStringTag", Names.ToStringTag);
             Constant(c, "species", Names.Species);
+            Constant(c, "isConcatSpreadable", Names.Spreadable);
             Method(SymbolProto, "toString", &SymbolToString, 0);
             Method(SymbolProto, "valueOf", &SymbolValueOf, 0);
             Getter_(SymbolProto, Atom("description"), &SymbolDescription);
@@ -913,6 +925,7 @@ namespace Js
             Method(GeneratorProto, "throw", &GeneratorThrow, 1);
             Tag(GeneratorProto, "Generator");
             Tag(GeneratorFunctionProto, "GeneratorFunction");
+            KindConstructor("GeneratorFunction", GeneratorFunctionProto);
             Append(AsObj(GeneratorFunctionProto << 32), Names.Prototype, Attr.Configurable, GeneratorProto);
             Append(AsObj(GeneratorProto << 32), Names.Constructor, Attr.Configurable, GeneratorFunctionProto);
 
@@ -923,6 +936,7 @@ namespace Js
             Method(AsyncGeneratorProto, "throw", &AsyncGeneratorThrow, 1);
             Tag(AsyncGeneratorProto, "AsyncGenerator");
             Tag(AsyncGeneratorFunctionProto, "AsyncGeneratorFunction");
+            KindConstructor("AsyncGeneratorFunction", AsyncGeneratorFunctionProto);
             Append(AsObj(AsyncGeneratorFunctionProto << 32), Names.Prototype, Attr.Configurable, AsyncGeneratorProto);
             Append(AsObj(AsyncGeneratorProto << 32), Names.Constructor, Attr.Configurable, AsyncGeneratorFunctionProto);
         }

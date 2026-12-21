@@ -21,6 +21,7 @@ namespace Js
             ManyMethod(p, "concat", &StringConcat, 1);
             Method(p, "endsWith", &StringEndsWith, 1);
             Method(p, "includes", &StringIncludes, 1);
+            Method(p, "localeCompare", &StringLocaleCompare, 1);
             Method(p, "indexOf", &StringIndexOf, 1);
             Method(p, "lastIndexOf", &StringLastIndexOf, 1);
             Method(p, "padEnd", &StringPadEnd, 1);
@@ -34,8 +35,10 @@ namespace Js
             Method(p, "substr", &StringSubstr, 2);
             Method(p, "substring", &StringSubstring, 2);
             Method(p, "toLowerCase", &StringToLowerCase, 0);
+            Method(p, "toLocaleLowerCase", &StringToLowerCase, 0);
             Method(p, "toString", &StringToString, 0);
             Method(p, "toUpperCase", &StringToUpperCase, 0);
+            Method(p, "toLocaleUpperCase", &StringToUpperCase, 0);
             Method(p, "trim", &StringTrim, 0);
             Method(p, "trimEnd", &StringTrimEnd, 0);
             Method(p, "trimStart", &StringTrimStart, 0);
@@ -223,6 +226,19 @@ namespace Js
         private static ulong StringStartsWith(ulong self, ulong w, ulong at, ulong c) => Test(self, w, at, "startsWith", Starts);
         private static ulong StringEndsWith(ulong self, ulong w, ulong at, ulong c) => Test(self, w, at, "endsWith", Ends);
         private static ulong StringIncludes(ulong self, ulong w, ulong at, ulong c) => Test(self, w, at, "includes", Contains);
+
+        /* The standard leaves the order open. This one is that of `<`. */
+        private static ulong StringLocaleCompare(ulong self, ulong that, ulong b, ulong c)
+        {
+            Str s = ThisText(self, "localeCompare");
+            if (s == null)
+                return Exception;
+            that = ToStringOf(that);
+            if (that == Exception)
+                return that;
+            int order = Compare(s, Flat(AsStr(that << 32)));
+            return Of(order < 0 ? -1 : order > 0 ? 1 : 0);
+        }
 
         /* ---- Parts --------------------------------------------------------- */
 

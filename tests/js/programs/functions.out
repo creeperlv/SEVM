@@ -1,0 +1,63 @@
+42 undefined undefined
+2432902008176640000 7.257415615307994e+306 17711 15
+true true false
+2 -1
+[ 0, 1, 2 ] [ 1, 2, 3 ]
+[ 3, 3, 3 ]
+[ 2, 6, 12, 'a', 'b' ]
+2
+1
+10 abcd
+[ 1, 2, 3, 4, 5, 5 ] [ 1, 2, 9, 8, 7, 7 ] 1
+1,2,3,4,5,6,7,8,9,10,11,12,13,14 1,2,,,,,,,,,,,, 0,1,2,3,4,5,6,7,8,9,10,11,12,13
+[ undefined, 0, [] ] [ 1, 0, [] ] [ 1, 2, [ 2, 3 ] ] [
+  0,
+  14,
+  [
+     1,  2, 3,  4,  5,  6,
+     7,  8, 9, 10, 11, 12,
+    13, 14
+  ]
+]
+[ undefined, [] ] [ 12, [ 13, 14, 15 ] ]
+[ 1, 2, [ 9, 2 ], 'object' ] [ undefined, 0, [], 'object' ]
+[ 1, 1, [], 1 ] [ 1, 4, [ 3, 4 ], 4 ]
+undefined 5 s { q: 1 }
+[ 'obj' ] undefined
+[ 1, 2, 3 ] bound many 13
+Point { x: 3, y: 4 } 7 true true true
+{ other: 1 } false
+Prim { a: 1 }
+5   hoisted
+named arrow dflt m k x1
+TypeError
+in block
+ReferenceError: Cannot access 'tdz' before initialization
+ReferenceError: Cannot access 'constant' before initialization
+Cannot access 'z' before initialization
+one,two two default,s s default,s default,s
+0 0
+1 0
+in
+w 2
+w 4
+0
+0 10
+3 8
+1000
+TypeError true
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+ReferenceError
+ReferenceError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError

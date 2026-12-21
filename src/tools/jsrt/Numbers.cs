@@ -350,8 +350,8 @@ namespace Js
 
         private static uint DigitChar(int d) => (uint)(d < 10 ? '0' + d : 'a' + d - 10);
 
-        /// <summary>Number.prototype.toString with a radix. The standard leaves the digits of fractions open; this is the
-        /// algorithm of V8, which stops as soon as the number is clear.</summary>
+        /// <summary>Number.prototype.toString with a radix. The standard leaves the digits of fractions open; this is close to
+        /// the algorithm of V8, which stops as soon as the number is clear.</summary>
         public static ulong ToRadix(double v, int radix)
         {
             if (radix == 10 || !IsFinite(v))

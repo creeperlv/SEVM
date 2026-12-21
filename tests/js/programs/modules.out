@@ -1,0 +1,50 @@
+b runs
+log: a runs
+star2 runs
+all runs
+effect runs
+odd runs true function
+ReferenceError: Cannot access 'start' before initialization
+even runs even started
+main runs
+4 1 renamed value 9
+2 2 2
+TypeError
+TypeError
+TypeError
+[Module: null prototype] {
+  Shape: [class Shape],
+  count: 2,
+  default: [Function: twice],
+  p1: 1,
+  p3: 3,
+  renamed: 'renamed value',
+  up: [Function: up]
+} [
+  'a string name',
+  'count',
+  'fromB',
+  'log',
+  'nested',
+  'star2',
+  'viaStar'
+] true true false undefined Module false
+object null { value: 2, writable: true, enumerable: true, configurable: false } [ 'function', [ 'Shape', 'count', 'default', 'p1', 'p3', 'renamed' ] ]
+b star 2 strange anonymous 7 default [ 'x', 2 ] b
+true even started
+Shape
+count
+default
+p1
+p3
+renamed
+up
+after import()
+late runs
+late sees 2
+late 1 [Module: null prototype] { default: 1, late: 'late' }
+true
+fails runs
+failed: no module
+again: no module
+true 2

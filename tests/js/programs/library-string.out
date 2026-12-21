@@ -1,0 +1,45 @@
+ null 12 Symbol(q) 1,2 [String: 'ab'] 2 object true
+AB A😀 RangeError RangeError a\n1 a1b2c
+c undefined b  a 98 NaN 128512 56832 undefined a1nullb
+true true true true true false true false true
+2 5 3 -1 0 5 2 3 0 4
+-1 1 0 false [ 'C', 'a', 'b' ] 1
+007   7 abc 7xyxyx| 7 aaa  RangeError RangeError abab 0
+a-bXc a-b-c a[X1aXb]b aX$ab$1b _abc _a_b_c_ ba x aundefinedc
+bc ef  abcdef abc bc ab ef bcd de
+[ 'a', 'b', 'c' ] [ 'a', 'b' ] [ 'a', 'b', 'c' ] [ 'abc' ] [ '' ] [] [ 'a,b' ] [ 'a', '', 'b' ] [ 'a', 'b' ] [] [ '', 'a', '' ]
+äöß ÄÖSS 2 ας FI HELLO WORLD ǆ ÉА
+|a b| |a | | a| 3
+[ 'a', '\ud83d', '\ude00', 'b' ] [ 'a', '😀', 'b' ] x x TypeError TypeError 12 12
+1000 012345678901 9 true 9
+nmlkjihgfedcbazyxwvutsrqponmlk 300
+abЖcd 5 1046 ABЖCD true true
+1 2 true 1
+true true true true true true true false
+"" 0 NaN NaN
+" " 0 NaN NaN
+"0" 0 0 0
+"-0" -0 -0 -0
+"1" 1 1 1
+"+1" 1 1 1
+"1." 1 1 1
+".5" 0.5 0.5 NaN
+"." NaN NaN NaN
+"1e" NaN 1 1
+"1e5" 100000 100000 1
+"1e+5" 100000 100000 1
+"1_0" NaN 1 1
+"0x1F" 31 0 31
+"0b11" 3 0 0
+"0o7" 7 0 0
+"-0x1" NaN -0 -1
+"Infinity" Infinity Infinity NaN
+"-Infinity" -Infinity -Infinity NaN
+"infinity" NaN NaN NaN
+"1 2" NaN 1 1
+"\n1\t" 1 1 1
+"NaN" NaN NaN NaN
+"١" NaN NaN NaN
+"12px" NaN 12 12
+"1e1000" Infinity Infinity 1
+"0.1e-400" 0 0 0

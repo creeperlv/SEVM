@@ -1,0 +1,21 @@
+// String: each function, with usual and unusual arguments.
+const n = f => { try { return f(); } catch (e) { return e.name; } };
+console.log(String(), String(null), String(12), String(Symbol("q")), String([1, [2]]), new String("ab"), new String("ab").length, typeof new String(""), Object("x") == "x");
+console.log(String.fromCharCode(65, 0x1F600, 65536 + 66), String.fromCodePoint(65, 0x1F600), n(() => String.fromCodePoint(-1)), n(() => String.fromCodePoint(1.5)), String.raw`a\n${1}`, String.raw({ raw: "abc" }, 1, 2, 3));
+console.log("abc".at(-1), "abc".at(5), "abc".charAt(1), "abc".charAt(9), "abc".charAt(), "abc".charCodeAt(1), "abc".charCodeAt(9), "😀".codePointAt(0), "😀".codePointAt(1), "a".codePointAt(3), "a".concat(1, null, "b"));
+console.log("hello".endsWith("lo"), "hello".endsWith("l", 4), "hello".endsWith(""), "hello".startsWith("he"), "hello".startsWith("l", 2), "hello".startsWith("lo", -5), "hello".includes("ell"), "hello".includes("h", 1), "undefined".includes());
+console.log("abcabc".indexOf("c"), "abcabc".indexOf("c", 3), "abc".indexOf("", 10), "abc".indexOf("z"), "abc".indexOf("a", -5), "abcabc".lastIndexOf("c"), "abcabc".lastIndexOf("c", 4), "abc".lastIndexOf(""), "abcabc".lastIndexOf("a", -1), "abcabc".lastIndexOf("b", NaN));
+console.log("a".localeCompare("b"), "b".localeCompare("a"), "a".localeCompare("a"), "a" < "B", ["b", "a", "C"].sort(), "b" .localeCompare("abc"));
+console.log("7".padStart(3, "0"), "7".padStart(3), "abc".padStart(2), "7".padEnd(6, "xy") + "|", "7".padEnd(3, ""), "a".repeat(3), "a".repeat(0), n(() => "a".repeat(-1)), n(() => "a".repeat(Infinity)), "ab".repeat(2.9), "".repeat(1e9).length);
+console.log("aXbXc".replace("X", "-"), "aXbXc".replaceAll("X", "-"), "aXb".replace("X", (m, i, s) => `[${m}${i}${s}]`), "aXb".replace("X", "$&$$$`$'$1"), "abc".replace("", "_"), "abc".replaceAll("", "_"), "aaa".replaceAll("aa", "b"), "x".replace("y", "z"), "abc".replaceAll("b", () => undefined));
+console.log("abcdef".slice(1, 3), "abcdef".slice(-2), "abcdef".slice(4, 2), "abcdef".slice(), "abcdef".slice(NaN, "3"), "abcdef".substring(3, 1), "abcdef".substring(-1, 2), "abcdef".substring(4), "abcdef".substr(1, 3), "abcdef".substr(-3, 2));
+console.log("a,b,c".split(","), "a,b,c".split(",", 2), "abc".split(""), "abc".split(), "".split(","), "".split(""), "a,b".split("x"), "a--b".split("-"), "abc".split("", 2), "a,b".split(",", 0), ",a,".split(","));
+console.log("ÄÖß".toLowerCase(), "äöß".toUpperCase(), "İ".toLowerCase().length, "ΑΣ".toLowerCase(), "ﬁ".toUpperCase(), "Hello World".toUpperCase(), "Ǆ".toLowerCase(), "éА".toLocaleUpperCase());
+console.log("|" + "  \t\n a b \u00a0\ufeff ".trim() + "|", "|" + "  a ".trimStart() + "|", "|" + " a  ".trimEnd() + "|", "a\u200bb".trim().length);
+console.log("a😀b".split(""), [..."a😀b"], "x".valueOf(), "x".toString(), n(() => String.prototype.toString.call(1)), n(() => String.prototype.trim.call(null)), String.prototype.trim.call(12), String.prototype.concat.call(1, 2));
+let built = ""; for (let i = 0; i < 1000; i++) built += i % 10; console.log(built.length, built.slice(0, 12), built[999], built === built.split("").join(""), built.indexOf("9012"));
+let pre = ""; for (let i = 0; i < 300; i++) pre = String.fromCharCode(97 + i % 26) + pre; console.log(pre.slice(0, 30), pre.length);
+let wide = "ab"; wide += "\u0416"; wide += "cd"; console.log(wide, wide.length, wide.charCodeAt(2), wide.toUpperCase(), wide.slice(3) === "cd", wide.slice(0, 2) === "ab");
+const o = {}; o["a" + "b"] = 1; o[wide.slice(3)] = 2; console.log(o.ab, o.cd, "ab" in o, { ["x".repeat(3)]: 1 }.xxx);
+console.log("a" < "b", "a" < "aa", "Z" < "a", "\uffff" > "\u{10000}", "" < "a", "10" < "9", "abc" === "ab" + "c", "é" === "e\u0301");
+for (const s of ["", " ", "0", "-0", "1", "+1", "1.", ".5", ".", "1e", "1e5", "1e+5", "1_0", "0x1F", "0b11", "0o7", "-0x1", "Infinity", "-Infinity", "infinity", "1 2", "\n1\t", "NaN", "١", "12px", "1e1000", "0.1e-400"]) console.log(JSON.stringify(s), Number(s), parseFloat(s), parseInt(s));

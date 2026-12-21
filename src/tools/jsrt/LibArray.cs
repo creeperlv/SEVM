@@ -634,7 +634,15 @@ namespace Js
             for (int k = -1; k < (int)argc; k++)
             {
                 ulong e = k < 0 ? self : a[k].V;
-                if (!IsObject(e) || AsObj(e << 32).Kind != Kind.Array)
+                bool spread = false;
+                if (IsObject(e))
+                {
+                    ulong wanted = Get(e, Names.Spreadable);
+                    if (wanted == Exception)
+                        return wanted;
+                    spread = wanted == Undefined ? AsObj(e << 32).Kind == Kind.Array : Truthy(wanted);
+                }
+                if (!spread)
                 {
                     if (Put(result, n++, e) == Exception)
                         return Exception;

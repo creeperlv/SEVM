@@ -1,0 +1,23 @@
+// Number, Math and the global number functions.
+const n = f => { try { return f(); } catch (e) { return e.name; } };
+const values = [0, -0, 1, -1, 0.5, 1.005, 123.456, 1e21, 1.5e-7, 255, 1e100, 123456789.987, NaN, Infinity, -Infinity, 0.000001, 4.35, 2 ** 53, 1.45, 0.1, 99.995];
+for (const v of values) {
+    console.log(v, v.toFixed(2), v.toFixed(), v.toExponential(), v.toExponential(3), v.toPrecision(3), v.toPrecision(), v.toPrecision(21), v.toString(2).slice(0, 40), v.toString(Math.abs(v) < 2 ** 53 ? 36 : 32), v.toString(16));
+    console.log(Number.isInteger(v), Number.isSafeInteger(v), Number.isFinite(v), Number.isNaN(v), isNaN(v), isFinite(v), Math.sign(v), Math.trunc(v), Math.round(v), Math.floor(v), Math.ceil(v), Math.abs(v), Math.fround(v), Math.clz32(v), v | 0, v >>> 0);
+}
+console.log(n(() => (1).toFixed(101)), n(() => (1).toFixed(-1)), n(() => (1).toPrecision(0)), n(() => (1).toPrecision(101)), n(() => (1).toString(1)), n(() => (1).toString(37)), n(() => (1).toExponential(-1)), (1).toString(undefined), (0.1).toFixed(20), (1e21).toFixed(2), (25).toString(36), (-255).toString(16), (0.5).toString(2), (1 / 3).toString(3));
+console.log(Number(), Number(null), Number(undefined), Number(true), Number([]), Number([5]), Number([1, 2]), Number({}), Number(new Number(3)), n(() => Number(Symbol())), new Number(5), typeof new Number(5), new Number(5) + 1, Number.prototype.valueOf.call(new Number(2)), n(() => Number.prototype.valueOf.call("2")));
+console.log(Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER, Number.EPSILON, Number.MAX_VALUE, Number.MIN_VALUE, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN, Number.parseFloat === parseFloat, Number.parseInt === parseInt);
+console.log(parseInt("12px"), parseInt("0x1f"), parseInt("z", 36), parseInt("101", 2), parseInt("9", 8), parseInt(""), parseInt("-42"), parseInt("  7"), parseInt("1e3"), parseInt(1e21), parseInt("5", 1), parseInt("5", 0), parseInt("5", 37), parseInt("0x10", 16), parseInt("0x10", 10), parseInt("123456789012345678901234567890"), parseInt(null, 36), parseInt("-0"), parseInt("11", "2"));
+console.log(parseFloat("3.14abc"), parseFloat(".5."), parseFloat("-.5e-3x"), parseFloat("1e"), parseFloat("  -Infinityx"), parseFloat("+"), parseFloat("0x10"), parseFloat("1e400"), parseFloat("-0"));
+console.log(isNaN("x"), isNaN("1"), isFinite("1"), isFinite(null), isNaN(undefined), Number.isNaN("x"), Number.isInteger("1"), Number.isInteger(5.0));
+console.log(Math.max(), Math.min(), Math.max(1, "3", 2), Math.max(1, NaN), Math.min(0, -0), Object.is(Math.max(-0, 0), 0), Math.max(...[1, 2, 3]), Math.min(1, undefined), Math.max("a"));
+console.log(Math.round(0.5), Math.round(-0.5), Math.round(1.5), Math.round(2.5), Math.round(-1.5), Math.round(0.49999999999999994), Math.round(-0.2), Math.round(2 ** 52 + 1), Math.trunc(-0.9), Math.sign(-0), Math.sign("-3"), Math.cbrt(27), Math.hypot(3, 4), Math.hypot(), Math.hypot(NaN, Infinity), Math.imul(0xffffffff, 5), Math.imul(2 ** 31, 2), Math.clz32(1), Math.clz32(0));
+console.log(Math.sqrt(16), Math.sqrt(-1), Math.pow(2, 10), Math.pow(NaN, 0), Math.pow(1, Infinity), 2 ** -1, (-8) ** (1 / 3), Math.pow(-0, -1), Math.pow(0, 0), Math.exp(0), Math.expm1(0), Math.log(1), Math.log(0), Math.log(-1), Math.log2(8), Math.log10(1000), Math.log1p(0), Math.atan2(0, -0), Math.atan2(1, 1), Math.sin(0), Math.cos(0), Math.tan(0), Math.asin(2), Math.acos(1), Math.atan(Infinity), Math.sinh(0), Math.cosh(0), Math.tanh(Infinity), Math.asinh(0), Math.acosh(1), Math.atanh(1));
+const near = (a, b) => Math.abs(a - b) <= Math.abs(b) * 4e-16;
+console.log(near(Math.sin(1), 0.8414709848078965), near(Math.cos(1), 0.5403023058681398), near(Math.tan(1), 1.5574077246549023), near(Math.exp(1), Math.E), near(Math.log(10), Math.LN10), near(Math.asin(0.5), 0.5235987755982989), near(Math.sinh(1), 1.1752011936438014), near(Math.expm1(1e-10), 1.00000000005e-10), near(Math.log1p(1e-10), 9.9999999995e-11), near(Math.cbrt(2), 1.2599210498948732), near(Math.atanh(0.5), 0.5493061443340548));
+console.log(Math.PI, Math.E, Math.LN2, Math.LN10, Math.LOG2E, Math.LOG10E, Math.SQRT2, Math.SQRT1_2, Math[Symbol.toStringTag]);
+const r = Math.random(); console.log(r >= 0 && r < 1, r !== Math.random());
+console.log(0.1 * 3, 1 / 3, 2 / 3, 1e16, 123456789012345680, 1.7976931348623157e308, 5e-324, 4.9406564584124654e-324, 9007199254740993, 0.1 + 0.7, 100 * 1.1, 1e-5, 0.00001234, 1.0000000000000002);
+console.log(new Boolean(false) ? 1 : 2, Boolean(""), Boolean([]), Boolean(new Boolean(false)), true.toString(), new Boolean(true), n(() => Boolean.prototype.valueOf.call(1)), true + 1);
+let sum = 0; for (let i = 0; i < 10000; i++) sum += i / 7; console.log(sum);

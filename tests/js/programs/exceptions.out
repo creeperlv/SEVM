@@ -1,0 +1,30 @@
+ret
+t1 try,ret,fin
+finally
+caught 1
+t3 f
+end
+t4 0,f0,f1,2,f2,f3
+t5 first,inner,no binding,last
+t6 1:1,i,o,i,o,2:1,i,o,i,o,i,o
+1
+t7 inner,outer
+0
+after
+t10 b,a
+yes
+TypeErrorx
+t13 0,1,2,3,deep
+32 [ 0, 1, 2 ]
+MyError mine 7 true true MyError: mine
+why outer [] false
+[ 1, 2 ] true no new N: M
+EvalError: m EvalError true true
+RangeError: m RangeError true true
+ReferenceError: m ReferenceError true true
+SyntaxError: m SyntaxError true true
+TypeError: m TypeError true true
+URIError: m URIError true true
+12
+[ 10, 2 ]
+2

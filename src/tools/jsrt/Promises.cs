@@ -37,6 +37,12 @@ namespace Js
         public Gen Generator;
     }
 
+    /// <summary>A normal iterator for asynchronous code.</summary>
+    public class Wrapper : Obj
+    {
+        public Iteration Inner;
+    }
+
     public class Job
     {
         public Reaction Reaction;
@@ -317,6 +323,25 @@ namespace Js
             }
         }
 
+        /// <summary>import(): a promise. The code of the module runs as a job: ulong Load().</summary>
+        [SevmExport("js_import", Direct = true)]
+        public static ulong Import(MemPtr load)
+        {
+            Fn f = NewRaw(Empty, (ulong)(delegate*<ulong, ulong, uint, ulong>)&LoadModule, 0);
+            f.Extra = Of((ulong)load >> 32);
+            f.Fields = Of((uint)(ulong)load);
+            Promise start = NewPromise();
+            Resolve(start, Of(f));
+            Reaction r = new Reaction();
+            r.OnFulfilled = Of(f);
+            r.Derived = NewPromise();
+            Then(start, r);
+            return Of(r.Derived);
+        }
+
+        private static ulong LoadModule(ulong f, ulong self, uint argc) =>
+            ((delegate*<ulong>)((ulong)MathOps.DoubleOf(AsFn(f << 32).Extra) << 32 | (ulong)MathOps.DoubleOf(AsFn(f << 32).Fields)))();
+
         /* ---- Asynchronous generators --------------------------------------- */
 
         private static ulong Enqueue(ulong self, int mode, ulong value)
@@ -429,7 +454,7 @@ namespace Js
 
         /* ---- for await ----------------------------------------------------- */
 
-        /// <summary>Starts an asynchronous iteration. For an object that has only a normal one, results wait here.</summary>
+        /// <summary>Starts an asynchronous iteration.</summary>
         [SevmExport("js_async_iterate", Direct = true)]
         public static ulong AsyncIterate(ulong v)
         {
@@ -439,10 +464,7 @@ namespace Js
             if (IsNullish(method))
             {
                 Iteration normal = Iterate(v);
-                if (normal == null)
-                    return Exception;
-                normal.Source = True; /* its values can be promises */
-                return OfBlock(normal);
+                return normal == null ? Exception : OfBlock(IterationOf(Of(NewWrapper(normal))));
             }
             if (!IsCallable(method))
                 return Throw(TypeError, DisplayValue(v) + " is not async iterable");
@@ -453,15 +475,114 @@ namespace Js
             return it == null ? Exception : OfBlock(it);
         }
 
-        private static bool IsSyncSource(Iteration it) => it.Source == True;
+        /* An asynchronous iterator around a normal one: each result waits for its value. */
+        [SevmTagged] private static ulong wrapperProto;
+        [SevmReinterpret] private static extern Wrapper AsWrapper(ulong pointer);
+
+        private static Wrapper NewWrapper(Iteration inner)
+        {
+            if (wrapperProto == 0)
+            {
+                wrapperProto = NewProto(AsyncIteratorProto);
+                Method(wrapperProto, "next", &WrapperNext, 1);
+                Method(wrapperProto, "return", &WrapperReturn, 1);
+                Method(wrapperProto, "throw", &WrapperThrow, 1);
+            }
+            Wrapper w = new Wrapper();
+            w.Shape = RootOf(wrapperProto);
+            w.Inner = inner;
+            return w;
+        }
+
+        private static ulong Failed()
+        {
+            Promise p = NewPromise();
+            Reject(p, Catch());
+            return Of(p);
+        }
+
+        private static ulong WrapperNext(ulong self, ulong v, ulong b, ulong c)
+        {
+            Iteration it = AsWrapper(self << 32).Inner;
+            return WaitForValue(it, IsCallable(it.NextMethod) ? Call1(it.NextMethod, it.Iterator, v) : Throw(TypeError, Display(it.NextMethod) + " is not a function"), true);
+        }
+
+        private static ulong WrapperReturn(ulong self, ulong v, ulong b, ulong c)
+        {
+            Iteration it = AsWrapper(self << 32).Inner;
+            ulong f = Get(it.Iterator, Names.Return);
+            if (f != Exception && IsNullish(f))
+            {
+                Promise p = NewPromise();
+                Resolve(p, Result(v, true));
+                return Of(p);
+            }
+            return WaitForValue(it, f == Exception ? f : Call1(f, it.Iterator, v), false);
+        }
+
+        private static ulong WrapperThrow(ulong self, ulong v, ulong b, ulong c)
+        {
+            Iteration it = AsWrapper(self << 32).Inner;
+            ulong f = Get(it.Iterator, Names.Throw);
+            if (f != Exception && IsNullish(f))
+            {
+                if (Close(it) != Exception)
+                    Throw(TypeError, "The iterator does not provide a 'throw' method");
+                return Failed();
+            }
+            return WaitForValue(it, f == Exception ? f : Call1(f, it.Iterator, v), true);
+        }
+
+        private static ulong WaitForValue(Iteration it, ulong r, bool closes)
+        {
+            if (r == Exception)
+                return Failed();
+            if (!IsObject(r))
+            {
+                Throw(TypeError, "Iterator result " + Display(r) + " is not an object");
+                return Failed();
+            }
+            ulong done = Get(r, Names.Done);
+            ulong value = done == Exception ? done : Get(r, Names.Value);
+            if (value == Exception)
+                return Failed();
+            bool ended = Truthy(done);
+            Promise p = PromiseFor(value);
+            if (p == null)
+            {
+                if (!ended && closes)
+                    CloseQuietly(it);
+                return Failed();
+            }
+            Reaction reaction = new Reaction();
+            reaction.Derived = NewPromise();
+            Fn ready = NewRaw(Empty, (ulong)(delegate*<ulong, ulong, uint, ulong, ulong>)&ValueReady, 1);
+            ready.Extra = ended ? True : False;
+            reaction.OnFulfilled = Of(ready);
+            if (!ended && closes)
+            {
+                Fn failed = NewRaw(Empty, (ulong)(delegate*<ulong, ulong, uint, ulong, ulong>)&ValueFailed, 1);
+                failed.Extra = OfBlock(it);
+                reaction.OnRejected = Of(failed);
+            }
+            Then(p, reaction);
+            return Of(reaction.Derived);
+        }
+
+        private static ulong ValueReady(ulong f, ulong self, uint argc, ulong value) => Result(value, AsFn(f << 32).Extra == True);
+
+        private static ulong ValueFailed(ulong f, ulong self, uint argc, ulong error)
+        {
+            Throw(error);
+            CloseQuietly(AsIteration(AsFn(f << 32).Extra << 32));
+            return Exception;
+        }
 
         /// <summary>A call of `next`, whose result compiled code waits for.</summary>
         [SevmExport("js_async_next", Direct = true)]
         public static ulong AsyncNext(ulong iteration)
         {
             Iteration it = AsIteration(iteration << 32);
-            if (IsSyncSource(it))
-                return Next(it);
             ulong r = IsCallable(it.NextMethod) ? Call(it.NextMethod, it.Iterator) : Throw(TypeError, Display(it.NextMethod) + " is not a function");
             if (r == Exception)
                 it.Done = true;
@@ -473,8 +594,7 @@ namespace Js
         public static ulong AsyncValue(ulong iteration, ulong r)
         {
             Iteration it = AsIteration(iteration << 32);
-            if (!IsSyncSource(it))
-                r = ValueOfResult(r);
+            r = ValueOfResult(r);
             if (r == Hole || r == Exception)
                 it.Done = true;
             return r;

@@ -64,6 +64,14 @@ namespace Js
             return Undefined;
         }
 
+        /// <summary>`__proto__: value` in a literal. Other values than an object or null do nothing. Cannot throw.</summary>
+        [SevmExport("js_set_prototype", Direct = true)]
+        public static void SetPrototype(ulong target, ulong proto)
+        {
+            if (IsObject(proto) || proto == Null)
+                AsObj(target << 32).Shape = RootOf(proto);
+        }
+
         /// <summary>The key of a computed member, converted once.</summary>
         [SevmExport("js_to_key", Direct = true)]
         public static ulong ToKeyValue(ulong v) => ToKey(v);
@@ -268,6 +276,10 @@ namespace Js
         /// <summary>The object with the methods of a class. Cannot throw.</summary>
         [SevmExport("js_prototype", Direct = true)]
         public static ulong PrototypeOf(ulong constructor) => AsFn(constructor << 32).Home;
+
+        /// <summary>Where `super` looks in a private method. Cannot throw.</summary>
+        [SevmExport("js_set_home", Direct = true)]
+        public static void SetHome(ulong function, ulong home) => AsFn(function << 32).Home = home;
 
         /// <summary>A function that is not visible to programs: initialises objects, or the class itself. Cannot throw.</summary>
         [SevmExport("js_set_fields", Direct = true)]

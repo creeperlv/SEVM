@@ -1,0 +1,48 @@
+[ <3 empty items> ] 3 [ 1, 2 ] [ '3' ] RangeError RangeError [ 3 ] true false
+[ 'h', 'é', 'y' ] [ undefined, 'x', undefined ] [ 0, 2 ] [ 1, 2 ] TypeError [] [ 7, 7 ]
+5 3 undefined 1 5
+[ 1, 2, 3, [ 4 ], [ 5 ], 'ab' ] [] [ 1, <1 empty item>, 2, <1 empty item>, 3 ] [ 's' ]
+[ 4, 5, 3, 4, 5 ] [ 1, 1, 2, 3, 5 ] [ 1, 2, 3, 2, 5 ] [ <1 empty item>, 3, 3 ]
+[ [ 0, 'a' ], [ 1, 'b' ] ] true false true true false
+[ 0, 0, 0 ] [ 1, 9, 9, 4 ] [ 1, 2, 7 ] [ undefined, undefined ] [ 0, 0, 3 ]
+[ 5, 1, 3 ] [ 1, 3 ] 5 undefined 2 -1 4 3 undefined
+[ 1, 2, [ 3, [ 4 ] ] ] [ 1, 2, 3, 4 ] [ 1, 2, 3 ] [ 1, [ 2 ] ] [ 1, [ 2 ], 2, [ 4 ] ] [ [ 1 ] ]
+1 0 3
+3 2 3
+true false true -1 true -1 0 4 -1 2 0 0 -1
+5,1,4,2,3 51423 5 - 1 - 4 - 2 - 3 ||1,2,3|[object Object] 1,,2  5,1,4,2,3 1null2
+1, 1,
+[ 0, 1, 2, 3, 4 ] [ 5, 2, 6, 5, 7 ] [ 2, <1 empty item>, 6 ] [ '5', '1', '4', '2', '3' ] [ 1, 2, 3 ] [ 1, NaN, NaN ]
+1 3 3 [ 7, 8, 2 ] undefined 1 [ 7, 8, 2 ] undefined 1 3 [ 7, 8, 2 ]
+15 s51423 32415 1 TypeError 5 TypeError
+[ 3, 2, 4, 1, 5 ] [ 3, <1 empty item>, 1 ] [ 4, <1 empty item>, 2, 1 ] [ 3, 2, 4, 1, 5 ]
+[ 1, 4 ] [ 2, 3 ] [ 5, 1, 4, 2, 3 ] [] [ 5, 1, 4, 2 ] [ <1 empty item>, 3 ] [ 1 ]
+[ 1, 2, 3, 4, 5 ] [ 1, 10, 100, 9, 'a', 'b', undefined ] [ 5, 4, 3, 2, 1 ] [ 1, 2, 3, undefined, <1 empty item> ] [ 1, 2, 3 ] TypeError [ 1, 2, 3, 4, 5 ]
+0:0 0:5 0:10 0:15 0:20 0:25 0:30 0:35 0:40 0:45 1:1 1:6 1:11 1:16 1:21 1:26 1:31 1:36 1:41 1:46 2:2 2:7 2:12 2:17 2:22 2:27 2:32 2:37 2:42 2:47 3:3 3:8 3:13 3:18 3:23 3:28 3:33 3:38 3:43 3:48 4:4 4:9 4:14 4:19 4:24 4:29 4:34 4:39 4:44 4:49
+[ 1, 4 ] [] [] [] [ 3 ] [] [] [ 5, 'x', 'y', 2 ] [] [ 1, 9, 8, 3 ] [ 1, 5, 3 ] RangeError
+5,1,4,2,3 1.5,a [object Array]
+[ 1 ]
+[ 1, <2 empty items> ] false
+[ 1, <4 empty items>, 1 ] 6
+RangeError RangeError
+[
+  1,
+  <1 empty item>,
+  'two',
+  <2 empty items>,
+  1,
+  '02': 'x',
+  '-1': 'neg',
+  name: 'n'
+] 6 [ '0', '2', '5', '02', '-1', 'name' ]
+false undefined
+[ 'aa', 'bb' ] a+b 3 { '0': 'b', length: 1 } [ 'b', 'c' ] c { '0': 2, '1': 1, length: 2 } 1 a { '0': 'b', length: 1 }
+TypeError TypeError TypeError 2
+TypeError TypeError TypeError TypeError [ 1, 2 ] true
+proto 1 [ 1, 'proto', 3 ]
+[ 0, 50, 100, 150 ] [ '0', '1', 'length' ] { value: 1, writable: true, enumerable: false, configurable: false } { value: 1, writable: true, enumerable: true, configurable: true }
+true 0 5002
+1001 1000 1
+1
+[ 3, 2, 1 ] [ 3, 2, 1 ] Error
+[ 1, 2, 3, <1 empty item> ] [ 1, 2, 3 ] [ 1, 2, 3, 9 ]

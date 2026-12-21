@@ -28,13 +28,19 @@ namespace Js
             o.Shape = nullRoot;
             ObjectProto = Of(o);
             objectRoot = RootOf(ObjectProto);
-            FunctionProto = Of(NewObject());
+            /* Function.prototype is a function that returns undefined. */
+            Fn function = NewSimple(0, (ulong)(delegate*<ulong, ulong, ulong, ulong, ulong>)&Nothing, 0);
+            function.Shape = objectRoot;
+            function.Flags = 0;
+            FunctionProto = Of(function);
             functionRoot = RootOf(FunctionProto);
             Obj array = NewObject(ObjectProto, Kind.Array);
             ArrayProto = Of(array);
             arrayRoot = RootOf(ArrayProto);
             CreateLibrary();
         }
+
+        private static ulong Nothing(ulong self, ulong a, ulong b, ulong c) => Undefined;
 
         /* A table in compiled code: uint count, then for each string: uint length in units, with bit 31 for two bytes
          * for each unit, and the units. All become atoms. */

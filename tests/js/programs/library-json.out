@@ -1,0 +1,60 @@
+1 "a\"\\\n\u0001 é" null undefined undefined undefined null 0 null true [null,null,null,null] {"c":null} 3 "s" true "\ud83d" "😀"
+{"a":[1,{"b":2}],"c":"x"} [] {} [[]] {
+  "a": {}
+} []
+{
+  "a": [
+    1,
+    2,
+    {
+      "b": []
+    }
+  ],
+  "c": {
+    "d": 1
+  }
+}
+{
+--"a": [
+----1
+--]
+}
+true {"a":1} {"a":1} [
+12345678901
+]
+{"a":1,"c":{"a":3}} {"5":2,"a":1} {"a":2,"b":"x"} {"b":2} ["01","12"]
+"json" {"k":{"from":"k"}} {} {} {"g":1} {}
+TypeError RangeError
+1 -1500 aA
+/ null true [ 1, 2, { a: [] } ] { a: 2, b: { c: null } } {} 😀 { '0': 0, '1': 1, b: 2 }
+ SyntaxError
+{ SyntaxError
+[1,] SyntaxError
+{"a":1,} SyntaxError
+01 SyntaxError
+1. SyntaxError
+.5 SyntaxError
++1 SyntaxError
+'a' SyntaxError
+{a:1} SyntaxError
+"~" SyntaxError
+nul SyntaxError
+1 2 SyntaxError
+[1 2] SyntaxError
+"\x" SyntaxError
+"\u12" SyntaxError
+NaN SyntaxError
+undefined SyntaxError
+[ SyntaxError
+"abc SyntaxError
+- 1 SyntaxError
+1e SyntaxError
+tru SyntaxError
+{"a"} SyntaxError
+{"a":} SyntaxError
+] SyntaxError
+[ 2, 4, { a: 6 } ] { b: 2 } [ 1, <1 empty item>, 3 ]
+[ '0', '1', 'a', 'c', 'b', '' ]
+{ s: 'é 😀\t', n: [ 1.5, 0, 1e+300 ] } SyntaxError null 1 JSON
+true
+10281 n150 true

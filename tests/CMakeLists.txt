@@ -9,7 +9,7 @@ function(sevm_c_test name)
 endfunction()
 
 add_subdirectory(vm)
-foreach(dir asm urt gc cil bindings samples)
+foreach(dir asm urt gc cil js bindings samples)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${dir}/CMakeLists.txt)
     add_subdirectory(${dir})
   endif()

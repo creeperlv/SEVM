@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- console and timers for JavaScript in sevm-urt, as a module of its own: jsrt-urt.sevm. -->
+  <Import Project="../sevmciltcore/Sevm.Program.props" />
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Js.Urt</RootNamespace>
+    <SevmGarbageCollector>true</SevmGarbageCollector>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../sevmciltcore/sevmciltcore.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,26 @@
+5 2 3 undefined true five 1 5 1 7 10 acc43
+1 static block 0 h true false sp 9 [ 5, 1, 2 ] 42 prim:string prim:default 5
+function A 0 [ 'constructor', 'method', 'prop', 'callPriv', 'useAcc', 'gen' ] [ '5', 'pub', 'computed', 'bare', 'quoted name', 'arrow', 'x' ]
+TypeError Class constructor A cannot be invoked without 'new'
+TypeError
+3 6 4 B3 b1 b10 3 prim:string true 4 4
+true true true B
+B8 9 C 0
+1
+ReferenceError Must call super constructor in derived class before accessing 'this' or returning from derived constructor
+ReferenceError Super constructor may only be called once
+{ r: 1 }
+TypeError Derived constructors may only return object or undefined
+Base Der
+6 3 true true true 12
+8
+Named Named true  1
+mixed 2 
+1 null
+proto hi! 1 2 3 4 5
+key1,key2,key3,val1,val2
+3 false
+2 true false Fluent {}
+2 2
+1 undefined
+[ 1, 9 ]

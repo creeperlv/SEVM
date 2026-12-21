@@ -1,0 +1,38 @@
+// Object, Function, Symbol, Map, Set and the globals.
+const t = f => { try { return f(); } catch (e) { return `${e.name}: ${e.message}`; } };
+const n = f => { try { return f(); } catch (e) { return e.name; } };
+const s = Symbol("s"), o = { b: 1, a: 2, 1: "x", [s]: 3 };
+console.log(Object(1), Object(null), new Object("s"), Object(o) === o, Object.keys(o), Object.values(o), Object.entries(o), Object.getOwnPropertyNames(o), Object.getOwnPropertySymbols(o), Object.keys("ab"), n(() => Object.keys(null)), Object.keys(5));
+console.log(Object.assign({}, o, null, "xy", { b: 9 }), n(() => Object.assign(null)), Object.assign(1, { a: 1 }), Object.assign({}, { get g() { return "got"; } }));
+const c = Object.create(o, { v: { value: 1 }, w: { get() { return this.a; }, enumerable: true, configurable: true } });
+console.log(c, c.b, c.v, c.w, Object.getPrototypeOf(c) === o, "b" in c, Object.hasOwn(c, "b"), c.hasOwnProperty("v"), c.propertyIsEnumerable("v"), n(() => { c.v = 2; }), n(() => Object.create(1)), Object.create(null));
+const d = {}; Object.defineProperty(d, "x", { value: 1 });
+console.log(Object.getOwnPropertyDescriptor(d, "x"), Object.getOwnPropertyDescriptor(d, "none"), n(() => Object.defineProperty(d, "x", { value: 2 })), Object.defineProperty(d, "x", { value: 1 }) === d, n(() => { delete d.x; }), n(() => Object.defineProperty(d, "y", { get() { }, value: 1 })), n(() => Object.defineProperty(1, "x", {})), n(() => Object.defineProperty({}, "x", 1)), n(() => Object.defineProperty({}, "x", { get: 1 })));
+Object.defineProperties(d, { p: { value: "p", writable: true, enumerable: true, configurable: true }, q: { get: () => "q", configurable: true } });
+console.log(Object.getOwnPropertyDescriptors(d), d);
+Object.defineProperty(d, "p", { get: () => "now a getter" }); console.log(d.p, Object.getOwnPropertyDescriptor(d, "p").set, Object.getOwnPropertyDescriptor(d, "p").enumerable);
+const fr = Object.freeze({ a: 1, in: { b: 2 } }); console.log(t(() => { fr.a = 2; }), t(() => { fr.z = 2; }), t(() => { delete fr.a; }), (fr.in.b = 3, fr.in.b), Object.isFrozen(fr), Object.isFrozen({}), Object.isFrozen(1), Object.freeze(5));
+const se = Object.seal({ a: 1 }); se.a = 2; console.log(se, n(() => { se.b = 1; }), n(() => { delete se.a; }), Object.isSealed(se), Object.isFrozen(se));
+const pe = Object.preventExtensions({ a: 1 }); console.log(Object.isExtensible(pe), n(() => { pe.b = 1; }), delete pe.a, Object.isExtensible({}), n(() => Object.setPrototypeOf(pe, {})));
+console.log(Object.fromEntries([["a", 1], ["b", 2]]), Object.fromEntries(new Map([["k", "v"]])), n(() => Object.fromEntries([1])), n(() => Object.fromEntries()), Object.is(NaN, NaN), Object.is(0, -0), Object.is("a", "a"));
+const p = { base: 1 }; const ch = Object.setPrototypeOf({ own: 1 }, p); console.log(ch.base, ch.__proto__ === p, p.isPrototypeOf(ch), Object.setPrototypeOf(ch, null).base, n(() => Object.setPrototypeOf(p, Object.create(p))), n(() => Object.setPrototypeOf({}, 1)));
+console.log(Object.groupBy([1, 2, 3], x => x % 2 ? "odd" : "even"), Map.groupBy([1, 2, 3], x => x % 2));
+console.log({}.toString(), Object.prototype.toString.call(null), Object.prototype.toString.call(undefined), Object.prototype.toString.call(1), Object.prototype.toString.call(() => { }), Object.prototype.toString.call(new Map), Object.prototype.toString.call({ [Symbol.toStringTag]: "Tag" }), {}.valueOf(), {}.toLocaleString());
+function f(a, b) { return [this, a, b]; }
+console.log(f.call(1, 2, 3), f.apply(null, [1, 2]), f.apply(undefined), f.apply(0, { length: 1, 0: "al" }), n(() => f.apply(0, 1)), f.bind(1, 2).call(9, 3), f.length, f.bind(0, 1).length, f.bind(0).name, n(() => Function.prototype.call.call(1)), Function.prototype());
+const BP = (class { constructor(...a) { this.a = a; } }).bind(null, 1); console.log(new BP(2), Object.hasOwn(f, "prototype"), Object.hasOwn(() => { }, "prototype"), Object.getOwnPropertyDescriptor(f, "name"), f instanceof Function, Function instanceof Object);
+f.extra = 1; console.log(f, Object.keys(f));
+console.log(s.toString(), s.description, Symbol().description, Symbol.for("k") === Symbol.for("k"), Symbol.keyFor(Symbol.for("k")), Symbol.keyFor(s), n(() => s + ""), n(() => +s), n(() => new Symbol()), Object(s) == s, typeof Object(s), Symbol.iterator, n(() => Symbol.keyFor("x")), s.valueOf() === s);
+const m = new Map([[1, "a"], ["1", "b"], [NaN, "nan"], [0, "zero"]]);
+console.log(m, m.size, m.get(1), m.get("1"), m.get(NaN), m.get(-0), m.get(2), m.has(NaN), m.delete(1), m.delete(1), m.set("k", "v") === m, [...m], n(() => Map()), n(() => new Map([1])), new Map(null), n(() => new Map(5)), n(() => Map.prototype.get.call({}, 1)));
+m.forEach(function (v, k, mm) { console.log(v, k, mm === m, this.t); }, { t: 1 }); m.clear(); console.log(m, m.size);
+const st = new Set([1, "1", 1, NaN, NaN, -0]);
+console.log(st, st.size, st.has(0), st.add(5) === st, st.delete("1"), [...st.entries()], [...st.keys()], st.keys === st.values, new Set("hello"));
+const hash = new Map(); for (let i = 0; i < 3000; i++) hash.set(i % 2 ? i : "k" + i, i); for (let i = 0; i < 3000; i += 3) hash.delete(i % 2 ? i : "k" + i); let sum = 0; for (const [k, v] of hash) sum += v; console.log(hash.size, sum, hash.get(2999), hash.get("k2998"));
+const keys = [{}, [], () => { }, Symbol("x")], mk = new Map(keys.map((k, i) => [k, i])); console.log(keys.map(k => mk.get(k)), mk.get({}));
+console.log(globalThis === globalThis.globalThis, typeof globalThis.Object, globalThis.undefined, Object.getOwnPropertyDescriptor(globalThis, "NaN")); globalThis.added = 5; console.log(added, typeof added); delete globalThis.added; console.log(typeof added);
+const many = {}; for (let i = 0; i < 500; i++) many["key" + i] = i; let q = 0; for (const k in many) q += many[k]; for (let i = 0; i < 500; i += 2) delete many["key" + i]; console.log(q, Object.keys(many).length, many.key499, many.key498, Object.keys(many)[3]);
+const order = { z: 1, 10: 1, 2: 1, "-1": 1, "01": 1, a: 1 }; delete order.z; order.z = 2; console.log(Object.keys(order), JSON.stringify(order));
+const conv = { [Symbol.toPrimitive]: h => h }; console.log(`${conv}`, conv + "", conv * 1, conv == "default", n(() => +{ [Symbol.toPrimitive]: 1 }), n(() => `${{ toString: null, valueOf: null }}`), n(() => `${Object.create(null)}`));
+class Even { static [Symbol.hasInstance](v) { return v % 2 === 0; } } console.log(2 instanceof Even, 3 instanceof Even);
+console.log(Object.entries({ a: { b: 1 } }).flat(), Object.getOwnPropertyDescriptor({ get a() { return 1; } }, "a"), { a: 1 }.constructor === Object);
