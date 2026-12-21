@@ -157,14 +157,18 @@ static int scan_stack(collection* c, uint64_t stack)
 static void scan_registers(collection* c, const SEVMCpu* cpu)
 {
     const sevm_frame* f;
-    uint32_t end = c->vm->next_slot;
+    uint32_t end = c->vm->next_slot, modules = c->vm->module_slot_floor;
     int i;
     if (cpu->state != SEVM_CPU_ACTIVE)
         return;
     for (f = cpu->frame; f != cpu->host; f = f->prev) {
         for (i = 0; i < 256; i++) {
             uint64_t word = f->r[i];
-            uint32_t slot = word >= FIRST_REFERENCE ? (uint32_t)word : SEVM_PTR_SLOT(word);
+            uint32_t slot = SEVM_PTR_SLOT(word);
+            if (slot >= modules) /* the address of a constant, or code */
+                continue;
+            if (word >= FIRST_REFERENCE)
+                slot = (uint32_t)word;
             if (slot >= SEVM_SLOT_FIRST_HEAP && slot < end)
                 mark(c, slot);
         }

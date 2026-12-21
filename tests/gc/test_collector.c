@@ -602,6 +602,7 @@ static void registers(void)
         { 32, 0, UINT64_C(0xFFFC000000000000), 1 },  /* a tagged word */
         { 32, 0, UINT64_C(0xFFFF123400000000), 1 },
         { 32, 0, 0, 0 },                             /* a number */
+        { 32, 0, UINT64_C(0xFFFFFFFE00000000), 0 },  /* an address in a module */
         { 32, 0, UINT64_C(0xFFFB000000000000), 0 }
     };
     Gc g = start(0), h;
