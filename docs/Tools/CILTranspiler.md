@@ -260,6 +260,8 @@ When encountering `call <Method>` where `<Method>` carries `[SevmSyscall(nsId, f
 
 ```
 
+Before the validation, step 1 puts very small methods (at most 20 CIL instructions) into their callers. Such a method has no loops, local variables, attributes and exception handlers, is not virtual, and makes no calls except to others that also disappear. So a stack trace can lack a method that calls nothing, but never one that calls something. Assemblies from a Debug build stay as they are.
+
 ### 7.1 Per-Method Register Map
 
 Following `INSTRUCTIONS.md`'s 16-register calling convention:

@@ -102,6 +102,7 @@ public sealed partial class MethodCompiler
             diagnostics.Add(Codes.Interop, $"{Names.Method(method)} has no body");
             return null;
         }
+        module.Inliner.Run(method);
         if (!MethodScanner.Scan(method, diagnostics))
         {
             /* Look for errors in what this method calls, too. */

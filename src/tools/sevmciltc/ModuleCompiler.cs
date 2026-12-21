@@ -251,6 +251,8 @@ public sealed class ModuleCompiler
 
     /* ---- Garbage collector -------------------------------------------------- */
 
+    public Inliner Inliner { get; } = new();
+
     public const ushort CollectorNamespace = 0x00F0;
     private static readonly string[] collector = ["", "gc_alloc", "gc_realloc", "gc_free", "gc_collect", "gc_attach", "gc_detach", "gc_reset",
         "gc_add_roots", "gc_handle_new", "gc_handle_get", "gc_handle_free", "gc_configure", "gc_info"];
