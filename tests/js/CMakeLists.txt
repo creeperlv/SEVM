@@ -21,6 +21,11 @@ foreach(source IN LISTS programs)
     -DSOURCE=${source} -DLIBS=${out} -DDIR=${out}/run/${name} -P ${CMAKE_CURRENT_SOURCE_DIR}/run.cmake)
 endforeach()
 
+# The sample, as a part of dotnet build.
+add_test(NAME js-msbuild COMMAND ${CMAKE_COMMAND} -DDOTNET=${DOTNET_EXECUTABLE} -DROOT=${CMAKE_SOURCE_DIR}
+  -DURT=$<TARGET_FILE:sevm-urt> -DDIR=${out}/msbuild -P ${CMAKE_CURRENT_SOURCE_DIR}/msbuild.cmake)
+set_tests_properties(js-msbuild PROPERTIES RESOURCE_LOCK sevmciltc) # builds the tools
+
 # The recorded output is still that of Node.js, if this machine has it.
 find_program(NODE_EXECUTABLE node)
 if(NODE_EXECUTABLE)

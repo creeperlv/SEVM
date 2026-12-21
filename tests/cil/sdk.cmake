@@ -73,6 +73,20 @@ if(GC AND NOT out STREQUAL "collected\n" OR NOT GC AND NOT out MATCHES "NotSuppo
   message(FATAL_ERROR "wrong output: ${out}")
 endif()
 
+# JavaScript, in a project without C#.
+if(GC)
+  file(WRITE ${DIR}/work/script/script.csproj "<Project Sdk=\"Sevm.Sdk/${VERSION}\">
+  <ItemGroup><SevmJavaScript Include=\"main.js\" Urt=\"true\" /></ItemGroup>
+</Project>")
+  file(WRITE ${DIR}/work/script/main.js "import { text } from './other.js'; console.log(text, [1, 2]);")
+  file(WRITE ${DIR}/work/script/other.js "export const text = 'from JavaScript';")
+  build(script "")
+  execute_process(COMMAND ${URT} ${DIR}/work/script/bin/Release/netstandard2.0/main.sevm OUTPUT_VARIABLE out ERROR_VARIABLE out)
+  if(NOT out STREQUAL "from JavaScript [ 1, 2 ]\n")
+    message(FATAL_ERROR "wrong output: ${out}")
+  endif()
+endif()
+
 # A project can keep its own SDK and take only the settings from the package.
 file(WRITE ${DIR}/work/settings/settings.csproj "<Project Sdk=\"Microsoft.NET.Sdk\">
   <Import Project=\"Sevm.Program.props\" Sdk=\"Sevm.Sdk\" Version=\"${VERSION}\" />

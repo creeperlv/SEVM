@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- With the package Sevm.Sdk, use <Project Sdk="Sevm.Sdk/version"> and leave out this import. -->
+  <Import Project="../../src/tools/sevmciltcore/Sevm.Program.props" />
+  <ItemGroup>
+    <SevmJavaScript Include="statistics.js" Module="statistics" />
+    <SevmJavaScript Include="tasks.js" Urt="true" References="statistics" />
+  </ItemGroup>
+</Project>

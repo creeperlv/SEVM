@@ -1,6 +1,6 @@
 # Sevm.Sdk
 
-Builds C# projects to modules for SEVM, the Simple Embeddable VM.
+Builds C# and JavaScript projects to modules for SEVM, the Simple Embeddable VM.
 
 ```xml
 <Project Sdk="Sevm.Sdk/0.1.0">
@@ -28,5 +28,15 @@ public static class Program
 | `SevmModule` | `true` makes a module of a library, for a host or for other modules |
 | `UseSevmNetStandard` | `true` adds `Console`, `File`, `Environment`, `Posix` and `DllImport`. They work only in `sevm-urt`, so leave it out for your own host |
 | `SevmGarbageCollector` | `true` releases unused objects. The program then needs a host with the garbage collector of the VM, such as `sevm-urt` |
+
+JavaScript needs no C# in the project. Each item is the main file of a module, and the imported files become a part of it. `docs/Tools/JAVASCRIPT-GUIDE.md` in the repository tells more.
+
+```xml
+<Project Sdk="Sevm.Sdk/0.1.0">
+  <ItemGroup>
+    <SevmJavaScript Include="main.js" Urt="true" />
+  </ItemGroup>
+</Project>
+```
 
 `SevmCore`, with the basic types, and `sevmciltcore`, with `Memory` and attributes such as `[SevmSyscall]`, are always there. `docs/Tools/CSHARP-GUIDE.md` in the repository of SEVM describes the supported part of C# and all other properties.

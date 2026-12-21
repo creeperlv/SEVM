@@ -663,6 +663,8 @@ Design: [JSCompiler.md](Tools/JSCompiler.md). Starts when [Phase 9](#15-phase-9-
 | JS-13 | `Promise`, `async`, `await`, timers | Order of the output compared with Node.js |
 | JS-14 | Shape caches, number inference, benchmarks, SDK package, sample, guide | Same results with optimisations turned off. Baseline in STATUS.md |
 
+The compiler has no intermediate form: it generates code straight from the syntax tree, because that was enough for all of the language. A direct call of known functions was left out, because the check of the arguments costs only a few instructions.
+
 **Exit criteria:** the comparison tests pass in normal and stress mode on both verified platforms, as one bundle and as separate modules.
 
 Node.js is only the reference for tests. Without it, the tests compare with recorded output that a script creates from the real Node.js.

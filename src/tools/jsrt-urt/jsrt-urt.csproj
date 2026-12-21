@@ -5,6 +5,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>Js.Urt</RootNamespace>
     <SevmGarbageCollector>true</SevmGarbageCollector>
+    <SevmModule>true</SevmModule>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../sevmciltcore/sevmciltcore.csproj" />

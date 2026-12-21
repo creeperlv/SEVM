@@ -1,0 +1,14 @@
+<!-- Puts the JavaScript compiler and its runtime into one directory: ToolsOutput.
+     Projects in this repository and the package Sevm.Sdk use it. -->
+<Project>
+  <ItemGroup>
+    <_Runtime Include="../jsrt/jsrt.csproj" Module="jsrt" />
+    <_Runtime Include="../jsrt-urt/jsrt-urt.csproj" Module="jsrt-urt" />
+  </ItemGroup>
+  <Target Name="Build">
+    <MSBuild Projects="sevmjsc.csproj;@(_Runtime)" Targets="Restore" Properties="Configuration=Release;MSBuildRestoreSessionId=sevm" RemoveProperties="ToolsOutput" />
+    <MSBuild Projects="sevmjsc.csproj" Targets="Publish" Properties="Configuration=Release;UseAppHost=false;PublishDir=$(ToolsOutput)" RemoveProperties="ToolsOutput" />
+    <MSBuild Projects="@(_Runtime)" Targets="Build" RemoveProperties="ToolsOutput"
+      Properties="Configuration=Release;SevmOutput=$(ToolsOutput)%(_Runtime.Module).sevm" />
+  </Target>
+</Project>

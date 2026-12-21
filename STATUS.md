@@ -1,12 +1,12 @@
 # SEVM Status
 
-**Last updated:** 2026-12-22 · **Current phase:** 8, JavaScript · **Next task:** JS-14
+**Last updated:** 2026-12-22 · **Current phase:** 8, JavaScript · **Next task:** none planned
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
 ## Summary
 
-The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs and signs modules, and runs as a part of `dotnet build`. The NuGet package `Sevm.Sdk` brings this to projects outside of the repository. C# programs can use the [garbage collector](docs/Tools/GarbageCollector.md) of the VM, also with threads. It is off by default. The limited BCL is `SevmCore` for every host and `Sevm.Net.Standard` for `sevm-urt`. `sevm.hpp` is the C++ wrapper, and `Sevm.Binding` the C# binding, with a NuGet package that contains the native libraries. `samples/stdio` shows both sides in C#: a host with its own stdio syscalls, and programs that use them.
+The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs and signs modules, and runs as a part of `dotnet build`. The NuGet package `Sevm.Sdk` brings this to projects outside of the repository. C# programs can use the [garbage collector](docs/Tools/GarbageCollector.md) of the VM, also with threads. It is off by default. The limited BCL is `SevmCore` for every host and `Sevm.Net.Standard` for `sevm-urt`. `sevm.hpp` is the C++ wrapper, and `Sevm.Binding` the C# binding, with a NuGet package that contains the native libraries. `sevmjsc` translates JavaScript modules, with the runtime `jsrt` and, for `sevm-urt`, `jsrt-urt`. `samples/stdio` shows both sides in C#: a host with its own stdio syscalls, and programs in C# and JavaScript that use them.
 
 ## Phases
 
@@ -20,7 +20,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 5 Bindings | Done | 8 / 8 |
 | 7 Garbage collector, first as a guest module | Done | 7 / 7 |
 | 9 Native collector, before Phase 8 | Done | 9 / 9 |
-| 8 JavaScript: `sevmjsc`, `jsrt` | In progress | 13 / 14 |
+| 8 JavaScript: `sevmjsc`, `jsrt` | Done | 14 / 14 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
 ## Tasks of the current phase
@@ -36,7 +36,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 | JS-10, JS-11 | done | Bundles, separate modules, exports passed on between them, and `import()` of bundled files |
 | JS-12 | done | `sevm:host`, `jsrt-urt`, and the programs of `samples/stdio` in JavaScript in the same C# host |
 | JS-13 | done | Promises, asynchronous functions and generators, `for await`, timers |
-| JS-14 | doing | Benchmarks exist in `tests/js/bench`. Caches, package, sample and guide are missing |
+| JS-14 | done | Caches for properties and global names, small methods inlined by `sevmciltc`, benchmarks, `SevmJavaScript` items in projects and in the package `Sevm.Sdk`, `samples/javascript`, and the [guide](docs/Tools/JAVASCRIPT-GUIDE.md) |
 | NGC-01 to NGC-07 | done | The collector in the VM, its fuzzer, registers as roots, threads, sample `palindromes` |
 | NGC-08 | done | `sevmgc.sevm` is removed, and so is the code that needed it. Hosts have functions for handles, collections and shadow stacks |
 | NGC-09 | done | Hosts can allocate objects of the collector |
@@ -45,9 +45,9 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 ## Next steps
 
-1. Phase 8. Design: [JSCompiler.md](docs/Tools/JSCompiler.md).
+All planned phases are finished. Phase 6, the URT with a .NET Standard BCL, needs a plan from the owner first.
 
-Phase 6, the URT with a .NET Standard BCL, needs a plan from the owner first.
+Not done since Phase 8 began: basic tests on Linux arm64 and macOS arm64.
 
 ## Decisions
 
@@ -120,8 +120,24 @@ Tools found on the current development machine:
 
 `tests/gc/bench_threads`: with 8 threads instead of 1, a program that only allocates takes 1.5 (MSVC) and 2.8 (GCC) times as long, and one with other work 0.24 and 0.32 times.
 
+`tests/js/bench` (JS-14), nanoseconds. MSVC on a fast core, without → with caches and inference; GCC in WSL; Node.js 26 with its native compiler for comparison.
+
+| Operation | MSVC | GCC | Node.js |
+| :--- | :--- | :--- | :--- |
+| Call of a small function | 115 → 116 | 83 | 3.6 |
+| Loop with numbers only | 58 → 35 | 17 | 2.0 |
+| Methods and properties, 7 for each step | 3853 → 604 | 433 | 3.6 |
+| New object with 2 properties, by a method | 5410 → 1479 | 1034 | 6.7 |
+| Object literal with 3 properties | 2400 → 546 | 348 | 9.4 |
+| Add and read an array element | 1317 → 597 | 421 | 9.9 |
+| `for…of`, each element | 724 → 726 | 536 | 16 |
+| Sorting 20000 numbers, each | 8339 → 7694 | 5720 | 284 |
+| Generator, each value | 465 → 452 | 363 | 17 |
+
 ## Known problems
 
+- JavaScript is 15 to 220 times slower than in Node.js, because the VM is an interpreter.
+- Differences between `jsrt` and other engines are listed in [JSCompiler.md](docs/Tools/JSCompiler.md#differences-to-other-engines).
 - Threads with the garbage collector wait for each other when they allocate, because the VM has one lock.
 - The repository has no license file, so the NuGet package names no license.
 - The Linux library in the package needs glibc 2.38, because it is built on the development machine.

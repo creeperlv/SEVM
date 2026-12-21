@@ -1,0 +1,74 @@
+<!-- Translates JavaScript in a build: <SevmJavaScript Include="main.js" />. Sevm.Program.targets imports this.
+     Each item is the main file of a module. Metadata:
+       Urt         true: console and timers of sevm-urt
+       Module      name of a separate module, which others import. It has no entry function
+       References  separate modules that it imports, with ; between them: names of earlier items, or .sevm files
+       Options     more options for sevmjsc
+     The .sevm files and the runtime go to the output directory. See docs/Tools/JAVASCRIPT-GUIDE.md. -->
+<Project>
+  <ItemDefinitionGroup>
+    <_SevmScript>
+      <Module></Module>
+      <Urt></Urt>
+      <References></References>
+      <Libraries></Libraries>
+      <Options></Options>
+      <Arguments></Arguments>
+      <ModuleFile></ModuleFile>
+    </_SevmScript>
+  </ItemDefinitionGroup>
+
+  <!-- A project can have no C# at all. -->
+  <Target Name="_SevmOnlyJavaScript" BeforeTargets="CoreCompile" Condition="'@(SevmJavaScript)' != ''">
+    <PropertyGroup>
+      <NoWarn>$(NoWarn);CS2008</NoWarn>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="_SevmJavaScriptTools" AfterTargets="SevmTranslate" Condition="'@(SevmJavaScript)' != ''">
+    <PropertyGroup Condition="'$(SevmJavaScriptTools)' == '' and Exists('$(MSBuildThisFileDirectory)../javascript/sevmjsc.dll')">
+      <SevmJavaScriptTools>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../javascript/'))</SevmJavaScriptTools>
+    </PropertyGroup>
+    <!-- In the repository, the tools are built first. Sevm.Sdk.csproj does the same for the package. -->
+    <PropertyGroup Condition="'$(SevmJavaScriptTools)' == ''">
+      <_SevmBuildJavaScript>true</_SevmBuildJavaScript>
+      <SevmJavaScriptTools>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../sevmjsc/obj/tools/'))</SevmJavaScriptTools>
+    </PropertyGroup>
+    <MSBuild Condition="'$(_SevmBuildJavaScript)' == 'true'" Projects="$(MSBuildThisFileDirectory)../sevmjsc/Tools.proj" Targets="Build"
+      Properties="ToolsOutput=$(SevmJavaScriptTools)" RemoveProperties="$(_SevmOnlyForProgram)" />
+    <ItemGroup>
+      <_SevmJavaScriptRuntime Include="$(SevmJavaScriptTools)jsrt.sevm;$(SevmJavaScriptTools)jsrt-urt.sevm" />
+      <_SevmJavaScriptSource Include="**/*.js;**/*.mjs" Exclude="$(BaseOutputPath)/**;$(BaseIntermediateOutputPath)/**" />
+      <_SevmScript Include="@(SevmJavaScript)">
+        <ModuleFile>$(OutDir)%(Filename).sevm</ModuleFile>
+        <Arguments>--name "%(Filename)"</Arguments>
+      </_SevmScript>
+      <_SevmScript Condition="'%(_SevmScript.Module)' != ''">
+        <ModuleFile>$(OutDir)%(Module).sevm</ModuleFile>
+        <Arguments>--module "%(Module)"</Arguments>
+      </_SevmScript>
+      <_SevmScript Condition="'%(_SevmScript.Urt)' == 'true'">
+        <Arguments>%(Arguments) --urt</Arguments>
+      </_SevmScript>
+      <_SevmScript Condition="'%(_SevmScript.References)' != ''">
+        <Libraries>$([System.Text.RegularExpressions.Regex]::Replace('%(References)', '(^|%3B)([^%3B]+)(?&lt;!\.sevm)(?=%3B|$)', '%241$(OutDir)%242.sevm'))</Libraries>
+      </_SevmScript>
+      <_SevmScript Condition="'%(_SevmScript.Libraries)' != ''">
+        <Arguments>%(Arguments) -r "$([System.String]::Copy('%(Libraries)').Replace(';', '" -r "'))"</Arguments>
+      </_SevmScript>
+      <FileWrites Include="@(_SevmScript->'%(ModuleFile)');@(_SevmJavaScriptRuntime->'$(OutDir)%(Filename)%(Extension)')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_SevmJavaScriptRuntime)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="SevmTranslateJavaScript" AfterTargets="_SevmJavaScriptTools" Condition="'@(SevmJavaScript)' != ''"
+    Inputs="%(_SevmScript.FullPath);@(_SevmJavaScriptSource);%(_SevmScript.Libraries);$(SevmJavaScriptTools)sevmjsc.dll;$(MSBuildProjectFullPath)" Outputs="%(_SevmScript.ModuleFile)">
+    <!-- MSBuild reports the errors of sevmjsc with their file and line. -->
+    <Exec Command="&quot;$(_SevmDotnet)&quot; &quot;$(SevmJavaScriptTools)sevmjsc.dll&quot; &quot;%(_SevmScript.FullPath)&quot; -o &quot;%(_SevmScript.ModuleFile)&quot; --version &quot;$(SevmModuleVersion)&quot; %(_SevmScript.Arguments) %(_SevmScript.Options)"
+      EchoOff="true" StandardOutputImportance="low" IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="_SevmExitCode" />
+    </Exec>
+    <Error Condition="'$(_SevmExitCode)' != '0'" Text="sevmjsc failed with exit code $(_SevmExitCode)" />
+    <Message Importance="high" Text="$(MSBuildProjectName) -> $([System.IO.Path]::GetFullPath('%(_SevmScript.ModuleFile)'))" />
+  </Target>
+</Project>

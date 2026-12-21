@@ -65,4 +65,6 @@
     <Error Condition="'$(_SevmExitCode)' != '0'" Text="sevmciltc failed with exit code $(_SevmExitCode)" />
     <Message Importance="high" Text="$(MSBuildProjectName) -> $([System.IO.Path]::GetFullPath('$(SevmOutput)'))" />
   </Target>
+
+  <Import Project="Sevm.Program.JavaScript.targets" />
 </Project>
