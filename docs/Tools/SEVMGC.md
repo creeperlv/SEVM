@@ -1,6 +1,6 @@
 # DESIGN: Garbage collector (`sevmgc`)
 
-**Status:** implemented. Tasks: [Phase 7 of the plan](../IMPLEMENTATION_PLAN.md#13-phase-7-sevmgc).
+**Status:** the guest module is implemented, [Phase 7 of the plan](../IMPLEMENTATION_PLAN.md#13-phase-7-sevmgc). The [native collector](#native-collector) is planned, and nothing of it exists.
 
 `sevmgc.sevm` is a guest module with a garbage collector. Compiled JavaScript needs it, and C# programs can use it. It is written in C# with raw memory access, translated by `sevmciltc`, and needs no host function except the optional `core.panic`. The VM does not change.
 
@@ -127,7 +127,7 @@ A collection must not need memory, because it often runs when there is none. The
 
 Only one thread at a time may use the collector, and it must be the same for all modules. Several CPUs may take turns, also while one of them has yielded or waits in a host function.
 
-`sevmciltc` rejects a program that uses both the collector and `Posix.Thread`. To support threads later, all others must stop at known points before a collection. The shadow stacks are already separate, so only `sevmgc` and the generated checks would change.
+`sevmciltc` rejects a program that uses both the collector and `Posix.Thread`. Threads need the [native collector](#native-collector).
 
 ## C# programs
 
@@ -169,3 +169,46 @@ Measured with `tests/gc/bench`, in nanoseconds, with the loop around it. The fir
 A collection stops the program for its whole length: with 100,000 small objects in use, 25 to 80 ms. The collector is itself guest code, so most of this is the time of the interpreter. Functions that never allocate stay as they are.
 
 A word in a frame can hold its old value until the function returns, and then keeps an object alive for longer than the source suggests.
+
+## Native collector
+
+**Planned.** Tasks: [Phase 9 of the plan](../IMPLEMENTATION_PLAN.md#15-phase-9-native-collector-before-phase-8), decisions D-38 to D-40. Names and numbers in this section are proposals until NGC-01.
+
+An optional part of the VM core, in portable C99, that does the work of `sevmgc` natively. A host turns it on with `SEVM_EnableGC(vm)` before the first CPU runs. This registers syscalls with the same functions and arguments as [above](#functions). A build option leaves the part out for small hosts.
+
+`sevmgc.sevm` stays the only name that programs know. When it is used first, it asks with `SYSCALLT` for the native functions, and keeps to the answer for the life of the VM. With them, each function only forwards its call. Without them, it works as today.
+
+| | Guest module | Native |
+| :--- | :--- | :--- |
+| Layout and mark of a block | Side table | In the record that the VM has for each block. No side table |
+| Static data, handles, shadow stacks | Roots | Roots, in the same format |
+| Registers | Cannot be read | Roots |
+| Threads | One at a time | Yes, for native code |
+
+### Registers
+
+The collector reads the registers in all frames of all CPUs. It does not know their types, so a register counts as a reference if it could be one of the two [kinds of words](#layouts) for a block that the collector owns. A number can look like a reference by chance and then keeps an object alive. This is harmless otherwise, because objects never move.
+
+Compilers can use this in two ways:
+
+- **Portable code** protects registers on the shadow stack, by the rules above. It runs with both collectors.
+- **Native code** does not store registers. The shadow stack remains for variables in memory, such as large structs. Such a program must fail at its start on a host without the native collector.
+
+A reference in a block that the collector does not own still protects nothing. For the block with more than 16 arguments, the caller therefore keeps these references in registers until the call returns, which `sevmciltc` does already.
+
+A reference that only the host holds needs a handle, as before.
+
+### Untrusted data
+
+Layouts, shadow stacks and lists of roots are guest memory and can have any content at any time. The guest module can only trap itself. Native code must do the same without harm to the host: every read is checked against the size of its block, every count is limited by the size of its data, and a frame of size 0 ends the walk. Bad data gives a trap in the CPU that called the collector.
+
+### Stopping threads
+
+1. The CPU that wants to collect asks all others to stop.
+2. A running CPU stops at its next safepoint, which it reaches after at most 1024 instructions, or when its host function returns. No host function holds raw pointers at that moment.
+3. A CPU in a blocking section counts as stopped. When the section ends, it waits until the collection is over.
+4. The collector runs, then all continue. If two CPUs ask at the same time, one collects and the other counts as stopped.
+
+A lock alone would protect the data of the collector, but not the objects: another thread could move a reference to an object that was already scanned. A global lock that only one thread can hold would be safe, but would leave one core for guest code.
+
+The VM has hooks for a mutex, but none for waiting. NGC-06 adds one to `SEVM_Config`, or waits in a loop if the host gives none.

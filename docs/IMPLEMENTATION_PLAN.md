@@ -22,6 +22,7 @@ This is the working plan for building SEVM. It turns [GOAL.md](../GOAL.md), [DES
 12. [Risks](#12-risks)
 13. [Phase 7: sevmgc](#13-phase-7-sevmgc)
 14. [Phase 8: JavaScript](#14-phase-8-javascript)
+15. [Phase 9: Native collector (before Phase 8)](#15-phase-9-native-collector-before-phase-8)
 
 ---
 
@@ -33,7 +34,7 @@ Foundations -> VM       -> ASM      -> URT (POSIX) -> CIL transpiler       -> Bi
 specs, build   libsevm     sevmasm     sevm-urt       sevmciltc + BCL         C++, C#        (outline only)
 ```
 
-By owner decision, two more phases come after Phase 5 and before Phase 6: **Phase 7**, the garbage collector `sevmgc` for C# and JavaScript, then **Phase 8**, the JavaScript compiler `sevmjsc` with the runtime `jsrt`.
+By owner decision, three more phases come after Phase 5 and before Phase 6: **Phase 7**, the garbage collector `sevmgc` for C# and JavaScript, then **Phase 9**, a native collector in the VM with support for threads, then **Phase 8**, the JavaScript compiler `sevmjsc` with the runtime `jsrt`. Phase 9 was planned last and keeps its number, although it comes before Phase 8.
 
 | In this stage | Not in this stage |
 | :--- | :--- |
@@ -118,6 +119,9 @@ Entries marked **★** change an on-disk format or a documented API and deserve 
 | D-35 | JavaScript modules could become one file or several. | Decided by the owner: **both**. Relative imports are bundled; plain names are separate `.sevm` modules, named with `-r` when compiling. |
 | D-36 | `jsrt` could be written in C#, assembly or JavaScript. | C#, translated with the collector turned on. Phase 7 therefore includes the support in `sevmciltc`, and `jsrt` tests it thoroughly. |
 | D-37 | `sevmjsc` needs a parser for JavaScript. A dependency needs the owner's approval. | **Open.** Proposed: the NuGet package Acornima, used only by the compiler. The alternative is our own parser, one more task of considerable size. Needed at JS-04. |
+| D-38 ★ | The collector of Phase 7 is guest code, so marking and allocating take the time of the interpreter. | Decided by the owner: an optional **native collector** in the VM core, which programs reach through syscalls. It replaces "The VM does not change" of D-32 and, where it is present, the side table of D-33. `sevmgc.sevm` stays: it forwards to the VM if the host turned the native collector on, and otherwise collects by itself. |
+| D-39 | Protecting references on the shadow stack costs time in every call, and other threads cannot do it at any moment. | The native collector also reads the registers of all CPUs. A register counts as a reference if its value looks like one, which is safe because objects never move. Proposed: compilers can produce *portable* code, as in Phase 7, or *native* code without stores for registers. Native code needs a host with the native collector. |
+| D-40 ★ | D-33 allows only one thread with the collector. A lock in `gc_alloc` is not enough: other threads would go on changing references during a collection. | All CPUs **stop** at their next safepoint while one collects. No global lock, because it would leave only one core for guest code. Only programs in native code can use threads. |
 
 ---
 
@@ -605,6 +609,9 @@ A task is done when its "done when" column holds, tests pass on every locally av
 | 2 KiB frames zeroed on every call | Slow call-heavy programs | Measure in VM-15. Possible later change: clear lazily by tracking the highest used register, invisible to guests |
 | 256-register limit in generated code | Large C# methods rejected | Clear diagnostic first. Spilling to memory only if real programs need it |
 | No garbage collector by default | C# programs leak | Explicit `Free`, or the collector of Phase 7 |
+| Native collector trusts data of the guest | A malicious layout or shadow stack corrupts the host | Every read of guest data is checked, all loops have a limit, own fuzzer, ASan and UBSan |
+| Two collectors behave differently | Errors on one kind of host only | The same tests run on both |
+| A thread never reaches a safepoint | A collection waits forever | Host functions that wait must use the blocking section, which is a rule already. Tests with every blocking call of `sevm-urt` |
 | A compiler forgets to protect a reference | Objects vanish, rarely and far from the cause | Stress mode collects at every allocation, and all tests run in it. The VM traps on use after free, because it reuses memory ids late |
 | Dynamic JavaScript is slow in an interpreter | Programs are unusable for heavy work | Fast paths and shape caches from the start, number inference, benchmarks in JS-14 |
 | JavaScript is large | The phase never ends | Fixed library list. Each task gives a working compiler for a larger part of the language |
@@ -637,7 +644,7 @@ GC-04 gives correct code first and GC-05 makes it faster, so that both can be co
 
 ## 14. Phase 8: JavaScript
 
-Design: [JSCompiler.md](Tools/JSCompiler.md). Starts when Phase 7 is finished.
+Design: [JSCompiler.md](Tools/JSCompiler.md). Starts when [Phase 9](#15-phase-9-native-collector-before-phase-8) is finished.
 
 | ID | Task | Done when |
 | :--- | :--- | :--- |
@@ -659,3 +666,21 @@ Design: [JSCompiler.md](Tools/JSCompiler.md). Starts when Phase 7 is finished.
 **Exit criteria:** the comparison tests pass in normal and stress mode on both verified platforms, as one bundle and as separate modules.
 
 Node.js is only the reference for tests. Without it, the tests compare with recorded output that a script creates from the real Node.js.
+
+---
+
+## 15. Phase 9: Native collector (before Phase 8)
+
+Design: [SEVMGC.md](Tools/SEVMGC.md#native-collector). Threads come last, so that everything before them is useful without them.
+
+| ID | Task | Done when |
+| :--- | :--- | :--- |
+| NGC-01 | Specification: public API, syscall namespace, checks of guest data, build option. Mark and sweep in the VM core with layout and mark in the block record; roots from shadow stacks, static data and handles; limits, settings and stress mode as in `sevmgc` | The tests of GC-01 to GC-03 pass with both collectors. A VM built without the option has the same size and speed as before |
+| NGC-02 | Hostile guests: layouts, shadow stacks and root lists with any content, also changed after `gc_alloc`; own fuzzer | No input causes undefined behaviour or an endless loop. A short fuzz run finds nothing |
+| NGC-03 | `sevmgc.sevm` finds out with `SYSCALLT` whether the host has the native collector, and forwards to it. `sevm-urt` turns it on; the C++ and C# bindings can | All C# tests with `--gc` pass unchanged on both collectors, in normal and stress mode. Benchmark in STATUS.md, compared with Phase 7 |
+| NGC-04 | Registers as roots: of all CPUs, all frames, also of CPUs that have yielded or wait in a host function | Objects that only a register refers to survive in stress mode. Numbers that look like references do no harm. The cost for deep recursion is measured |
+| NGC-05 | Native code in `sevmciltc`: no stores for registers; error at the start on a host without the native collector | All C# tests pass in this mode, in stress mode too. Breaking the protection on purpose makes tests fail. Benchmark of calls |
+| NGC-06 | Threads: all CPUs stop for a collection. Allocation, handles and static data from several threads. `SCIL020` only for portable code | The C# programs with threads pass with the collector, in stress mode and under TSan. A thread that waits in any blocking call of `sevm-urt` does not hold up a collection |
+| NGC-07 | Guide, project property, package, sample with threads, final benchmark | A project chooses the mode with a property. Baseline in STATUS.md |
+
+**Exit criteria:** all C# tests pass on both verified platforms with both collectors and in both kinds of code, in normal and stress mode. Programs of Phase 7 run without being translated again.

@@ -22,7 +22,7 @@ If code and spec disagree, or two specs do, do not pick silently. Record the pro
 
 ## Scope
 
-Work in the order **VM → ASM → URT → CIL transpiler with limited BCL → Bindings → `sevmgc` → JavaScript compiler with limited `jsrt`**. The last step, the URT with a .NET Standard BCL, is not planned yet.
+Work in the order **VM → ASM → URT → CIL transpiler with limited BCL → Bindings → `sevmgc` → native collector in the VM → JavaScript compiler with limited `jsrt`**. The last step, the URT with a .NET Standard BCL, is not planned yet.
 
 For the current stage, the URT implements **POSIX-related features, and after them FFI through libffi**. Do not start, scaffold or stub any of the following:
 

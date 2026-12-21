@@ -1,6 +1,6 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 7, `sevmgc`, finished · **Next task:** JS-01
+**Last updated:** 2026-12-21 · **Current phase:** 7, `sevmgc`, finished · **Next task:** NGC-01
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
@@ -19,6 +19,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 4 CIL transpiler and limited BCL | Done | 17 / 17 |
 | 5 Bindings | Done | 8 / 8 |
 | 7 `sevmgc`, garbage collector | Done | 7 / 7 |
+| 9 Native collector, before Phase 8 | Planned | 0 / 7 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Planned | 0 / 14 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
@@ -33,7 +34,8 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 ## Next steps
 
-1. Phase 8, starting with **JS-01**. Design: [JSCompiler.md](docs/Tools/JSCompiler.md). The owner must decide on the parser (D-37) before JS-04.
+1. Phase 9, starting with **NGC-01**: a native collector in the VM, then threads. Design: [SEVMGC.md](docs/Tools/SEVMGC.md#native-collector).
+2. Phase 8, starting with JS-01. Design: [JSCompiler.md](docs/Tools/JSCompiler.md). The owner must decide on the parser (D-37) before JS-04.
 
 Phase 6, the URT with a .NET Standard BCL, needs a plan from the owner first.
 
@@ -55,6 +57,7 @@ Full text: [section 2 of the plan](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-sp
 | D-24 | Assembler and linker are written in C# |
 | D-27 | No garbage collector for transpiled C# in this stage. Replaced by D-32 for programs that turn it on |
 | D-32 | `sevmgc`: garbage collector as a guest module with a shadow stack, for JavaScript and C# |
+| D-38 | Before the JavaScript compiler: an optional native collector in the VM, reached through syscalls. `sevmgc.sevm` stays as the fallback. Threads come last, by stopping all CPUs (D-40) |
 | D-34 | After it, a JavaScript compiler with a limited runtime library `jsrt` |
 | D-35 | JavaScript modules can be bundled or separate |
 | D-28 | In the limited BCL, string length and indexing count UTF-8 bytes |
@@ -108,7 +111,7 @@ Tools found on the current development machine:
 
 ## Known problems
 
-- C# programs with the garbage collector cannot use threads.
+- C# programs with the garbage collector cannot use threads until NGC-06.
 - The repository has no license file, so the NuGet package names no license.
 - The Linux library in the package needs glibc 2.38, because it is built on the development machine.
 - The `netstandard2.0` build of the C# binding is tested on .NET 10 only, not on .NET Framework.

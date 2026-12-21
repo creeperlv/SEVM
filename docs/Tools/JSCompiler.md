@@ -78,7 +78,7 @@ A trap of the VM is not a JavaScript exception and cannot be caught. This includ
 2. **Resolve** scopes, captured variables and modules.
 3. **Lower** to a simple intermediate form with explicit control flow. Generators become state machines here.
 4. **Infer** which values are always numbers. Loops and arithmetic on them need no checks.
-5. **Generate** code: fast paths inline, all else as calls to `jsrt`, such as `js_add(a, b)`. Protects references by the [rules of sevmgc](SEVMGC.md#rules-for-compilers), in one place of the compiler, so that another method can replace the shadow stack later.
+5. **Generate** code: fast paths inline, all else as calls to `jsrt`, such as `js_add(a, b)`. Protects references by the [rules of sevmgc](SEVMGC.md#rules-for-compilers), in one place of the compiler, so that it can also produce [native code](SEVMGC.md#registers).
 6. **Write** the module with `Sevm.Format`.
 
 If a function needs more than the available registers, further variables stay in its frame on the shadow stack.
