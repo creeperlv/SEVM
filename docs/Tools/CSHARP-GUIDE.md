@@ -48,7 +48,7 @@ A project with `OutputType` `Exe` becomes a module. Other projects are libraries
 | `SevmOutput` | Path of the `.sevm` file. Default: the output directory of the project |
 | `SevmAuthor`, `SevmLicense`, `SevmUrl` | Metadata of the module |
 | `SevmStripLocals` | `true` removes the names of internal functions |
-| `SevmGarbageCollector` | `true` releases unused objects, see [below](#garbage-collector). Puts `sevmgc.sevm` next to the module |
+| `SevmGarbageCollector` | `true` or `native` releases unused objects, see [below](#garbage-collector). `true` puts `sevmgc.sevm` next to the module |
 | `SevmDumpAsm` | `true` also writes a `.sevmasm` file |
 | `SevmSignFile`, `SevmSignPassword` | Signs the module with a `.pfx` file. Do not write the password into the project: pass it with `-p:SevmSignPassword=…` or as an environment variable |
 | `SevmTranslator`, `SevmCollector` | Paths of a `sevmciltc.dll` and a `sevmgc.sevm` that are used instead of building them |
@@ -136,17 +136,27 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 <SevmGarbageCollector>true</SevmGarbageCollector>
 ```
 
-Objects, arrays and strings then go away on their own, as in the sample [trees](../../samples/csharp/trees/Program.cs). The program needs `sevmgc.sevm`, which the build puts next to it.
+Objects, arrays and strings then go away on their own, as in the sample [trees](../../samples/csharp/trees/Program.cs). There are two values:
 
-- The program cannot create threads (`SCIL020`), unless it is translated with `--gc-native`.
+| | `true` | `native` |
+| :--- | :--- | :--- |
+| Runs in | Every host | `sevm-urt`, and hosts that call `SEVM_EnableGC`. Elsewhere it ends with `System.NotSupportedException` |
+| Needs | `sevmgc.sevm`, which the build puts next to the program | Nothing |
+| Threads | No (`SCIL020`) | Yes, see the sample [palindromes](../../samples/csharp/palindromes/Program.cs) |
+| Speed | Calls of functions that use objects cost more. In a host with the native collector, collections are as fast as with `native` | Calls cost nothing extra |
+
+Take `native` for programs that run in `sevm-urt`. The same rules apply to both:
+
 - `Memory.Alloc` is still released only by `Memory.Free`, and an object to which only such a block refers is released. Keep a normal reference as well.
 - A `MemPtr` to an object or into it keeps it alive. A `ulong` does not.
 - `Memory.Free(x)` still works, and is faster than waiting for the collector. Remove it where something may still use `x`.
 - `GC.Collect()`, `GC.GetTotalMemory(…)` and `GC.CollectionCount(0)` exist. There are no finalizers and no weak references.
-- All modules that exchange objects need the same setting.
-- Allocation is about three times slower, and a collection stops the program. Numbers are in [SEVMGC.md](SEVMGC.md#cost). Leave it off for programs that end soon.
+- Modules that exchange objects all need the collector. `true` and `native` can be mixed as long as there is one thread.
+- With `native`, a method that runs for long can keep an object alive that it has used before. Move such work to a method of its own.
+- `Threads.Create` needs an exported function. Give an object to the new thread as `(ulong)Memory.AddressOf(x)`, and take it with a cast there. An object that threads exchange needs a mutex or `Atomic`, as in any program with threads.
+- Allocations of several threads wait for each other. A collection stops the program with all its threads. Numbers are in [SEVMGC.md](SEVMGC.md#cost). Leave it off for programs that end soon.
 
-A host of your own loads `sevmgc.sevm` as a module before the program. After a call that failed, it calls `sevmgc!gc_reset` on this CPU, and before it destroys a CPU, `sevmgc!gc_detach`. It keeps an object for later with `sevmgc!gc_handle_new`.
+A host of your own turns the native collector on with `SEVM_EnableGC`, or loads `sevmgc.sevm` as a module before the program. After a call that failed, it calls `sevmgc!gc_reset` on this CPU, and before it destroys a CPU, `sevmgc!gc_detach`. It keeps an object for later with `sevmgc!gc_handle_new`.
 
 ## Memory and system calls
 

@@ -131,7 +131,7 @@ Only one thread at a time may use the guest module and portable code. The collec
 
 ## C# programs
 
-`sevmciltc --gc`, or `<SevmGarbageCollector>true</SevmGarbageCollector>` in a project, uses the collector. `--gc-native` makes [native code](#registers), which is faster and needs a host with the native collector. The collector is **off by default**, so existing programs stay a single file and small hosts pay nothing. Modules that exchange objects must use the same setting.
+`sevmciltc --gc`, or `<SevmGarbageCollector>true</SevmGarbageCollector>` in a project, uses the collector. `--gc-native`, or the value `native`, makes [native code](#registers), which is faster, allows threads, and needs a host with the native collector. The collector is **off by default**, so existing programs stay a single file and small hosts pay nothing. Modules that exchange objects must use the same setting.
 
 | Construct | With the collector |
 | :--- | :--- |
@@ -167,6 +167,17 @@ Measured with `tests/gc/bench`, in nanoseconds, with the loop around it. All col
 | Collection, for each object that is released | – | 170 | 64 | – | 98 | 31 |
 
 In [native code](#registers), a call of a function with a frame takes 65 (MSVC) and 56 (GCC) instead of 101 and 86, about the same as without a collector. A dropped object takes 162 and 90 instead of 184 and 112.
+
+**Threads** share the work around their objects, but not the allocations, because each one holds the lock of the VM. `tests/gc/bench_threads` makes a million small objects in 1, 2, 4 and 8 threads together. For each object, that takes:
+
+| | 1 | 2 | 4 | 8 |
+| :--- | :--- | :--- | :--- | :--- |
+| MSVC, only objects | 200 | 184 | 226 | 305 |
+| MSVC, 50 rounds of a loop for each object | 2399 | 1317 | 774 | 570 |
+| GCC, only objects | 147 | 285 | 333 | 408 |
+| GCC, 50 rounds of a loop for each object | 1728 | 960 | 624 | 545 |
+
+A program that does little but allocate gets slower with more threads.
 
 A collection stops the program for its whole length: with 100,000 small objects in use, 25 to 40 ms with the guest module, most of it the time of the interpreter, and 2 ms with the native collector. Functions that never allocate stay as they are.
 

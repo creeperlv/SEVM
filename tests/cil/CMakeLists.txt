@@ -150,6 +150,11 @@ foreach(mode gc gc-stress gc-native gc-native-stress)
     -DMODULES=${SEVM_MODULES} -P ${run})
   if(mode MATCHES native)
     run_collected(threads ${CMAKE_CURRENT_SOURCE_DIR}/threads/Program.cs)
+    sevm_cil(sample_palindromes_${mode} ${dir}/sample_palindromes.sevm
+      ${CMAKE_SOURCE_DIR}/samples/csharp/palindromes/palindromes.csproj OPTIONS ${options})
+    collected_test(cil-sample_palindromes-${mode} ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt>
+      -DSOURCE=${CMAKE_SOURCE_DIR}/samples/csharp/palindromes/Program.cs -DPROGRAM=${dir}/sample_palindromes.sevm
+      -DDIR=${dir}/run/sample_palindromes -P ${run})
     sevm_cil(collected_threads_${mode} ${dir}/collected_threads.sevm
       ${CMAKE_CURRENT_SOURCE_DIR}/collected_threads/cil-collected_threads.csproj OPTIONS ${options})
     collected_test(cil-collected_threads-${mode} ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt>

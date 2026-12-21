@@ -19,6 +19,7 @@
       <_SevmOptions Condition="'$(SevmUrl)' != ''">$(_SevmOptions) --url "$(SevmUrl)"</_SevmOptions>
       <_SevmOptions Condition="'$(SevmStripLocals)' == 'true'">$(_SevmOptions) --strip-locals</_SevmOptions>
       <_SevmOptions Condition="'$(SevmGarbageCollector)' == 'true'">$(_SevmOptions) --gc</_SevmOptions>
+      <_SevmOptions Condition="'$(SevmGarbageCollector)' == 'native'">$(_SevmOptions) --gc-native</_SevmOptions>
       <_SevmOptions Condition="'$(SevmDumpAsm)' == 'true'">$(_SevmOptions) --dump-asm</_SevmOptions>
       <_SevmOptions Condition="'$(SevmSignFile)' != ''">$(_SevmOptions) --sign "$(SevmSignFile)"</_SevmOptions>
       <_SevmPassword Condition="'$(SevmSignPassword)' != ''">--sign-password "$(SevmSignPassword)"</_SevmPassword>
@@ -30,6 +31,8 @@
       <_SevmDotnet>$(DOTNET_HOST_PATH)</_SevmDotnet>
       <_SevmDotnet Condition="'$(_SevmDotnet)' == ''">dotnet</_SevmDotnet>
     </PropertyGroup>
+    <Error Condition="'$(SevmGarbageCollector)' != '' and '$(SevmGarbageCollector)' != 'false' and '$(SevmGarbageCollector)' != 'true' and '$(SevmGarbageCollector)' != 'native'"
+      Text="SevmGarbageCollector is '$(SevmGarbageCollector)', but must be true, native or false" />
   </Target>
 
   <!-- Builds sevmciltc from the repository, unless SevmTranslator is the path of a sevmciltc.dll.

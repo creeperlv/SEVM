@@ -89,6 +89,14 @@ execute_process(COMMAND ${URT} --lib-path "${DIR}/app/out dir" "${DIR}/app/colle
 check("log STREQUAL \"result 42\\n\"" "wrong output with the collector")
 execute_process(COMMAND ${DOTNET} clean ${DIR}/app -c Release -o "${DIR}/app/collected dir" -p:SevmGarbageCollector=true -p:SevmModuleName=other OUTPUT_VARIABLE log ERROR_VARIABLE log)
 check("NOT EXISTS [[${DIR}/app/collected dir/sevmgc.sevm]]" "clean left the collector")
+build(app -o "${DIR}/app/native dir" -p:SevmGarbageCollector=native)
+check("result EQUAL 0 AND NOT EXISTS [[${DIR}/app/native dir/sevmgc.sevm]]" "native code does not need sevmgc.sevm")
+execute_process(COMMAND ${URT} --lib-path "${DIR}/app/out dir" "${DIR}/app/native dir/app.sevm" OUTPUT_VARIABLE log ERROR_VARIABLE log)
+check("log STREQUAL \"result 42\\n\"" "wrong output with the native collector")
+execute_process(COMMAND ${URT} --no-native-gc --lib-path "${DIR}/app/out dir" "${DIR}/app/native dir/app.sevm" OUTPUT_VARIABLE log ERROR_VARIABLE log)
+check("log MATCHES \"NotSupportedException\"" "it is not native code")
+build(app -o "${DIR}/app/native dir" -p:SevmGarbageCollector=other)
+check("NOT result EQUAL 0 AND log MATCHES \"must be true, native or false\"" "a wrong value of SevmGarbageCollector was accepted")
 build(app -o "${DIR}/app/out dir")
 
 # Clean removes the module.
