@@ -152,14 +152,36 @@ static int scan_stack(collection* c, uint64_t stack)
     return 1;
 }
 
+/* A register has no type, so everything that can be a reference counts as one. The host frame is
+ * left out: a reference that only the host has needs a handle. */
+static void scan_registers(collection* c, const SEVMCpu* cpu)
+{
+    const sevm_frame* f;
+    uint32_t end = c->vm->next_slot;
+    int i;
+    if (cpu->state != SEVM_CPU_ACTIVE)
+        return;
+    for (f = cpu->frame; f != cpu->host; f = f->prev) {
+        for (i = 0; i < 256; i++) {
+            uint64_t word = f->r[i];
+            uint32_t slot = word >= FIRST_REFERENCE ? (uint32_t)word : SEVM_PTR_SLOT(word);
+            if (slot >= SEVM_SLOT_FIRST_HEAP && slot < end)
+                mark(c, slot);
+        }
+    }
+}
+
 static int scan_roots(collection* c)
 {
     const sevm_gc* gc = &c->vm->gc;
     const SEVMCpu* cpu;
     uint32_t i;
-    for (cpu = c->vm->cpus; cpu; cpu = cpu->next)
+    for (cpu = c->vm->cpus; cpu; cpu = cpu->next) {
         if (cpu->gc_stack && !scan_stack(c, cpu->gc_stack))
             return 0;
+        if (gc->registers)
+            scan_registers(c, cpu);
+    }
     for (i = 0; i < gc->root_count; i++) {
         const sevm_root* r = &gc->roots[i];
         const sevm_block* b = sevm_lookup(c->vm, SEVM_PTR_SLOT(r->address));
@@ -448,6 +470,7 @@ static uint64_t configure(SEVM* vm, uint64_t option, uint64_t value)
         gc->stress = value != 0;
         gc->threshold = 0;
         break;
+    case 5: gc->registers = value != 0; break;
     default: known = 0;
     }
     sevm_unlock(vm);

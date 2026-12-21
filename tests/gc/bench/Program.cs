@@ -1,5 +1,6 @@
 // Cost of objects in C#, with and without the collector. Not a test.
 //   sevm-urt gc_bench.sevm
+//   sevm-urt gc_bench_native.sevm
 //   sevm-urt --lib-path <directory of sevmgc.sevm> gc_bench_gc.sevm
 using System;
 using Sevm.Net.Standard.Posix;
@@ -35,6 +36,27 @@ public static class Program
         return n;
     }
 
+    /* A method of its own, because the native collector sees the old values in the registers of Main. */
+    private static void Keep(int count)
+    {
+        for (int i = 0; i < count; i++)
+            kept = new Node { Next = kept, Value = i };
+    }
+
+    private static void Deep(int depth)
+    {
+        if (depth > 0)
+        {
+            Deep(depth - 1);
+            return;
+        }
+        const int count = 100;
+        Start();
+        for (int i = 0; i < count; i++)
+            GC.Collect();
+        Report("collection, for each frame", count * 4000);
+    }
+
     public static void Main()
     {
         const int count = 1000000;
@@ -55,8 +77,7 @@ public static class Program
         Report("small object that is dropped", count);
 
         Start();
-        for (int i = 0; i < count; i++)
-            kept = new Node { Next = kept, Value = i };
+        Keep(count);
         Report("small object that is kept", count);
 
         Start();
@@ -67,6 +88,8 @@ public static class Program
         Start();
         GC.Collect();
         Report("collection, for each object released", count);
+
+        Deep(4000);
 
         string s = "";
         Start();

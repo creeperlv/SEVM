@@ -1,6 +1,6 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 9, native collector · **Next task:** NGC-04
+**Last updated:** 2026-12-21 · **Current phase:** 9, native collector · **Next task:** NGC-05
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
@@ -19,7 +19,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 4 CIL transpiler and limited BCL | Done | 17 / 17 |
 | 5 Bindings | Done | 8 / 8 |
 | 7 `sevmgc`, garbage collector | Done | 7 / 7 |
-| 9 Native collector, before Phase 8 | In progress | 3 / 7 |
+| 9 Native collector, before Phase 8 | In progress | 4 / 7 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Planned | 0 / 14 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
@@ -32,13 +32,14 @@ States: `todo`, `doing`, `blocked`, `done`.
 | NGC-01 | done | The VM has the collector and `SEVM_EnableGC`. See [SEVMGC.md](docs/Tools/SEVMGC.md#native-collector) |
 | NGC-02 | done | `tests/gc/fuzz`. A minute with 6 processes, 1.5 million runs, found nothing |
 | NGC-03 | done | `sevmgc.sevm` forwards to the VM. `sevm-urt` turns the native collector on; `--no-native-gc` is for tests of the other one |
-| NGC-04 to NGC-07 | todo | |
+| NGC-04 | done | Off until a module asks for it with `gc_configure(5, 1)`. A frame costs about 250 ns in a collection |
+| NGC-05 to NGC-07 | todo | |
 | GC-01 to GC-07 | done | The package `Sevm.Sdk` with `sevmgc.sevm` is built locally and not published |
 | BND-01 to BND-08 | done | The NuGet package is built locally and not published |
 
 ## Next steps
 
-1. **NGC-04**: registers as roots of the native collector. Design: [SEVMGC.md](docs/Tools/SEVMGC.md#native-collector).
+1. **NGC-05**: code from `sevmciltc` that relies on registers as roots. Design: [SEVMGC.md](docs/Tools/SEVMGC.md#native-collector).
 2. Phase 8, starting with JS-01. Design: [JSCompiler.md](docs/Tools/JSCompiler.md). The owner must decide on the parser (D-37) before JS-04.
 
 Phase 6, the URT with a .NET Standard BCL, needs a plan from the owner first.

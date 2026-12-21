@@ -40,7 +40,8 @@ SEVM_Status sevm_push_frame(SEVMCpu* cpu, SEVMModule* module, uint32_t pc, const
         f->depth = top->depth + 1;
         top->next = f;
     }
-    memcpy(f->r, args, arg_count * sizeof f->r[0]);
+    if (arg_count) /* otherwise args can be NULL */
+        memcpy(f->r, args, arg_count * sizeof f->r[0]);
     memset(f->r + arg_count, 0, (256 - arg_count) * sizeof f->r[0]);
     f->module = module;
     f->pc = pc;

@@ -580,6 +580,96 @@ static void wrong_calls(void)
     SEVM_DestroyVM(g.vm);
 }
 
+/* Yields, or calls the function whose address is in `user` while the caller waits. */
+static SEVM_Status host_wait(SEVMCpu* cpu, uint16_t ns, uint16_t fn, const uint64_t* args, uint8_t argc,
+                             uint64_t* ret, void* user)
+{
+    uint64_t function = *(const uint64_t*)user;
+    (void)ns; (void)fn; (void)args; (void)argc;
+    return function ? SEVM_CallNested(cpu, function, NULL, 0, ret) : SEVM_YIELDED;
+}
+
+/* Objects that only a register refers to. */
+static void registers(void)
+{
+    /* The function changes the reference to `p + add | or`, after a shift to the right. */
+    static const struct {
+        uint64_t shift, add, or_;
+        int survives;
+    } ways[] = {
+        { 0, 0, 0, 1 },
+        { 0, 7, 0, 1 },                              /* into the object */
+        { 32, 0, UINT64_C(0xFFFC000000000000), 1 },  /* a tagged word */
+        { 32, 0, UINT64_C(0xFFFF123400000000), 1 },
+        { 32, 0, 0, 0 },                             /* a number */
+        { 32, 0, UINT64_C(0xFFFB000000000000), 0 }
+    };
+    Gc g = start(0), h;
+    Mod m = { 0 };
+    uint64_t node = layout(&g, 16, 0, pair, none), r = root(&g), p;
+    uint32_t library, alloc_symbol, collect_symbol;
+    size_t i;
+    uint64_t nested = 0, collect_address;
+    int on, way;
+    CHECK_EQ(SEVM_SetSyscall(g.vm, 0x100, 1, host_wait, &nested), SEVM_OK);
+    CHECK_EQ(SEVM_FindSymbol(g.vm, "sevmgc!gc_collect", &collect_address), SEVM_OK);
+    m.name = "holder";
+    library = mod_symbol(&m, "sevmgc", SEVM_SYM_LIBRARY, 0, SEVM_NO_INDEX, 0, 0);
+    alloc_symbol = mod_symbol(&m, "gc_alloc", SEVM_SYM_FUNCTION, SEVM_SYM_FLAG_IMPORT, library, 0, 0);
+    collect_symbol = mod_symbol(&m, "gc_collect", SEVM_SYM_FUNCTION, SEVM_SYM_FLAG_IMPORT, library, 0, 0);
+    mod_func(&m, "hold"); /* layout, shift, add, or, whether to call the host, root: writes the number of the object to the root */
+    for (i = 1; i < 6; i++)
+        op(&m, SEVM_OP_MOV, (int)i, 40 + (int)i, 0, 0, 0);
+    op_set(&m, 1, 16);
+    op_u32(&m, SEVM_OP_CALL_SYM, 2, 20, 0, alloc_symbol);
+    op_set(&m, 0, 0);
+    op_set(&m, 30, UINT64_C(0xFFFFFFFFFFFFFFF0)); /* numbers that are no reference */
+    op_set(&m, 31, UINT64_C(0x3FF0000000000000));
+    op_set(&m, 32, UINT64_C(0x100000008));
+    op_set(&m, 21, 32); /* the root gets the memory id, which is no reference */
+    op(&m, SEVM_OP_MATH2, SEVM_M2_SHR, SEVM_T_UINT64, 20, 21, 22);
+    op_mem(&m, SEVM_OP_STORE, SEVM_T_UINT64, 45, 22, 0);
+    op(&m, SEVM_OP_MATH2, SEVM_M2_SHR, SEVM_T_UINT64, 20, 41, 20);
+    op(&m, SEVM_OP_MATH2, SEVM_M2_ADD, SEVM_T_UINT64, 20, 42, 20);
+    op(&m, SEVM_OP_MATH2, SEVM_M2_OR, SEVM_T_UINT64, 20, 43, 20);
+    op_u32(&m, SEVM_OP_JMP_IF, 44, 0, 0, 24);
+    op_u32(&m, SEVM_OP_CALL_SYM, 0, 23, 0, collect_symbol);
+    op_ret(&m, 22);
+    op_sys(&m, 0, 23, 0x100, 1);
+    op_ret(&m, 22);
+    CHECK_EQ(mod_load(g.vm, &m, NULL), SEVM_OK);
+    h.vm = g.vm;
+    CHECK_EQ(SEVM_PrepareCall(g.vm, &h.cpu), SEVM_OK);
+    for (on = 0; on < 2; on++) {
+        CHECK_EQ(call(g.cpu, "gc_configure", 5, (uint64_t)on), 1);
+        for (way = 0; way < 3; way++) { /* collects itself; yields; a function that the host calls collects */
+            int yields = way == 1;
+            nested = way == 2 ? collect_address : 0;
+            for (i = 0; i < sizeof ways / sizeof *ways; i++) {
+                SEVM_SetRegValue_uint64(h.cpu, 0, node);
+                SEVM_SetRegValue_uint64(h.cpu, 1, ways[i].shift);
+                SEVM_SetRegValue_uint64(h.cpu, 2, ways[i].add);
+                SEVM_SetRegValue_uint64(h.cpu, 3, ways[i].or_);
+                SEVM_SetRegValue_uint64(h.cpu, 4, (uint64_t)(way != 0));
+                SEVM_SetRegValue_uint64(h.cpu, 5, r);
+                CHECK_EQ(SEVM_CallCoroutine(h.cpu, "hold"), yields ? SEVM_YIELDED : SEVM_OK);
+                p = rd(&g, r) << 32;
+                CHECK(p != 0);
+                if (yields)
+                    collect(&g); /* on another CPU */
+                CHECK_EQ(alive(&g, p), on && ways[i].survives);
+                if (yields)
+                    CHECK_EQ(SEVM_Run(h.cpu, 0), SEVM_HALTED);
+                SEVM_SetRegValue_uint64(h.cpu, 0, p); /* registers of the host do not count */
+                collect(&g);
+                CHECK_EQ(objects(&g), 0);
+            }
+        }
+    }
+    mod_free(&m);
+    SEVM_DestroyVM(g.vm);
+}
+
 typedef struct {
     SEVMCpu* cpu;
     uint64_t layout;
@@ -705,6 +795,7 @@ int main(int argc, char** argv)
         RUN(bad_shadow_stacks);
         RUN(bad_handles);
         RUN(wrong_calls);
+        RUN(registers);
         RUN(several_threads);
     }
     buf_free(&module);

@@ -1,6 +1,6 @@
 # DESIGN: Garbage collector (`sevmgc`)
 
-**Status:** the guest module is implemented, [Phase 7 of the plan](../IMPLEMENTATION_PLAN.md#13-phase-7-sevmgc). The [native collector](#native-collector) in the VM does its work where the host turned it on. Registers as roots and threads are still missing, [Phase 9](../IMPLEMENTATION_PLAN.md#15-phase-9-native-collector-before-phase-8).
+**Status:** the guest module is implemented, [Phase 7 of the plan](../IMPLEMENTATION_PLAN.md#13-phase-7-sevmgc). The [native collector](#native-collector) in the VM does its work where the host turned it on. Threads are still missing, [Phase 9](../IMPLEMENTATION_PLAN.md#15-phase-9-native-collector-before-phase-8).
 
 `sevmgc.sevm` is a guest module with a garbage collector. Compiled JavaScript needs it, and C# programs can use it. It is written in C# with raw memory access, translated by `sevmciltc`, and needs no host function except the optional `core.panic`.
 
@@ -114,7 +114,7 @@ The module name is `sevmgc`. All sizes are `uint64`.
 | `gc_reset()` | Empties it. For a host that uses a CPU again after a trap, which leaves the frames in place |
 | `gc_add_roots(address, layout)` | Static data of a module, once for each module |
 | `gc_handle_new(ptr) -> handle`, `gc_handle_get`, `gc_handle_free` | Keep an object alive for the host |
-| `gc_configure(option, value) -> known` | `1`: size of new shadow stacks (default 256 KiB). `2`: smallest heap before a collection (default 1 MiB). `3`: growth in percent (default 100). `4`: stress mode, 0 or 1. For the first three, 0 sets the default |
+| `gc_configure(option, value) -> known` | `1`: size of new shadow stacks (default 256 KiB). `2`: smallest heap before a collection (default 1 MiB). `3`: growth in percent (default 100). `4`: stress mode, 0 or 1. `5`: registers are roots, 0 or 1, only in the [native collector](#registers). For the first three, 0 sets the default |
 | `gc_info(what) -> value` | `1`: bytes in objects. `2`: number of objects. `3`: number of collections |
 
 The exported global `gc_abi_1` exists only for the version check: compiled modules import it, so loading fails with an unresolved symbol if the versions do not match.
@@ -174,7 +174,7 @@ A word in a frame can hold its old value until the function returns, and then ke
 
 Tasks: [Phase 9 of the plan](../IMPLEMENTATION_PLAN.md#15-phase-9-native-collector-before-phase-8), decisions D-38 to D-40.
 
-**Implemented:** the collector with its syscalls and `SEVM_EnableGC`, and `sevmgc.sevm` that uses it. **Planned:** [registers](#registers) as roots (NGC-04, NGC-05), and [threads](#stopping-threads) (NGC-06). Until then the rules above hold for it too, and one thread at a time may use it.
+**Implemented:** the collector with its syscalls and `SEVM_EnableGC`, `sevmgc.sevm` that uses it, and [registers](#registers) as roots. **Planned:** code from `sevmciltc` that relies on them (NGC-05), and [threads](#stopping-threads) (NGC-06). Until then one thread at a time may use it.
 
 It is an optional part of the VM core, in portable C99, that does the work of `sevmgc` natively. A host turns it on with `SEVM_EnableGC(vm)` before the first CPU runs. This registers the syscalls below. The CMake option `SEVM_GC=OFF`, which defines `SEVM_NO_GC`, leaves the part out for small hosts. `SEVM_EnableGC` then fails with `SEVM_ERR_INVALID_ARGUMENT`.
 
@@ -207,12 +207,14 @@ Correct programs see these differences from the guest module:
 | Layout and mark of a block | Side table | In the record that the VM has for each block. No side table |
 | Static data, handles, shadow stacks | Roots | Roots, in the same format |
 | Mark stack | Has room for all objects | A link in the same record, so a collection needs no memory |
-| Registers | Cannot be read | Roots (planned) |
+| Registers | Cannot be read | Roots, after `gc_configure(5, 1)` |
 | Threads | One at a time | Yes, for native code (planned) |
 
 ### Registers
 
-**Planned.** The collector reads the registers in all frames of all CPUs. It does not know their types, so a register counts as a reference if it could be one of the two [kinds of words](#layouts) for a block that the collector owns. A number can look like a reference by chance and then keeps an object alive. This is harmless otherwise, because objects never move.
+After `gc_configure(5, 1)`, the collector reads the 256 registers in all frames of all CPUs, also of those that have yielded or wait in a host function. Off by default, because portable code does not need it. Module code that does turns it on when it starts, and must not run if the result is 0. The collector does not know the types of registers, so a register counts as a reference if it could be one of the two [kinds of words](#layouts) for a block that the collector owns. A number can look like a reference by chance and then keeps an object alive. This is harmless otherwise, because objects never move. The same is true for a register with a reference that is not used anymore: it counts until the register gets another value or the function returns. A long-running function that has once held a large list can keep it alive this way.
+
+Registers of a frame start as 0, so there are no values of older calls. A frame costs about 250 ns, so 4000 nested calls make a collection 1 ms longer.
 
 Compilers can use this in two ways:
 
@@ -221,7 +223,7 @@ Compilers can use this in two ways:
 
 A reference in a block that the collector does not own still protects nothing. For the block with more than 16 arguments, the caller therefore keeps these references in registers until the call returns, which `sevmciltc` does already.
 
-A reference that only the host holds needs a handle, as before.
+A reference that only the host holds needs a handle, as before. This includes the registers that a host sets and reads with `SEVM_SetRegValue_*` and `SEVM_GetRegValue_*`, and all frames of a CPU that has trapped.
 
 ### Untrusted data
 

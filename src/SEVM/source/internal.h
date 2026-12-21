@@ -155,6 +155,7 @@ typedef struct {
 typedef struct {
     uint32_t mark; /* of objects that the last collection found, and of new ones */
     int stress;
+    int registers; /* are roots */
     uint64_t bytes, objects, collections; /* bytes: with SEVM_GC_OVERHEAD */
     uint64_t threshold, minimum, growth, stack_size;
     sevm_root* roots;
