@@ -82,7 +82,16 @@ namespace Js.Urt
             Function(Global, "clearInterval", &ClearTimer, 1);
             Function(Global, "clearImmediate", &ClearTimer, 1);
             Set(Global, Text("console"), console);
+            ulong performance = NewObject();
+            origin = Now(1);
+            Function(performance, "now", &PerformanceNow, 0);
+            Set(Global, Text("performance"), performance);
         }
+
+        private static long origin;
+
+        /* Milliseconds since the start, with the resolution of the clock. */
+        private static ulong PerformanceNow(ulong arguments) => MathOps.BitsOf((Now(1) - origin) / 1e6);
 
         /* ---- console -------------------------------------------------------- */
 

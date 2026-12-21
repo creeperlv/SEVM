@@ -169,6 +169,7 @@ A thread starts in an exported function that takes a `ulong` and returns a `long
 | `[SevmImport("module", "name")]` | Uses a function or variable of another module, found next to the program or with `--lib-path` |
 | `[SevmSyscall(ns, fn)]` | Calls a function that the host registered with `SEVM_SetSyscall` |
 | `[SevmSyscallExists(ns, fn)]` | A `static extern bool` without parameters: whether the host has this function |
+| `[SevmSyscall]`, `[SevmSyscallExists]` | The same, with the two numbers as the first parameters of the method, for numbers that are only known at run time |
 | `[DllImport("library")]`, `[SevmDllImport("library")]` | Calls a native function. Needs `Sevm.Net.Standard` and `sevm-urt --allow-ffi` |
 
 Native functions take and return integers, floating-point numbers and pointers. A string or array is passed as the address of its content. Declare a returned pointer as `ulong`. A wrong declaration can crash the process, because native code is not checked.

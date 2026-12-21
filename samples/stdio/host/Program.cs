@@ -14,6 +14,14 @@ try
     using var vm = new SevmVm();
     using var files = new StdioSyscalls(vm);
 
+    // Only for programs that use the garbage collector, such as all in JavaScript. The others do not notice it.
+    vm.EnableGC();
+
+    // Modules that the program needs, such as jsrt for JavaScript, are next to it.
+    string directory = Path.GetDirectoryName(Path.GetFullPath(args[0]))!;
+    vm.ModuleResolver = name => name.IndexOfAny(['/', '\\']) < 0 && Path.Combine(directory, name + ".sevm") is var path && File.Exists(path)
+        ? File.ReadAllBytes(path) : null;
+
     // Optional: the message of an error in the guest, such as an index out of range.
     vm.SetSyscall(0x0001, 0x0002, call => throw new SevmException(SevmStatus.Trap,
         call.Cpu.ReadText(call.Argument<ulong>(0), call.Argument<int>(1))));

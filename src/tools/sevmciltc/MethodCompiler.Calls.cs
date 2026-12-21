@@ -148,8 +148,16 @@ public sealed partial class MethodCompiler
         }
         if (m.Attribute("SyscallExists") is { } wanted)
         {
-            if (!m.IsStatic || m.HasCode() || m.HasParameters || !m.ReturnType.Is("System.Boolean"))
-                throw new CilException(Codes.Interop, $"{Names.Method(m)} must be static extern bool without parameters, because it has [SevmSyscallExists]");
+            bool isFixed = wanted.HasConstructorArguments;
+            if (!m.IsStatic || m.HasCode() || m.Parameters.Count != (isFixed ? 0 : 2) || !m.ReturnType.Is("System.Boolean"))
+                throw new CilException(Codes.Interop, $"{Names.Method(m)} must be static extern bool {(isFixed ? "without" : "with the two numbers as")} parameters, because it has [SevmSyscallExists]");
+            if (!isFixed)
+            {
+                var (nsRegister, fnRegister) = SyscallIds(m, operands);
+                code.Emit(Ins.SyscallRT((byte)NextHome(), nsRegister, fnRegister));
+                PushNew(m.ReturnType);
+                return;
+            }
             code.Emit(Ins.SyscallT((byte)NextHome(), (ushort)wanted.ConstructorArguments[0].Value, (ushort)wanted.ConstructorArguments[1].Value));
             PushNew(m.ReturnType);
             return;
@@ -289,18 +297,32 @@ public sealed partial class MethodCompiler
             Triggers(t);
     }
 
+    /* The namespace and number of a syscall in registers. They are the first operands, which this removes. */
+    private (byte Namespace, byte Function) SyscallIds(MethodDefinition m, List<Operand> operands)
+    {
+        if (operands.Count < 2 || m.Parameters.Take(2).Any(p => Types.Primitive(p.ParameterType) is not { } t || !t.IsInteger()))
+            throw new CilException(Codes.Interop, $"the first two parameters of {Names.Method(m)} must be integers for the namespace and number of the syscall");
+        byte ns = (byte)Place(operands[0], -1, S0), fn = (byte)Place(operands[1], -1, S1);
+        operands.RemoveRange(0, 2);
+        return (ns, fn);
+    }
+
     private void Syscall(MethodDefinition m, CustomAttribute a, List<Operand> operands)
     {
-        ushort ns = (ushort)a.ConstructorArguments[0].Value, fn = (ushort)a.ConstructorArguments[1].Value;
+        bool isFixed = a.HasConstructorArguments;
+        ushort ns = isFixed ? (ushort)a.ConstructorArguments[0].Value : (ushort)1, fn = isFixed ? (ushort)a.ConstructorArguments[1].Value : (ushort)0;
         if (!m.IsStatic || m.HasCode())
             throw new CilException(Codes.Interop, $"{Names.Method(m)} must be static extern, because it has [SevmSyscall]");
         if (ns == 0)
             throw new CilException(Codes.Interop, $"{Names.Method(m)} uses the syscall namespace 0, which is invalid");
         CheckPrimitives(m);
+        var ids = isFixed ? default : SyscallIds(m, operands);
+        if (!isFixed && operands.Count > 16)
+            throw new CilException(Codes.Interop, $"{Names.Method(m)} has more than 16 parameters after the number of the syscall");
         int argc = PlaceArguments(operands);
         DType type = Types.Primitive(m.ReturnType)!.Value;
         int target = type == DType.Void ? S0 : NextHome();
-        code.Emit(Ins.Syscall((byte)argc, (byte)target, ns, fn));
+        code.Emit(isFixed ? Ins.Syscall((byte)argc, (byte)target, ns, fn) : Ins.SyscallR((byte)argc, (byte)target, ids.Namespace, ids.Function));
         FreeOverflow(operands.Count);
         if (type == DType.Void)
             return;

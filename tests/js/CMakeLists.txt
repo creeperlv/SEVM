@@ -6,6 +6,7 @@ set(out ${CMAKE_CURRENT_BINARY_DIR})
 set(tools ${CMAKE_SOURCE_DIR}/src/tools)
 
 sevm_dotnet_tool(sevmjsc ${tools}/sevmjsc/sevmjsc.csproj sevmjsc.dll)
+set(sevmjsc_DLL ${sevmjsc_DLL} CACHE INTERNAL "")
 file(MAKE_DIRECTORY ${out}/normal ${out}/stress)
 sevm_cil(jsrt ${out}/normal/jsrt.sevm ${tools}/jsrt/jsrt.csproj OPTIONS --name jsrt --gc)
 sevm_cil(jsrt_urt ${out}/normal/jsrt-urt.sevm ${tools}/jsrt-urt/jsrt-urt.csproj OPTIONS --name jsrt-urt --gc)

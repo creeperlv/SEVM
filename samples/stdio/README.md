@@ -8,6 +8,7 @@ A C# program embeds SEVM and gives it four syscalls: `fopen`, `fread`, `fwrite` 
 | [libc](libc/stdio.cs) | SEVM | The library: class `stdio` in the namespace `libc` |
 | [hello](hello/Program.cs) | SEVM | Prints `Hello, World!` |
 | [echo](echo/Program.cs) | SEVM | Copies standard input to standard output |
+| [javascript](javascript) | SEVM | The same library and both programs in JavaScript |
 
 ## Running it
 
@@ -24,6 +25,13 @@ Build a program and run it. The build makes the `.sevm` file next to the `.dll`:
 ```powershell
 dotnet build samples/stdio/echo -c Release
 "one", "two" | dotnet run --project samples/stdio/host -- samples/stdio/echo/bin/Release/netstandard2.0/echo.sevm
+```
+
+The programs in JavaScript need the runtime `jsrt.sevm` next to them. The CMake build has made it, and the compiler `sevmjsc`:
+
+```powershell
+dotnet build/msvc-x64/tools/sevmjsc/sevmjsc.dll samples/stdio/javascript/echo.js -o build/msvc-x64/tests/js/normal/echo.sevm
+"one", "two" | dotnet run --project samples/stdio/host -- build/msvc-x64/tests/js/normal/echo.sevm
 ```
 
 On Linux, use the preset `gcc` and `export LD_LIBRARY_PATH=$PWD/build/gcc/bin`. On macOS, use the preset `clang` and copy `build/clang/bin/libsevm.dylib` to the output directory of the host.

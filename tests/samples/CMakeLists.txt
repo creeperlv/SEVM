@@ -51,3 +51,15 @@ foreach(program ${stdio}/hello/hello ${stdio}/echo/echo ${CMAKE_CURRENT_SOURCE_D
     -Doptions=${stdio_host_DLL} -DSOURCE=${dir}/Program.cs -DPROGRAM=${output}
     -DDIR=${CMAKE_CURRENT_BINARY_DIR}/run/stdio_${name} -P ${CMAKE_SOURCE_DIR}/tests/urt/run.cmake)
 endforeach()
+
+# The same in JavaScript. The programs are next to jsrt.sevm, where the host looks for modules.
+if(TARGET sevmjsc)
+  foreach(name hello echo)
+    set(source ${stdio}/javascript/${name}.js)
+    set(output ${CMAKE_BINARY_DIR}/tests/js/normal/stdio_${name}.sevm)
+    sevm_js(stdio_js_${name} ${output} ${source})
+    add_test(NAME sample-stdio-js-${name} COMMAND ${CMAKE_COMMAND} -DURT=${DOTNET_EXECUTABLE} -DNO_OPTIONS=1
+      -Doptions=${stdio_host_DLL} -DSOURCE=${source} -DPROGRAM=${output}
+      -DDIR=${CMAKE_CURRENT_BINARY_DIR}/run/stdio_js_${name} -P ${CMAKE_SOURCE_DIR}/tests/urt/run.cmake)
+  endforeach()
+endif()

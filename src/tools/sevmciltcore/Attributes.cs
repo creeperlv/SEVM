@@ -44,7 +44,7 @@ namespace sevmciltcore
         public SevmImportAttribute(string libraryName, string name) { LibraryName = libraryName; Name = name; }
     }
 
-    /// <summary>An extern method that is a syscall of the host.</summary>
+    /// <summary>An extern method that is a syscall of the host. Without numbers, they are its first two parameters.</summary>
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
 #if SEVMCORE
     internal
@@ -56,9 +56,11 @@ namespace sevmciltcore
         public ushort NamespaceId { get; }
         public ushort FunctionId { get; }
         public SevmSyscallAttribute(ushort nsId, ushort fnId) { NamespaceId = nsId; FunctionId = fnId; }
+        public SevmSyscallAttribute() { }
     }
 
-    /// <summary>An extern method without parameters that returns whether the host has this syscall, as a bool.</summary>
+    /// <summary>An extern method without parameters that returns whether the host has this syscall, as a bool. Without numbers,
+    /// they are its two parameters.</summary>
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
 #if SEVMCORE
     internal
@@ -70,6 +72,7 @@ namespace sevmciltcore
         public ushort NamespaceId { get; }
         public ushort FunctionId { get; }
         public SevmSyscallExistsAttribute(ushort nsId, ushort fnId) { NamespaceId = nsId; FunctionId = fnId; }
+        public SevmSyscallExistsAttribute() { }
     }
 
     /// <summary>An extern method in a native library. Needs a host with FFI.</summary>

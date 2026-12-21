@@ -200,7 +200,7 @@ static void syscalls(void)
     CHECK_EQ(call1("exists", 0), 1);
     CHECK_EQ(call1("syscalls", 1), 0);
     CHECK_EQ(void_calls, 1);
-    CHECK_EQ(blocks() - before, collected ? 0 : 1); /* the array */
+    CHECK_EQ(blocks() - before, collected ? 0 : 2); /* the arrays */
 }
 
 /* A host can provide core.panic to get the messages of SevmCore. */

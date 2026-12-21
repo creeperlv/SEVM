@@ -19,7 +19,7 @@ namespace Js
     public static class Kind
     {
         public const byte Plain = 0, Array = 1, Function = 2, Error = 3, Boolean = 4, Number = 5, String = 6, Symbol = 7,
-            Arguments = 8, Map = 9, Set = 10, Iterator = 11, Generator = 12, Promise = 13, Namespace = 14, AsyncGenerator = 15;
+            Arguments = 8, Map = 9, Set = 10, Iterator = 11, Generator = 12, Promise = 13, Namespace = 14, AsyncGenerator = 15, Buffer = 16;
     }
 
     public static class Flag

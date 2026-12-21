@@ -71,3 +71,16 @@ if(DOTNET_EXECUTABLE)
 else()
   message(WARNING "dotnet was not found: tests that need the assembler are left out")
 endif()
+
+# sevm_js(<target> <output.sevm> <main.js> [OPTIONS <sevmjsc options>...])
+# Translates a JavaScript program. The files that it imports have to be in its directory or below.
+function(sevm_js target output main)
+  cmake_parse_arguments(J "" "" "OPTIONS" ${ARGN})
+  get_filename_component(dir ${main} DIRECTORY)
+  file(GLOB_RECURSE sources CONFIGURE_DEPENDS ${dir}/*.js)
+  add_custom_command(OUTPUT ${output}
+    COMMAND ${DOTNET_EXECUTABLE} ${sevmjsc_DLL} ${main} -o ${output} ${J_OPTIONS}
+    DEPENDS ${sources} sevmjsc ${sevmjsc_DLL}
+    COMMENT "Translating ${output}" VERBATIM)
+  add_custom_target(${target} ALL DEPENDS ${output})
+endfunction()

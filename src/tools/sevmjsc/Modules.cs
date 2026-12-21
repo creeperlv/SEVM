@@ -27,7 +27,7 @@ public sealed class Library(string name, IEnumerable<string> exports, bool hasSt
     public string Module { get; } = module ?? name;
     public string Symbol(string export) => prefix + export;
     /// <summary>The syscalls of the host.</summary>
-    public static Library Host { get; } = new("sevm:host", ["syscall", "syscallExists"], false, ModuleWriter.Runtime, "js_host:");
+    public static Library Host { get; } = new("sevm:host", ["syscall", "syscallExists", "createBuffer"], false, ModuleWriter.Runtime, "js_host:");
     private readonly HashSet<string> exports = [.. exports];
     /// <summary>Exports whose variable is in another separate module.</summary>
     private readonly Dictionary<string, ImportTarget> aliases = [];

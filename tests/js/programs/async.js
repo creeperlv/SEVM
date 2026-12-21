@@ -63,6 +63,6 @@ async function timers() {
     let n = 0; await new Promise(r => { const id = setInterval(() => { say("tick " + ++n); if (n === 3) { clearInterval(id); r(); } }, 1); });
     const c = setTimeout(() => say("never"), 5); clearTimeout(c); clearTimeout(undefined); clearTimeout({}); await wait(8);
     const o = []; await new Promise(r => { setTimeout(() => o.push(20), 20); setTimeout((...a) => o.push(...a), 1, "a", "b"); setTimeout(() => { o.push("end"); r(); }, 30); }); say(o);
-    setImmediate(x => say("immediate " + x), 1); setTimeout(() => { Promise.resolve().then(() => say("job between")); }, 0); setTimeout(() => say("second"), 0); await wait(10);
+    await new Promise(r => setImmediate(x => r(say("immediate " + x)), 1)); setTimeout(() => { Promise.resolve().then(() => say("job between")); }, 0); setTimeout(() => say("second"), 0); await wait(10);
 }
 setTimeout(async () => { say(await order()); await combinators(); await iteration(); await misc(); await timers(); say("all done"); }, 5);

@@ -245,7 +245,7 @@ public sealed partial class FunctionCompiler
         "Object", "Function", "Array", "String", "Number", "Boolean", "Symbol", "Math", "JSON", "Map", "Set", "Promise", "Error", "TypeError", "RangeError",
         "SyntaxError", "ReferenceError", "EvalError", "URIError", "AggregateError", "globalThis", "parseInt", "parseFloat", "isNaN", "isFinite", "queueMicrotask"
     ];
-    private static readonly HashSet<string> urtGlobals = ["console", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate"];
+    private static readonly HashSet<string> urtGlobals = ["console", "performance", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate"];
 
     private void WarnAbout(Identifier id)
     {

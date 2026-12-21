@@ -101,6 +101,7 @@ namespace Js
             CreateCollections();
             CreateJson();
             CreatePromise();
+            CreateHost();
         }
 
         /* ---- Object -------------------------------------------------------- */

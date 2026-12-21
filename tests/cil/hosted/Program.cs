@@ -196,8 +196,21 @@ public static class Hosted
     [SevmSyscallExists(0x100, 5)] private static extern bool HasVoid();
     [SevmSyscallExists(0x100, 99)] private static extern bool HasOther();
 
+    [SevmSyscallExists] private static extern bool Has(ulong ns, ulong fn);
+    [SevmSyscall] private static extern sbyte Nothing(int ns, ushort fn);
+    [SevmSyscall] private static extern int Fill(int ns, int fn, int[] array, ref long value, out string text);
+
     [SevmExport("exists")]
-    public static int Exists() => (HasVoid() ? 1 : 0) + (HasOther() ? 2 : 0);
+    public static int Exists()
+    {
+        int[] array = new int[3];
+        long value = 1;
+        int number = 3;
+        /* Numbers above 16 bits are not cut off. */
+        bool ok = Has(0x100, 5) && !Has(0x100, 99) && !Has(0x10100, 5) && Nothing(0x100, 4) == Nothing()
+            && Fill(0x100, number, array, ref value, out string text) == -22 && array[2] == 102 && value == 2 && text == null;
+        return ok ? (HasVoid() ? 1 : 0) + (HasOther() ? 2 : 0) : -1;
+    }
 
     [SevmExport("syscalls")]
     public static int Syscalls(int v)
