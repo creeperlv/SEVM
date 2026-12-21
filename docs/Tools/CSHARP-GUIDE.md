@@ -69,6 +69,14 @@ For several projects, write the version once in `global.json`, and only `Sdk="Se
 { "msbuild-sdks": { "Sevm.Sdk": "0.1.0" } }
 ```
 
+A project that needs another SDK can take only the settings from the package:
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="Sevm.Program.props" Sdk="Sevm.Sdk" Version="0.1.0" />
+</Project>
+```
+
 Inside a copy of the repository, as in the samples, a project can use the sources of SEVM without a package. The build then also builds `sevmciltc`:
 
 ```xml

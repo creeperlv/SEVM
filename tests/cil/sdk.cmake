@@ -24,7 +24,8 @@ function(project name properties items code)
   file(WRITE ${DIR}/work/${name}/${name}.cs "${code}")
 endfunction()
 function(build name wanted)
-  execute_process(COMMAND ${DOTNET} build ${DIR}/work/${name} -c Release --nologo OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE result)
+  # A reused MSBuild process may still have the files of the package from the last run.
+  execute_process(COMMAND ${DOTNET} build ${DIR}/work/${name} -c Release --nologo -nodeReuse:false OUTPUT_VARIABLE out ERROR_VARIABLE out RESULT_VARIABLE result)
   if((wanted AND NOT out MATCHES "${wanted}") OR (NOT wanted AND NOT result EQUAL 0))
     message(FATAL_ERROR "${name}: ${result}, expected '${wanted}'\n${out}")
   endif()
@@ -51,6 +52,18 @@ build(module "")
 build(app "")
 execute_process(COMMAND ${URT} ${DIR}/work/app/bin/Release/netstandard2.0/app.sevm "answer " OUTPUT_VARIABLE out ERROR_VARIABLE out)
 if(NOT out STREQUAL "answer 42\n")
+  message(FATAL_ERROR "wrong output: ${out}")
+endif()
+
+# A project can keep its own SDK and take only the settings from the package.
+file(WRITE ${DIR}/work/settings/settings.csproj "<Project Sdk=\"Microsoft.NET.Sdk\">
+  <Import Project=\"Sevm.Program.props\" Sdk=\"Sevm.Sdk\" Version=\"${VERSION}\" />
+  <PropertyGroup><OutputType>Exe</OutputType><UseSevmNetStandard>true</UseSevmNetStandard></PropertyGroup>
+</Project>")
+file(WRITE ${DIR}/work/settings/settings.cs "public static class P { public static void Main() => System.Console.WriteLine(\"settings\"); }")
+build(settings "")
+execute_process(COMMAND ${URT} ${DIR}/work/settings/bin/Release/netstandard2.0/settings.sevm OUTPUT_VARIABLE out ERROR_VARIABLE out)
+if(NOT out STREQUAL "settings\n")
   message(FATAL_ERROR "wrong output: ${out}")
 endif()
 

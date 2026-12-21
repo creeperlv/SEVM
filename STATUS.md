@@ -16,7 +16,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 1 VM | Done | 15 / 15 |
 | 2 ASM | Done | 7 / 7 |
 | 3 URT (POSIX, then FFI) | Done | 15 / 15 |
-| 4 CIL transpiler and limited BCL | Done | 16 / 16 |
+| 4 CIL transpiler and limited BCL | Done | 17 / 17 |
 | 5 Bindings | Done | 7 / 7 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 

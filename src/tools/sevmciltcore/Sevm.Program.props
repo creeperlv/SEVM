@@ -20,11 +20,15 @@
     <UseAppHost>false</UseAppHost>
     <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
   </PropertyGroup>
+  <!-- In the package Sevm.Sdk, assemblies replace the projects of the repository. -->
+  <PropertyGroup Condition="'$(SevmLibraries)' == '' and Exists('$(MSBuildThisFileDirectory)../libraries/SevmCore.dll')">
+    <SevmLibraries>$(MSBuildThisFileDirectory)../libraries/</SevmLibraries>
+    <SevmTranslator Condition="'$(SevmTranslator)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../tools/sevmciltc.dll'))</SevmTranslator>
+  </PropertyGroup>
   <ItemGroup Condition="'$(SevmLibraries)' == ''">
     <ProjectReference Include="$(MSBuildThisFileDirectory)../SevmCore/SevmCore.csproj" />
     <ProjectReference Condition="'$(UseSevmNetStandard)' == 'true'" Include="$(MSBuildThisFileDirectory)../Sevm.Net.Standard/Sevm.Net.Standard.csproj" />
   </ItemGroup>
-  <!-- The package sets SevmLibraries to the directory of the assemblies. -->
   <ItemGroup Condition="'$(SevmLibraries)' != ''">
     <Reference Include="$(SevmLibraries)SevmCore.dll;$(SevmLibraries)sevmciltcore.dll" />
     <Reference Condition="'$(UseSevmNetStandard)' == 'true'" Include="$(SevmLibraries)Sevm.Net.Standard.dll" />

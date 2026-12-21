@@ -1,9 +1,4 @@
 <Project>
   <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.props" />
-  <PropertyGroup>
-    <!-- Sevm.Program.props and .targets use these instead of the projects in the repository. -->
-    <SevmLibraries>$(MSBuildThisFileDirectory)../libraries/</SevmLibraries>
-    <SevmTranslator Condition="'$(SevmTranslator)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../tools/sevmciltc.dll'))</SevmTranslator>
-  </PropertyGroup>
   <Import Project="Sevm.Program.props" />
 </Project>
