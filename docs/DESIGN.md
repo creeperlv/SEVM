@@ -168,7 +168,7 @@ The authoritative declarations are in [sevm.h](../src/SEVM/include/sevm.h). Hand
 
 | Area | Functions |
 | :--- | :--- |
-| VM | `SEVM_CreateVM`, `SEVM_CreateVMEx` (allocator and mutex hooks, limits), `SEVM_DestroyVM`, `SEVM_GetLastError`, `SEVM_SetPanicHandler`, `SEVM_RequestStop` |
+| VM | `SEVM_CreateVM`, `SEVM_CreateVMEx` (allocator and mutex hooks, limits), `SEVM_DestroyVM`, `SEVM_GetLastError`, `SEVM_SetPanicHandler`, `SEVM_RequestStop`, `SEVM_EnableGC` ([garbage collector](Tools/SEVMGC.md#native-collector), can be left out of the build) |
 | Host functions | `SEVM_SetSyscall`, `SEVM_RegisterNative` (`SYM_NATIVE`) |
 | Modules | `SEVM_LoadModule`, `SEVM_SetModuleResolverFunc`, `SEVM_SetSignatureVerifier`, `SEVM_GetModuleName`, `SEVM_GetEntryPoint`, `SEVM_FindSymbol` |
 | CPUs | `SEVM_CreateVM_CPU` (no stack), `SEVM_PrepareCall` (with the default stack), `SEVM_PrepareCallEx`, `SEVM_DestroyVM_CPU`, `SEVM_GetLastErrorCPU`, `SEVM_GetStackTrace` |

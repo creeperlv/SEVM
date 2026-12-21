@@ -1,4 +1,27 @@
-# The garbage collector for guests, sevmgc.
+# The garbage collector for guests: inside the VM, and the module sevmgc.
+sevm_c_test(gc_test_collector test_collector.c)
+if(SEVM_GC)
+  add_test(NAME gc-native COMMAND gc_test_collector native)
+endif()
+# The VM without its collector.
+list(TRANSFORM SEVM_SOURCES PREPEND ${CMAKE_SOURCE_DIR}/ OUTPUT_VARIABLE sources)
+add_library(sevm_without_gc STATIC ${sources})
+target_include_directories(sevm_without_gc PUBLIC ${CMAKE_SOURCE_DIR}/src/SEVM/include)
+target_compile_definitions(sevm_without_gc PUBLIC SEVM_STATIC PRIVATE SEVM_NO_GC)
+target_link_libraries(sevm_without_gc PRIVATE sevm_options)
+if(NOT MSVC)
+  target_link_libraries(sevm_without_gc PUBLIC m)
+endif()
+foreach(t test_without ../vm/test_memory ../vm/test_interp)
+  get_filename_component(name ${t} NAME)
+  string(REPLACE test_ "" name ${name})
+  add_executable(test_without_gc_${name} ${CMAKE_CURRENT_SOURCE_DIR}/${t}.c)
+  target_include_directories(test_without_gc_${name} PRIVATE ${CMAKE_SOURCE_DIR}/tests/support)
+  target_compile_definitions(test_without_gc_${name} PRIVATE SEVM_VECTORS="${SEVM_VECTORS}")
+  target_link_libraries(test_without_gc_${name} PRIVATE sevm_without_gc sevm_options Threads::Threads)
+  add_test(NAME vm-without-gc-${name} COMMAND test_without_gc_${name})
+endforeach()
+
 if(NOT DOTNET_EXECUTABLE)
   return()
 endif()
@@ -6,7 +29,6 @@ set(SEVM_MODULES ${CMAKE_BINARY_DIR}/tools/modules CACHE INTERNAL "Directory wit
 file(MAKE_DIRECTORY ${SEVM_MODULES})
 set(sevmgc ${SEVM_MODULES}/sevmgc.sevm)
 sevm_cil(sevmgc ${sevmgc} ${CMAKE_SOURCE_DIR}/src/tools/sevmgc/sevmgc.csproj)
-sevm_c_test(gc_test_collector test_collector.c)
 add_test(NAME gc-collector COMMAND gc_test_collector ${sevmgc})
 
 # Prints times; run it by hand.

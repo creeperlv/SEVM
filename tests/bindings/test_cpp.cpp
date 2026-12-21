@@ -311,6 +311,15 @@ static void stack_size()
     CHECK(vm.cpu(100).value().size(stack) == 100);
 }
 
+static void garbage_collector()
+{
+    Vm vm = new_vm({});
+    Cpu cpu = vm.cpu().value();
+    CHECK_EQ(cpu.call<int>("has_gc").value(), 0);
+    CHECK_OK(vm.enable_gc());
+    CHECK_EQ(cpu.call<int>("has_gc").value(), 1);
+}
+
 static void memory_limit()
 {
     Config config;
@@ -371,6 +380,7 @@ int main(int argc, char** argv)
     RUN(modules);
     RUN(lifetimes);
     RUN(stack_size);
+    RUN(garbage_collector);
     RUN(memory_limit);
     RUN(threads);
     return TEST_RESULT();

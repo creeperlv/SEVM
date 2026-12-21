@@ -43,20 +43,26 @@ static inline void sevm_wr64(uint8_t* p, uint64_t v)
 
 typedef enum { SEVM_KIND_HEAP, SEVM_KIND_MAPPED, SEVM_KIND_CODE, SEVM_KIND_DATA } sevm_kind;
 
-/* Immutable while published, except `pins` and the retirement fields, which
- * are only touched with the VM lock held. */
+/* Immutable while published, except `pins`, the retirement fields and `mark`,
+ * which are only touched with the VM lock held. */
 struct SEVMPin {
     uint8_t* base;
     uint32_t size;
     uint32_t slot;
     sevm_kind kind;
+#ifndef SEVM_NO_GC
+    uint32_t mark; /* 0: the collector does not own the block */
+#endif
     SEVMModule* module; /* CODE and DATA */
-    SEVM_FreeMemHandler handler;
+    union {
+        SEVM_FreeMemHandler handler; /* MAPPED */
+        uint64_t layout;             /* HEAP with a mark: MemPtr */
+    } u;
     uint32_t pins;
     uint32_t epoch;
     int retired;
     int release_slot; /* the id becomes free together with the memory */
-    SEVMPin* next_retired;
+    SEVMPin* next_retired; /* the collector uses it for published blocks */
 };
 typedef struct SEVMPin sevm_block;
 
@@ -130,6 +136,34 @@ struct sevm_native {
     sevm_native* next;
 };
 
+/* ---- Garbage collector ------------------------------------------------------- */
+
+#ifndef SEVM_NO_GC
+/* What a block costs besides its bytes, roughly. The same as in sevmgc, so that
+ * both collect at the same time. */
+#define SEVM_GC_OVERHEAD 64u
+
+typedef struct {
+    uint64_t address, layout;
+} sevm_root;
+typedef struct {
+    uint64_t value;
+    uint32_t next, used;
+} sevm_handle;
+
+/* Guarded by the VM lock. */
+typedef struct {
+    uint32_t mark; /* of objects that the last collection found, and of new ones */
+    int stress;
+    uint64_t bytes, objects, collections; /* bytes: with SEVM_GC_OVERHEAD */
+    uint64_t threshold, minimum, growth, stack_size;
+    sevm_root* roots;
+    uint32_t root_count, root_capacity;
+    sevm_handle* handles;
+    uint32_t handle_count, handle_capacity, free_handle;
+} sevm_gc;
+#endif
+
 typedef struct sevm_frame sevm_frame;
 struct sevm_frame {
     uint64_t r[256];
@@ -160,6 +194,9 @@ struct SEVMCpu {
     int64_t exit_code;
     SEVM_Status status;
     void* user;
+#ifndef SEVM_NO_GC
+    uint64_t gc_stack; /* MemPtr of the shadow stack; written under the VM lock */
+#endif
     SEVMCpu *prev, *next;
     char error[SEVM_ERROR_SIZE];
 };
@@ -189,6 +226,9 @@ struct SEVM {
     int allow_unverified;
     uint32_t stop; /* atomic */
     int64_t stop_code;
+#ifndef SEVM_NO_GC
+    sevm_gc gc;
+#endif
     char error[SEVM_ERROR_SIZE];
 };
 
@@ -213,6 +253,16 @@ uint64_t sevm_mem_alloc(SEVM* vm, uint64_t size);
 /* `cpu` (may be NULL) holds no raw guest pointers at this moment. */
 SEVM_Status sevm_mem_free(SEVM* vm, SEVMCpu* cpu, uint64_t ptr);
 SEVM_Status sevm_mem_realloc(SEVM* vm, SEVMCpu* cpu, uint64_t ptr, uint64_t size, uint64_t* out);
+#ifndef SEVM_NO_GC
+/* Lock held. Returns 0 if the block would exceed the memory limit. */
+int sevm_charge(SEVM* vm, uint64_t size);
+/* After sevm_charge, without the lock. The block belongs to the collector. */
+uint64_t sevm_mem_alloc_charged(SEVM* vm, uint64_t size, uint64_t layout);
+/* Lock held. Retires every object without the current mark. The result goes to
+ * sevm_release after unlocking. */
+sevm_block* sevm_sweep(SEVM* vm, SEVMCpu* cpu);
+void sevm_release(SEVM* vm, sevm_block* list);
+#endif
 void sevm_safepoint(SEVMCpu* cpu);
 void sevm_set_running(SEVMCpu* cpu, int running);
 void sevm_memory_destroy(SEVM* vm);

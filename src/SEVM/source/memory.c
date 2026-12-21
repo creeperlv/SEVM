@@ -173,8 +173,8 @@ static void release(SEVM* vm, sevm_block* list)
     while (list) {
         sevm_block* next = list->next_retired;
         if (list->kind == SEVM_KIND_MAPPED) {
-            if (list->handler)
-                list->handler(list->base, list->size);
+            if (list->u.handler)
+                list->u.handler(list->base, list->size);
         } else {
             sevm_free(vm, list->base);
         }
@@ -252,7 +252,7 @@ static sevm_block* make_block(SEVM* vm, uint32_t slot, sevm_kind kind, uint8_t* 
         b->slot = slot;
         b->kind = kind;
         b->module = module;
-        b->handler = handler;
+        b->u.handler = handler;
     }
     return b;
 }
@@ -306,25 +306,32 @@ void sevm_withdraw_now(SEVM* vm, uint32_t slot)
     sevm_free(vm, b);
 }
 
-uint64_t sevm_mem_alloc(SEVM* vm, uint64_t size)
+/* `size` is charged already. `layout` 0: not for the collector. */
+static uint64_t alloc_charged(SEVM* vm, uint64_t size, uint64_t layout)
 {
     uint8_t* base;
     sevm_block* b;
     uint32_t slot;
-    int charged;
-    if (size > UINT32_MAX)
-        return 0;
-    sevm_lock(vm);
-    charged = charge(vm, size);
-    sevm_unlock(vm);
-    if (!charged)
-        return 0;
     base = (uint8_t*)sevm_calloc(vm, size ? (size_t)size : 1);
     b = base ? make_block(vm, 0, SEVM_KIND_HEAP, base, (uint32_t)size, NULL, NULL) : NULL;
     sevm_lock(vm);
+#ifndef SEVM_NO_GC
+    if (b && layout) {
+        b->u.layout = layout;
+        b->mark = vm->gc.mark;
+    }
+#endif
     slot = b ? publish_locked(vm, 0, b) : 0;
     if (!slot)
         vm->memory_used -= (size_t)size + sizeof *b;
+#ifndef SEVM_NO_GC
+    else if (layout) {
+        vm->gc.bytes += size + SEVM_GC_OVERHEAD;
+        vm->gc.objects++;
+    }
+#else
+    (void)layout;
+#endif
     sevm_unlock(vm);
     if (!slot) {
         sevm_free(vm, base);
@@ -332,6 +339,17 @@ uint64_t sevm_mem_alloc(SEVM* vm, uint64_t size)
         return 0;
     }
     return SEVM_MAKE_PTR(slot, 0);
+}
+
+uint64_t sevm_mem_alloc(SEVM* vm, uint64_t size)
+{
+    int charged;
+    if (size > UINT32_MAX)
+        return 0;
+    sevm_lock(vm);
+    charged = charge(vm, size);
+    sevm_unlock(vm);
+    return charged ? alloc_charged(vm, size, 0) : 0;
 }
 
 SEVM_Status sevm_mem_free(SEVM* vm, SEVMCpu* cpu, uint64_t ptr)
@@ -349,6 +367,12 @@ SEVM_Status sevm_mem_free(SEVM* vm, SEVMCpu* cpu, uint64_t ptr)
     }
     set_entry(vm, slot, NULL);
     vm->slot_count--;
+#ifndef SEVM_NO_GC
+    if (b->mark) {
+        vm->gc.bytes -= (uint64_t)b->size + SEVM_GC_OVERHEAD;
+        vm->gc.objects--;
+    }
+#endif
     retire(vm, cpu, b, 1);
     list = collect(vm);
     sevm_unlock(vm);
@@ -385,6 +409,13 @@ SEVM_Status sevm_mem_realloc(SEVM* vm, SEVMCpu* cpu, uint64_t ptr, uint64_t size
         sevm_free(vm, base);
         return SEVM_OK;
     }
+#ifndef SEVM_NO_GC
+    if (old->mark) {
+        b->mark = old->mark;
+        b->u.layout = old->u.layout;
+        vm->gc.bytes = vm->gc.bytes - old->size + size;
+    }
+#endif
     memcpy(base, old->base, old->size < size ? old->size : (size_t)size);
     set_entry(vm, slot, b);
     retire(vm, cpu, old, 0);
@@ -394,6 +425,58 @@ SEVM_Status sevm_mem_realloc(SEVM* vm, SEVMCpu* cpu, uint64_t ptr, uint64_t size
     *out = ptr;
     return SEVM_OK;
 }
+
+#ifndef SEVM_NO_GC
+
+int sevm_charge(SEVM* vm, uint64_t size)
+{
+    return charge(vm, size);
+}
+
+uint64_t sevm_mem_alloc_charged(SEVM* vm, uint64_t size, uint64_t layout)
+{
+    return alloc_charged(vm, size, layout);
+}
+
+void sevm_release(SEVM* vm, sevm_block* list)
+{
+    release(vm, list);
+}
+
+sevm_block* sevm_sweep(SEVM* vm, SEVMCpu* cpu)
+{
+    uint32_t epoch = vm->epoch + 1, mark = vm->gc.mark, slot = SEVM_SLOT_FIRST_HEAP;
+    uint64_t released = 0;
+    while (slot < vm->next_slot) {
+        sevm_leaf* leaf = find_leaf(vm, slot);
+        uint32_t end = (slot | (SEVM_LEAF_SIZE - 1u)) + 1;
+        if (end > vm->next_slot || end == 0)
+            end = vm->next_slot;
+        for (; leaf && slot < end; slot++) {
+            sevm_block* b = leaf->blocks[LEAF_INDEX(slot)];
+            if (!b || b->mark == 0 || b->mark == mark)
+                continue;
+            sevm_store_ptr(&leaf->blocks[LEAF_INDEX(slot)], NULL);
+            vm->gc.bytes -= (uint64_t)b->size + SEVM_GC_OVERHEAD;
+            b->epoch = epoch;
+            b->retired = 1;
+            b->release_slot = 1;
+            b->next_retired = vm->retired;
+            vm->retired = b;
+            released++;
+        }
+        slot = end;
+    }
+    if (!released)
+        return NULL;
+    vm->gc.objects -= released;
+    vm->slot_count -= (uint32_t)released;
+    sevm_store_u32(&vm->epoch, epoch);
+    cpu->observed_epoch = epoch;
+    return collect(vm);
+}
+
+#endif
 
 void sevm_memory_destroy(SEVM* vm)
 {

@@ -19,6 +19,7 @@ typedef void (*type_SEVM_SetModuleResolverFunc)(SEVM*, SEVM_ModuleResolver, void
 typedef void (*type_SEVM_SetSignatureVerifier)(SEVM*, SEVM_SignatureVerifier, void*, int32_t);
 typedef SEVM_Status (*type_SEVM_SetSyscall)(SEVM*, uint16_t, uint16_t, SEVM_HostFunc, void*);
 typedef SEVM_Status (*type_SEVM_RegisterNative)(SEVM*, const char*, const char*, SEVM_HostFunc, void*);
+typedef SEVM_Status (*type_SEVM_EnableGC)(SEVM*);
 typedef void (*type_SEVM_RequestStop)(SEVM*, int64_t);
 typedef SEVM_Status (*type_SEVM_LoadModule)(SEVM*, const void*, size_t, SEVMModule**);
 typedef const char* (*type_SEVM_GetModuleName)(const SEVMModule*);
@@ -113,6 +114,7 @@ static void functions(void)
     { type_SEVM_SetSignatureVerifier f = SEVM_SetSignatureVerifier; CHECK(f != NULL); }
     { type_SEVM_SetSyscall f = SEVM_SetSyscall; CHECK(f != NULL); }
     { type_SEVM_RegisterNative f = SEVM_RegisterNative; CHECK(f != NULL); }
+    { type_SEVM_EnableGC f = SEVM_EnableGC; CHECK(f != NULL); }
     { type_SEVM_RequestStop f = SEVM_RequestStop; CHECK(f != NULL); }
     { type_SEVM_LoadModule f = SEVM_LoadModule; CHECK(f != NULL); }
     { type_SEVM_GetModuleName f = SEVM_GetModuleName; CHECK(f != NULL); }
@@ -352,6 +354,10 @@ SAME(value_SEVM_SYM_FLAG_READONLY, SEVM_SYM_FLAG_READONLY == 16);
 SAME(value_symbol_size, SEVM_SYMBOL_ENTRY_SIZE == 32);
 SAME(value_reloc_size, SEVM_RELOC_ENTRY_SIZE == 12);
 SAME(value_no_index, SEVM_NO_INDEX == 0xFFFFFFFFu);
+SAME(value_gc, SEVM_GC_NAMESPACE == 0xF0 && SEVM_GC_ALLOC == 1 && SEVM_GC_REALLOC == 2 && SEVM_GC_FREE == 3 &&
+     SEVM_GC_COLLECT == 4 && SEVM_GC_ATTACH == 5 && SEVM_GC_DETACH == 6 && SEVM_GC_RESET == 7 &&
+     SEVM_GC_ADD_ROOTS == 8 && SEVM_GC_HANDLE_NEW == 9 && SEVM_GC_HANDLE_GET == 10 &&
+     SEVM_GC_HANDLE_FREE == 11 && SEVM_GC_CONFIGURE == 12 && SEVM_GC_INFO == 13);
 SAME(value_slots, SEVM_SLOT_NULL == 0 && SEVM_SLOT_STACK == 1 && SEVM_SLOT_FIRST_HEAP == 2);
 SAME(value_pointer, SEVM_MAKE_PTR(3, 5) == 0x300000005u);
 SAME(value_abi, SEVM_ABI_VERSION == 1 && SEVM_FORMAT_VERSION == 1);

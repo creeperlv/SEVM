@@ -77,7 +77,7 @@ A function can have more than 16 arguments. The C++ and C# bindings handle that.
 
 ## Host functions
 
-The guest can reach nothing except the functions that you give it. There are two kinds: numbered ones for the `syscall` instruction, and named ones for symbols that a module imports with `native func "library" .name`. Use namespaces from `0x0100` on for your own numbers. `sevm-urt` uses those below, and 0 is reserved. The only lower one that is useful in your host is the `panic` function of [C# modules](#modules-written-in-c).
+The guest can reach nothing except the functions that you give it. There are two kinds: numbered ones for the `syscall` instruction, and named ones for symbols that a module imports with `native func "library" .name`. Use namespaces from `0x0100` on for your own numbers. `sevm-urt` and the VM itself use those below, and 0 is reserved. The only lower one that is useful in your host is the `panic` function of [C# modules](#modules-written-in-c).
 
 ```cpp
 vm.set_syscall(0x0100, 1, [](std::int32_t a, double b) { return a * b; }).value();

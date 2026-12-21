@@ -12,6 +12,7 @@ export .add
 export .kinds
 export .sum20
 export .call_syscall
+export .has_gc
 export .call_many
 export .call_clock
 export .call_nested
@@ -69,6 +70,11 @@ ret $0
 .call_syscall:
 syscall 2 $2 0x0100 0x0001
 ret $2
+
+; Whether the host turned the garbage collector on.
+.has_gc:
+syscallt $0 0x00F0 0x0001
+ret $0
 
 ; Calls 0x0100:2 with the arguments 1 to 18.
 .call_many:

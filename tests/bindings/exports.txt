@@ -9,6 +9,7 @@ SEVM_CreateVMEx
 SEVM_CreateVM_CPU
 SEVM_DestroyVM
 SEVM_DestroyVM_CPU
+SEVM_EnableGC
 SEVM_EnterBlocking
 SEVM_ExitBlocking
 SEVM_FindSymbol

@@ -184,6 +184,10 @@ void SEVM_DestroyVM(SEVM* vm)
         vm->natives = next;
     }
     sevm_free(vm, vm->syscalls);
+#ifndef SEVM_NO_GC
+    sevm_free(vm, vm->gc.roots);
+    sevm_free(vm, vm->gc.handles);
+#endif
     c = vm->config;
     mutex = vm->mutex;
     if (mutex)

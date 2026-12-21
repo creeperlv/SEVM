@@ -63,6 +63,10 @@ void SEVM_DestroyVM_CPU(SEVMCpu* cpu)
     if (cpu->next)
         cpu->next->prev = cpu->prev;
     sevm_unlock(vm);
+#ifndef SEVM_NO_GC
+    if (cpu->gc_stack)
+        sevm_mem_free(vm, NULL, cpu->gc_stack); /* fails if the guest released it */
+#endif
     for (f = cpu->host; f;) {
         sevm_frame* next = f->next;
         sevm_free(vm, f);

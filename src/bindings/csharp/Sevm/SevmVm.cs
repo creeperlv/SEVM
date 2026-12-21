@@ -297,6 +297,12 @@ public sealed unsafe class SevmVm : IDisposable
             : throw new SevmException(status, "cannot create a CPU");
     }
 
+    /// <summary>
+    /// Gives guests the garbage collector inside the VM. Call it before any call into the guest. Throws if the library
+    /// was built without the collector.
+    /// </summary>
+    public void EnableGC() => Check(NativeMethods.SEVM_EnableGC(handle));
+
     /// <summary>Ends every running call soon, with this exit code. Any thread may call this.</summary>
     public void RequestStop(long exitCode) => NativeMethods.SEVM_RequestStop(handle, exitCode);
 

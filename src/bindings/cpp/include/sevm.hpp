@@ -889,6 +889,15 @@ public:
             return Error{static_cast<Status>(s), "out of memory for a CPU"};
         return Cpu(state_, cpu);
     }
+    /* Gives guests the garbage collector inside the VM. Call it before any CPU runs. Fails if the
+     * library was built without the collector. */
+    Result<void> enable_gc()
+    {
+        SEVM_Status s = SEVM_EnableGC(state_->vm);
+        if (s != SEVM_OK)
+            return state_->error(s);
+        return {};
+    }
     /* Every CPU halts soon, with this exit code. Any thread may call this. */
     void request_stop(std::int64_t exit_code) { SEVM_RequestStop(state_->vm, exit_code); }
     /* Called at every trap, before the call returns its error. */

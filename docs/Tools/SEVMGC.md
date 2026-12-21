@@ -1,8 +1,8 @@
 # DESIGN: Garbage collector (`sevmgc`)
 
-**Status:** the guest module is implemented, [Phase 7 of the plan](../IMPLEMENTATION_PLAN.md#13-phase-7-sevmgc). The [native collector](#native-collector) is planned, and nothing of it exists.
+**Status:** the guest module is implemented, [Phase 7 of the plan](../IMPLEMENTATION_PLAN.md#13-phase-7-sevmgc). The [native collector](#native-collector) in the VM works, but programs cannot use it yet, [Phase 9](../IMPLEMENTATION_PLAN.md#15-phase-9-native-collector-before-phase-8).
 
-`sevmgc.sevm` is a guest module with a garbage collector. Compiled JavaScript needs it, and C# programs can use it. It is written in C# with raw memory access, translated by `sevmciltc`, and needs no host function except the optional `core.panic`. The VM does not change.
+`sevmgc.sevm` is a guest module with a garbage collector. Compiled JavaScript needs it, and C# programs can use it. It is written in C# with raw memory access, translated by `sevmciltc`, and needs no host function except the optional `core.panic`.
 
 | Property | Choice | Reason |
 | :--- | :--- | :--- |
@@ -172,22 +172,45 @@ A word in a frame can hold its old value until the function returns, and then ke
 
 ## Native collector
 
-**Planned.** Tasks: [Phase 9 of the plan](../IMPLEMENTATION_PLAN.md#15-phase-9-native-collector-before-phase-8), decisions D-38 to D-40. Names and numbers in this section are proposals until NGC-01.
+Tasks: [Phase 9 of the plan](../IMPLEMENTATION_PLAN.md#15-phase-9-native-collector-before-phase-8), decisions D-38 to D-40.
 
-An optional part of the VM core, in portable C99, that does the work of `sevmgc` natively. A host turns it on with `SEVM_EnableGC(vm)` before the first CPU runs. This registers syscalls with the same functions and arguments as [above](#functions). A build option leaves the part out for small hosts.
+**Implemented:** the collector with its syscalls and `SEVM_EnableGC`. **Planned:** `sevmgc.sevm` that uses it (NGC-03), [registers](#registers) as roots (NGC-04, NGC-05), and [threads](#stopping-threads) (NGC-06). Until then the rules above hold for it too, and one thread at a time may use it.
 
-`sevmgc.sevm` stays the only name that programs know. When it is used first, it asks with `SYSCALLT` for the native functions, and keeps to the answer for the life of the VM. With them, each function only forwards its call. Without them, it works as today.
+It is an optional part of the VM core, in portable C99, that does the work of `sevmgc` natively. A host turns it on with `SEVM_EnableGC(vm)` before the first CPU runs. This registers the syscalls below. The CMake option `SEVM_GC=OFF`, which defines `SEVM_NO_GC`, leaves the part out for small hosts. `SEVM_EnableGC` then fails with `SEVM_ERR_INVALID_ARGUMENT`.
+
+### Syscalls
+
+Namespace `0x00F0`. Arguments and results are those of the [functions](#functions) with the same name. A wrong number of arguments traps.
+
+| `fn_id` | Function | `fn_id` | Function |
+| :--- | :--- | :--- | :--- |
+| `0x01` | `gc_alloc` | `0x08` | `gc_add_roots` |
+| `0x02` | `gc_realloc` | `0x09` | `gc_handle_new` |
+| `0x03` | `gc_free` | `0x0A` | `gc_handle_get` |
+| `0x04` | `gc_collect` | `0x0B` | `gc_handle_free` |
+| `0x05` | `gc_attach` | `0x0C` | `gc_configure` |
+| `0x06` | `gc_detach` | `0x0D` | `gc_info` |
+| `0x07` | `gc_reset` | | |
+
+Programs do not use these numbers. They import `sevmgc`, which will ask with `SYSCALLT` for the native functions when it is used first, and keep to the answer for the life of the VM (NGC-03). With them, each function only forwards its call. Without them, it works as today.
+
+Correct programs see these differences from the guest module:
+
+- The `FREE` and `REALLOC` instructions work on objects of the collector.
+- `SEVM_DestroyVM_CPU` releases the shadow stack of the CPU, so `gc_detach` is not necessary.
+- The table with the layouts takes no memory of the guest. The lists of static data and handles count for `memory_limit`.
 
 | | Guest module | Native |
 | :--- | :--- | :--- |
 | Layout and mark of a block | Side table | In the record that the VM has for each block. No side table |
 | Static data, handles, shadow stacks | Roots | Roots, in the same format |
-| Registers | Cannot be read | Roots |
-| Threads | One at a time | Yes, for native code |
+| Mark stack | Has room for all objects | A link in the same record, so a collection needs no memory |
+| Registers | Cannot be read | Roots (planned) |
+| Threads | One at a time | Yes, for native code (planned) |
 
 ### Registers
 
-The collector reads the registers in all frames of all CPUs. It does not know their types, so a register counts as a reference if it could be one of the two [kinds of words](#layouts) for a block that the collector owns. A number can look like a reference by chance and then keeps an object alive. This is harmless otherwise, because objects never move.
+**Planned.** The collector reads the registers in all frames of all CPUs. It does not know their types, so a register counts as a reference if it could be one of the two [kinds of words](#layouts) for a block that the collector owns. A number can look like a reference by chance and then keeps an object alive. This is harmless otherwise, because objects never move.
 
 Compilers can use this in two ways:
 
@@ -200,9 +223,25 @@ A reference that only the host holds needs a handle, as before.
 
 ### Untrusted data
 
-Layouts, shadow stacks and lists of roots are guest memory and can have any content at any time. The guest module can only trap itself. Native code must do the same without harm to the host: every read is checked against the size of its block, every count is limited by the size of its data, and a frame of size 0 ends the walk. Bad data gives a trap in the CPU that called the collector.
+Layouts, shadow stacks and static data are guest memory and can have any content at any time. The guest module can only trap itself. The native collector must do the same without harm to the host, so it checks:
+
+| Data | Rule |
+| :--- | :--- |
+| Address of a layout | In a block that all CPUs share, so not in slot 1. Header and entries are inside the block |
+| `repeat_count` | At most `stride`. Therefore the work for an object is limited by its size |
+| `fixed_count` | At most the number of bytes that it describes |
+| Entry | The whole word is inside the object, the frame or the block with the static data |
+| Top of a shadow stack | Inside its block |
+| Frame | At least 8 bytes, and ends at or below the top |
+| Handle | In use |
+
+A violation traps the CPU that called the collector. A collection that stops this way releases nothing, and the next one starts from the beginning.
+
+Every operation holds the lock of the VM. Several threads that use the collector at the same time can therefore lose objects, but cannot harm the host.
 
 ### Stopping threads
+
+**Planned.**
 
 1. The CPU that wants to collect asks all others to stop.
 2. A running CPU stops at its next safepoint, which it reaches after at most 1024 instructions, or when its host function returns. No host function holds raw pointers at that moment.

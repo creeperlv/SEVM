@@ -9,7 +9,8 @@ elseif(CMAKE_HOST_APPLE)
   string(REGEX MATCHALL "[0-9a-f]+ [A-Za-z] _[^\n]+" lines "${text}")
   list(TRANSFORM lines REPLACE " _" " ") # every C name starts with it
 else()
-  execute_process(COMMAND ${TOOL} -D --defined-only ${LIBRARY} OUTPUT_VARIABLE text COMMAND_ERROR_IS_FATAL ANY)
+  # Without local symbols, which the linker adds for ASan and nobody can use.
+  execute_process(COMMAND ${TOOL} -D --defined-only --extern-only ${LIBRARY} OUTPUT_VARIABLE text COMMAND_ERROR_IS_FATAL ANY)
   string(REGEX MATCHALL "[0-9a-f]+ [A-Za-z] [^\n]+" lines "${text}")
 endif()
 list(TRANSFORM lines REPLACE ".* " "")

@@ -5,6 +5,7 @@ project(SEVM VERSION 0.1.0 LANGUAGES C CXX)
 option(SEVM_BUILD_TESTS "Build the C and C++ tests" ${PROJECT_IS_TOP_LEVEL})
 option(SEVM_BUILD_URT "Build sevm-urt" ${PROJECT_IS_TOP_LEVEL})
 option(SEVM_URT_FFI "Build sevm-urt with FFI support (needs libffi)" ON)
+option(SEVM_GC "Build the VM with its garbage collector, which hosts can turn on" ON)
 option(SEVM_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(SEVM_SANITIZE_THREAD "Build with ThreadSanitizer" OFF)
 option(SEVM_FUZZ "Build the libFuzzer targets (Clang)" OFF)
@@ -53,6 +54,7 @@ set(SEVM_SOURCES
   src/SEVM/source/loader.c
   src/SEVM/source/ops_math.c
   src/SEVM/source/interp.c
+  src/SEVM/source/gc.c
   src/SEVM/source/api.c)
 
 add_library(sevm_static STATIC ${SEVM_SOURCES})
@@ -63,6 +65,9 @@ target_compile_definitions(sevm PRIVATE SEVM_BUILD)
 set_property(TARGET sevm PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 foreach(lib sevm_static sevm)
   target_include_directories(${lib} PUBLIC src/SEVM/include)
+  if(NOT SEVM_GC)
+    target_compile_definitions(${lib} PRIVATE SEVM_NO_GC)
+  endif()
   target_link_libraries(${lib} PRIVATE $<BUILD_INTERFACE:sevm_options>)
   if(NOT MSVC)
     target_link_libraries(${lib} PUBLIC m)

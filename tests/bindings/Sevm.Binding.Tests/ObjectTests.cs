@@ -57,6 +57,16 @@ public class ObjectTests
     }
 
     [Fact]
+    public void GarbageCollector()
+    {
+        using SevmVm vm = NewVm();
+        using SevmCpu cpu = vm.CreateCpu();
+        Assert.Equal(0, cpu.Call<int>("has_gc"));
+        vm.EnableGC();
+        Assert.Equal(1, cpu.Call<int>("has_gc"));
+    }
+
+    [Fact]
     public void MemoryLimit()
     {
         using var vm = new SevmVm(new SevmConfig { MemoryLimit = 10000 });

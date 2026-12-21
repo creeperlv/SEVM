@@ -140,6 +140,17 @@ enum {
 #define SEVM_PTR_SLOT(ptr) ((uint32_t)((uint64_t)(ptr) >> 32))
 #define SEVM_PTR_OFFSET(ptr) ((uint32_t)(ptr))
 
+/* ---- Garbage collector --------------------------------------------------- */
+
+/* Syscalls that SEVM_EnableGC adds. Guests reach them through sevmgc.sevm. */
+#define SEVM_GC_NAMESPACE 0x00F0u
+
+enum {
+    SEVM_GC_ALLOC = 1, SEVM_GC_REALLOC, SEVM_GC_FREE, SEVM_GC_COLLECT, SEVM_GC_ATTACH,
+    SEVM_GC_DETACH, SEVM_GC_RESET, SEVM_GC_ADD_ROOTS, SEVM_GC_HANDLE_NEW,
+    SEVM_GC_HANDLE_GET, SEVM_GC_HANDLE_FREE, SEVM_GC_CONFIGURE, SEVM_GC_INFO
+};
+
 /* ---- Handles and callbacks --------------------------------------------- */
 
 typedef struct SEVM SEVM;
@@ -200,6 +211,9 @@ SEVM_API SEVM_Status SEVM_SetSyscall(SEVM* vm, uint16_t ns_id, uint16_t fn_id,
                                      SEVM_HostFunc handler, void* user);
 SEVM_API SEVM_Status SEVM_RegisterNative(SEVM* vm, const char* library, const char* name,
                                          SEVM_HostFunc handler, void* user);
+/* Gives guests a garbage collector inside the VM. Call before any CPU runs. Fails with
+ * SEVM_ERR_INVALID_ARGUMENT if the library was built without it (SEVM_NO_GC). */
+SEVM_API SEVM_Status SEVM_EnableGC(SEVM* vm);
 /* Every CPU halts at its next safepoint with this exit code. */
 SEVM_API void SEVM_RequestStop(SEVM* vm, int64_t exit_code);
 
