@@ -5,17 +5,55 @@ namespace Sevm.Cil;
 /// <summary>Instructions of one function, with labels instead of distances.</summary>
 public sealed class Code
 {
-    private sealed record Item(Instruction Instruction, int Label)
+    internal sealed record Item(Instruction Instruction, int Label)
     {
         public Instruction Instruction { get; set; } = Instruction;
         public bool Skip { get; set; }
+
+        /* The rest is only for the garbage collector. */
+        /// <summary>The result of this call is not a reference.</summary>
+        public bool IsNumber { get; init; }
+        /// <summary>This return has no value.</summary>
+        public bool NoValue { get; init; }
+        /// <summary>Registers with references that must survive this call, even if nothing uses them later.</summary>
+        public IReadOnlyList<int> Keep { get; init; } = [];
+        /// <summary>From here on, this register has a reference. No instruction.</summary>
+        public int Pointer { get; init; } = -1;
     }
 
-    private readonly List<Item> items = [];
+    private List<Item> items = [];
     private readonly List<int> labels = [];
     private int barrier;
 
     public int Count => items.Count;
+
+    internal List<Item> Items => items;
+    internal int Target(int index) => labels[items[index].Label];
+
+    /// <summary>Bytes of the frame on the shadow stack with its header, 0 if the code needs none.</summary>
+    internal int FrameSize { get; set; }
+    /// <summary>Offsets of the references in it.</summary>
+    internal SortedSet<int> References { get; } = [];
+    /// <summary>The host calls this function. The CPU may have no shadow stack yet.</summary>
+    internal bool IsEntry { get; init; }
+    internal bool[] PointerArguments { get; } = new bool[16];
+
+    internal void Rebuild(List<Item> changed, int[] moved)
+    {
+        items = changed;
+        for (int i = 0; i < labels.Count; i++)
+            if (labels[i] >= 0)
+                labels[i] = moved[labels[i]];
+    }
+
+    internal int EmitCall(Instruction i, bool isNumber, IReadOnlyList<int>? keep = null)
+    {
+        items.Add(new Item(i, -1) { IsNumber = isNumber, Keep = keep ?? [] });
+        return items.Count - 1;
+    }
+
+    internal void MarkPointer(int register) => items.Add(new Item(Instruction.Nop(), -1) { Pointer = register, Skip = true });
+    internal void ReturnNothing() => items.Add(new Item(Instruction.Ret(0), -1) { NoValue = true });
 
     public int Emit(Instruction i)
     {

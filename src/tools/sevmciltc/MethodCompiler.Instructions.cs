@@ -421,8 +421,12 @@ public sealed partial class MethodCompiler
             else
                 register = Convert(v, method.ReturnType, S0);
         }
-        frees.Add(code.Emit(Ins.Free(Frame)));
-        code.Emit(Ins.Ret((byte)register));
+        if (!Collected)
+            frees.Add(code.Emit(Ins.Free(Frame)));
+        if (method.ReturnType.IsVoid() || result != null)
+            code.ReturnNothing();
+        else
+            code.Emit(Ins.Ret((byte)register));
     }
 
     /* ---- Fields ------------------------------------------------------------ */
@@ -595,7 +599,13 @@ public sealed partial class MethodCompiler
         Move(from, 0);
         code.Emit(Ins.Set(1, (ulong)Types.SizeOf(element).Size));
         int home = NextHome();
-        code.Emit(Ins.CallSym(2, (byte)home, (uint)RuntimeFunction("NewArray")));
+        if (Collected)
+        {
+            code.Emit(Ins.LoadSym(2, (uint)module.Layout([], 4, Types.References(element), Types.SizeOf(element).Size)));
+            code.Emit(Ins.CallSym(3, (byte)home, (uint)RuntimeFunction("NewCollectedArray")));
+        }
+        else
+            code.Emit(Ins.CallSym(2, (byte)home, (uint)RuntimeFunction("NewArray")));
         PushNew(Kind.Ref, DType.MemPtr, new ArrayType(element));
     }
 

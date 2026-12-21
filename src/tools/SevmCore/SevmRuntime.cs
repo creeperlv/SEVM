@@ -29,6 +29,18 @@ namespace System
             return a;
         }
 
+        /// <summary>The same with the garbage collector.</summary>
+        internal static MemPtr NewCollectedArray(int length, uint elementSize, MemPtr layout)
+        {
+            if (length < 0)
+                Panic("System.OverflowException: Arithmetic operation resulted in an overflow.");
+            MemPtr a = Memory.AllocArray((ulong)length * elementSize + 4, layout);
+            if (Memory.IsNull(a))
+                OutOfMemory();
+            Memory.Store(a, length);
+            return a;
+        }
+
         /// <summary>The hash of a UTF-16 string that the C# compiler uses for `switch`.</summary>
         internal static uint ComputeStringHash(string s)
         {

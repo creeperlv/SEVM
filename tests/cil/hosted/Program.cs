@@ -171,6 +171,28 @@ public static class Hosted
     [SevmSyscall(0x100, 4)] private static extern sbyte Nothing();
     [SevmSyscall(0x100, 5)] private static extern void Void(bool flag, char c, object o);
 
+    /* ---- For several CPUs ---- */
+
+    [SevmSyscall(0x100, 6)] private static extern void Yield();
+
+    [SevmExport("yielding")]
+    public static string Yielding(int x)
+    {
+        string s = "y" + x.ToString();
+        int[] a = { x };
+        Yield();
+        string t = s + a[0].ToString();
+        Yield();
+        return t + s;
+    }
+
+    [SevmExport("broken")]
+    public static int Broken(int x)
+    {
+        string s = x.ToString() + "!";
+        return Element(100 + s.Length) + s.Length;
+    }
+
     [SevmExport("syscalls")]
     public static int Syscalls(int v)
     {

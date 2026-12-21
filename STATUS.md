@@ -1,6 +1,6 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 7, `sevmgc` · **Next task:** GC-04
+**Last updated:** 2026-12-21 · **Current phase:** 7, `sevmgc` · **Next task:** GC-07
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
@@ -18,7 +18,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 3 URT (POSIX, then FFI) | Done | 15 / 15 |
 | 4 CIL transpiler and limited BCL | Done | 17 / 17 |
 | 5 Bindings | Done | 8 / 8 |
-| 7 `sevmgc`, garbage collector | In progress | 3 / 7 |
+| 7 `sevmgc`, garbage collector | In progress | 6 / 7 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Planned | 0 / 14 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
@@ -28,13 +28,13 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 | Task | State | Notes |
 | :--- | :--- | :--- |
-| GC-01 to GC-03 | done | `sevmgc` works for a host and for modules in assembly |
-| GC-04 | doing | |
+| GC-01 to GC-06 | done | `sevmgc`, and `sevmciltc --gc` for C# |
+| GC-07 | doing | |
 | BND-01 to BND-08 | done | The NuGet package is built locally and not published |
 
 ## Next steps
 
-1. **GC-04**, then the rest of Phase 7. Design: [SEVMGC.md](docs/Tools/SEVMGC.md).
+1. **GC-07**, the end of Phase 7. Design: [SEVMGC.md](docs/Tools/SEVMGC.md).
 2. Phase 8. Design: [JSCompiler.md](docs/Tools/JSCompiler.md). The owner must decide on the parser (D-37) before JS-04.
 
 Phase 6, the URT with a .NET Standard BCL, needs a plan from the owner first.

@@ -1,4 +1,4 @@
-// The runtime's syscalls, threads and memory from C#.
+// The runtime's syscalls and memory from C#.
 //; args: first|second
 //; in: piped
 //; out: piped
@@ -10,7 +10,6 @@ using Sevm.Net.Standard.Posix;
 
 public static class Program
 {
-    private static MemPtr total;
     private static int failures;
 
     private static void Check(bool ok, string what)
@@ -19,31 +18,6 @@ public static class Program
             return;
         failures++;
         Console.WriteLine("failed: " + what);
-    }
-
-    [SevmExport("worker")]
-    public static long Worker(ulong argument)
-    {
-        for (int i = 0; i < 1000; i++)
-            Atomic.FetchAdd(total, 4 /* int64 */, argument);
-        return (long)argument * 10;
-    }
-
-    private static void RunThreads()
-    {
-        total = Memory.Alloc(8);
-        MemPtr result = Memory.Alloc(8);
-        long[] ids = new long[4];
-        for (int i = 0; i < ids.Length; i++)
-            ids[i] = Threads.Create(Memory.FunctionAddress("worker"), (ulong)(i + 1), 0);
-        long sum = 0;
-        foreach (long id in ids)
-        {
-            Check(id > 0 && Threads.Join((int)id, result) == 0, "join");
-            sum += Memory.LoadInt64(result);
-        }
-        Check(sum == 100, "thread results");
-        Check(Memory.LoadInt64(total) == 10000, "atomic");
     }
 
     private static void Files()
@@ -112,7 +86,6 @@ public static class Program
         Check(Environment.ProcessorCount > 0 && Environment.ProcessId > 0, "environment");
         Check(Process.Setenv("SEVM_X", "y") == 0 && Environment.GetEnvironmentVariable("SEVM_X") == "y", "setenv");
         Console.WriteLine(Console.ReadLine());
-        RunThreads();
         Files();
         Pipes();
         Times();

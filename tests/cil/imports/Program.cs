@@ -1,5 +1,6 @@
 // C# calls assembly, which calls C# in a third module.
 //; options: --lib-path|@BIN@/libs
+//; out: from C#: 12
 //; out: 63
 //; out: 1038
 //; out: from C#: 5
@@ -11,11 +12,14 @@ public static class Program
 {
     [SevmImport("triple")] private static extern long triple(long v);
     [SevmImport("library", "describe")] private static extern string Describe(int v);
+    [SevmImport("library", "join")] private static extern string Join(string a, string b);
     [SevmImport("bridge", "twice_plus")] private static extern int TwicePlus(int v);
     [SevmImport("bridge", "base_value")] private static int baseValue;
 
     public static void Main()
     {
+        /* The first call also runs the static constructor of the library. */
+        Console.WriteLine(Join(1.ToString(), 2.ToString()));
         Console.WriteLine(triple(21));
         baseValue += 1000;
         Console.WriteLine(TwicePlus(16));

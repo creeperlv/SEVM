@@ -1,4 +1,5 @@
 # cmake -DURT= -DSOURCE= -DPROGRAM= -DDIR= -P run.cmake
+# Another directory with modules can be given as -DMODULES=.
 # Runs a program in an empty directory and compares it with the comments at the
 # top of its source:
 #   ; only: windows | linux     ; args: a|b|c      ; options: --x|--y
@@ -51,6 +52,9 @@ string(REPLACE "@LIB@" "${LIB}" args "${args}")
 string(REPLACE "@BIN@" "${bin}" args "${args}")
 string(REPLACE "@BIN@" "${bin}" options "${options}")
 set(command "execute_process(COMMAND \"${URT}\"")
+if(MODULES)
+  string(APPEND command " --lib-path \"${MODULES}\"")
+endif()
 foreach(a IN LISTS options)
   string(APPEND command " [==[${a}]==]")
 endforeach()

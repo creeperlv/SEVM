@@ -625,7 +625,7 @@ Design: [SEVMGC.md](Tools/SEVMGC.md).
 | GC-02 | Roots: shadow stacks for each CPU, `gc_attach`, `gc_detach`, `gc_reset`, static data, handles | Two CPUs of one VM take turns, also while one has yielded, and no object of the other is lost. A trap followed by `gc_reset` leaves no roots |
 | GC-03 | Limits: thresholds, `gc_configure`, `gc_info`, stress mode, memory limit of the VM | With a memory limit, a program that allocates many times that amount finishes. Without anything to free, `gc_alloc` gives null |
 | GC-04 | `sevmciltc --gc`: layouts of types, allocation, static fields, frames for references. At first, every call counts as one that may collect | All C# test programs give the same results with and without the collector, and in stress mode |
-| GC-05 | Fewer stores: analysis of calls that may collect, and of values that are used afterwards | A method that cannot reach an allocation has the same code as without the collector. Results in stress mode do not change |
+| GC-05 | Fewer stores: analysis of calls that may collect, and of values that are used afterwards | A method that cannot reach an allocation and has no variables in a frame has the same code as without the collector. Results in stress mode do not change |
 | GC-06 | `SevmCore` and `Sevm.Net.Standard` with the collector: strings, callbacks from the host, native functions; error for programs with threads | A loop that builds strings runs in constant memory. A callback of FFI that collects does not lose arguments of its caller |
 | GC-07 | Property `SevmGarbageCollector`, the package `Sevm.Sdk` contains `sevmgc.sevm`, sample, guide, benchmark | The sample builds with `dotnet build` and runs. Baseline of allocation and call cost in STATUS.md |
 

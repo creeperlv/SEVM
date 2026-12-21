@@ -32,7 +32,7 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 
 ### Semantics
 * **Static constructors:** All reachable ones run once, dependencies first, from a generated `$module_init`. The generated `$entry` calls it before `Main`. Exported methods call it first, and it returns at once if it has run. This check is not atomic: a host that uses several threads makes its first call alone.
-* **Object lifetime:** There is no garbage collector. Memory is released when the process ends, or with `sevmciltcore.Memory.Free(object)`.
+* **Object lifetime:** Without `--gc`, there is no garbage collector: memory is released when the process ends, or with `sevmciltcore.Memory.Free(object)`. With `--gc`, the module [sevmgc](SEVMGC.md) releases what nothing refers to.
 * **Structs as arguments** are passed as a pointer to a copy owned by the caller. **Struct return values** are written to caller-owned storage, passed as a hidden argument after `this`.
 * **`volatile`** is rejected; `Sevm.Net.Standard.Posix.Atomic` has sequentially consistent operations.
 * **Strings and arrays are not objects:** they have no vtable, so they cannot be converted to `object`, except to compare references or to pass them to `sevmciltcore.Memory`.
@@ -64,6 +64,7 @@ All errors in reachable code are reported, as `File.cs(line): error SCILnnn: mes
 | `SCIL017` | The method needs too many registers |
 | `SCIL018` | Explicit layout, or a type that is too large |
 | `SCIL019` | A string or array used as `object` |
+| `SCIL020` | A thread in a program with the garbage collector |
 
 ---
 
@@ -309,6 +310,8 @@ sevmciltc <input.dll> -o <output.sevm> [options]
 | `--strip-locals` | Omits `SYM_FLAG_LOCAL` symbols from the Symbol Table for smaller release binaries. |
 | `--sign <pfx_path>` | Signs the generated `.sevm` binary with an X.509 certificate and sets `IsCodeSigned = 1`. |
 | `--sign-password <pw>` | Password for the `.pfx` signing certificate. `sevmasm inspect --verify` checks the result. |
+| `--gc` | Uses the garbage collector. The program then needs `sevmgc.sevm` next to it or in `--lib-path`. See [SEVMGC.md](SEVMGC.md). |
+| `--gc-stress` | Like `--gc`, but collects at every allocation, to find errors. |
 | `--dump-asm` | Emits human-readable `.sevmasm` disassembly alongside the binary for debugging. It assembles to the same binary, without a signature. |
 
 

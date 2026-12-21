@@ -10,7 +10,7 @@ public static class Codes
         Delegates = "SCIL005", Boxing = "SCIL006", Casts = "SCIL007", Checked = "SCIL008", Finalizer = "SCIL009",
         Pointers = "SCIL010", Interfaces = "SCIL011", Reflection = "SCIL012", MultiDimensional = "SCIL013",
         Unresolved = "SCIL014", Interop = "SCIL015", Unsupported = "SCIL016", Registers = "SCIL017",
-        Layout = "SCIL018", StringAsObject = "SCIL019";
+        Layout = "SCIL018", StringAsObject = "SCIL019", Threads = "SCIL020";
 }
 
 public sealed record Diagnostic(string Code, string Message, string? File, int Line)

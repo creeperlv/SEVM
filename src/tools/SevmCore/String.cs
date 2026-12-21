@@ -25,7 +25,7 @@ namespace System
 
         internal static MemPtr Allocate(int length)
         {
-            MemPtr s = Memory.Alloc((ulong)length + 5);
+            MemPtr s = Memory.AllocData((ulong)length + 5);
             if (Memory.IsNull(s))
                 SevmRuntime.OutOfMemory();
             Memory.Store(s, length);

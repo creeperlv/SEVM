@@ -23,7 +23,7 @@ sevm_cil(library ${out}/libs/library.sevm ${CMAKE_CURRENT_SOURCE_DIR}/library/ci
 sevm_assemble(${out}/libs/bridge.sevm SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/bridge.sevmasm)
 sevm_assemble(${out}/libs/triple.sevm SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../urt/libs/triple.sevmasm)
 add_custom_target(cil_libraries ALL DEPENDS ${out}/libs/bridge.sevm ${out}/libs/triple.sevm)
-foreach(name system imports)
+foreach(name system threads imports)
   run_program(${name} SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/${name}/Program.cs PROJECT ${CMAKE_CURRENT_SOURCE_DIR}/${name}/cil-${name}.csproj)
 endforeach()
 
@@ -85,3 +85,57 @@ if(SEVM_URT_FFI)
       "DYLD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:urt_testlib>;LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:urt_testlib>;PATH=path_list_prepend:$<TARGET_FILE_DIR:urt_testlib>")
   endforeach()
 endif()
+
+# The same programs with the garbage collector: collections as usual, and at every allocation.
+foreach(mode gc gc-stress)
+  set(dir ${out}/${mode})
+  file(MAKE_DIRECTORY ${dir}/libs)
+  sevm_cil_again(library_${mode} ${dir}/libs/library.sevm library OPTIONS --name library --${mode})
+  add_custom_command(OUTPUT ${dir}/libs/bridge.sevm ${dir}/libs/triple.sevm
+    COMMAND ${CMAKE_COMMAND} -E copy ${out}/libs/bridge.sevm ${out}/libs/triple.sevm ${dir}/libs
+    DEPENDS cil_libraries ${out}/libs/bridge.sevm ${out}/libs/triple.sevm)
+  add_custom_target(cil_libraries_${mode} ALL DEPENDS ${dir}/libs/bridge.sevm ${dir}/libs/triple.sevm)
+
+  function(run_collected name source)
+    sevm_cil_again(${name}_${mode} ${dir}/${name}.sevm ${name} OPTIONS --${mode})
+    add_test(NAME cil-${name}-${mode} COMMAND ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt> -DSOURCE=${source}
+      -DPROGRAM=${dir}/${name}.sevm -DDIR=${dir}/run/${name} -DMODULES=${SEVM_MODULES} -P ${run})
+  endfunction()
+  foreach(name system imports)
+    run_collected(${name} ${CMAKE_CURRENT_SOURCE_DIR}/${name}/Program.cs)
+  endforeach()
+  sevm_cil(collected_${mode} ${dir}/collected.sevm ${CMAKE_CURRENT_SOURCE_DIR}/collected/cil-collected.csproj OPTIONS --${mode})
+  add_test(NAME cil-collected-${mode} COMMAND ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt>
+    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/collected/Program.cs -DPROGRAM=${dir}/collected.sevm -DDIR=${dir}/run/collected
+    -DMODULES=${SEVM_MODULES} -P ${run})
+  set(collected_samples ${samples})
+  list(REMOVE_ITEM collected_samples primes) # has threads
+  foreach(name IN LISTS collected_samples)
+    run_collected(sample_${name} ${CMAKE_SOURCE_DIR}/samples/csharp/${name}/Program.cs)
+  endforeach()
+  if(SEVM_URT_FFI)
+    run_collected(ffi ${CMAKE_CURRENT_SOURCE_DIR}/ffi/Program.cs)
+    set_property(TEST cil-ffi-${mode} PROPERTY ENVIRONMENT_MODIFICATION
+      "DYLD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:urt_testlib>;LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:urt_testlib>;PATH=path_list_prepend:$<TARGET_FILE_DIR:urt_testlib>")
+  endif()
+
+  foreach(config Release Debug)
+    sevm_cil_again(differential_${config}_${mode} ${dir}/differential_${config}.sevm differential_${config} OPTIONS --${mode})
+    add_test(NAME cil-differential-${config}-${mode} COMMAND ${CMAKE_COMMAND} -DDOTNET=${DOTNET_EXECUTABLE}
+      -DNET=${cil_differential_net_DLL} -DURT=$<TARGET_FILE:sevm-urt> -DSEVM=${dir}/differential_${config}.sevm
+      -DDIR=${dir}/run/differential_${config} -DMODULES=${SEVM_MODULES} -P ${CMAKE_CURRENT_SOURCE_DIR}/diff.cmake)
+  endforeach()
+
+  sevm_cil_again(panics_${mode} ${dir}/panics.sevm panics OPTIONS --${mode})
+  foreach(case "index|IndexOutOfRangeException" "nullvirtual|null" "missing|FileNotFoundException.*does-not-exist"
+      "memory|OutOfMemoryException" "recursion|overflow")
+    string(REPLACE "|" ";" case "${case}")
+    list(GET case 0 argument)
+    list(GET case 1 message)
+    add_test(NAME cil-panic-${argument}-${mode} COMMAND sevm-urt --lib-path ${SEVM_MODULES} ${dir}/panics.sevm ${argument})
+    set_tests_properties(cil-panic-${argument}-${mode} PROPERTIES PASS_REGULAR_EXPRESSION "${message}")
+  endforeach()
+
+  sevm_cil_again(hosted_${mode} ${dir}/hosted.sevm hosted OPTIONS --${mode})
+  add_test(NAME cil-hosted-${mode} COMMAND cil_test_hosted ${dir}/hosted.sevm ${SEVM_MODULES}/sevmgc.sevm)
+endforeach()

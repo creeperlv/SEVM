@@ -25,7 +25,35 @@ public static class Program
     [SevmDllImport(Library)] private static extern ulong new_numbers(int n);
     [SevmDllImport(Library)] private static extern void delete_numbers(ulong p);
 
-    private static int failures;
+    [SevmDllImport(Library, EntryPoint = "sort_numbers")] private static extern void Sort(int[] numbers, int n, ulong compare);
+
+    private static int failures, comparisons;
+    private static long during;
+
+    /* Native code calls this, while it uses an array that nothing in C# refers to any more. */
+    [SevmExport("compare")]
+    public static int Compare(ulong a, ulong b)
+    {
+        string garbage = comparisons.ToString() + "x";
+        comparisons += garbage.Length > 0 ? 1 : 0;
+        during = GC.GetTotalMemory(true);
+        MemPtr x = Ffi.Map(a, 4), y = Ffi.Map(b, 4);
+        int result = Memory.LoadInt32(x) - Memory.LoadInt32(y);
+        Ffi.Unmap(x);
+        Ffi.Unmap(y);
+        return result;
+    }
+
+    private static void Callbacks()
+    {
+        ulong compare = Ffi.CreateClosure(Memory.FunctionAddress("compare"), 3 /* int32 */, Memory.DataOf("\u0008\u0008"));
+        int[] numbers = { 5, 3, 9, 1 };
+        Sort(numbers, numbers.Length, compare);
+        Check(numbers[0] == 1 && numbers[1] == 3 && numbers[2] == 5 && numbers[3] == 9 && comparisons > 2, "callback");
+        long before = GC.GetTotalMemory(true);
+        Sort(new int[1000], 4, compare);
+        Check(GC.CollectionCount(0) == 0 || during >= before + 4004, "argument during a callback");
+    }
 
     private static void Check(bool ok, string what)
     {
@@ -56,6 +84,7 @@ public static class Program
         Check(Memory.LoadInt32(mapped + 16) == 16, "map");
         Ffi.Unmap(mapped);
         delete_numbers(numbers);
+        Callbacks();
         Check(get_count() == 2, "again");
 
         /* Handles are numbers in sequence. If a call bound its function again, it would use one. */
@@ -73,6 +102,7 @@ internal static class Ffi
 {
     [SevmSyscall(0x10, 1)] public static extern ulong LoadLib(MemPtr path);
     [SevmSyscall(0x10, 2)] public static extern ulong BindFn(ulong library, MemPtr name, int result, MemPtr parameters);
+    [SevmSyscall(0x10, 4)] public static extern ulong CreateClosure(MemPtr function, int result, MemPtr parameters);
     [SevmSyscall(0x10, 6)] public static extern MemPtr Map(ulong address, uint length);
     [SevmSyscall(0x10, 7)] public static extern void Unmap(MemPtr p);
 }

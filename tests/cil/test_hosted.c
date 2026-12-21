@@ -7,6 +7,8 @@
 static SEVM* vm;
 static SEVMCpu* cpu;
 static int void_calls;
+static void* collector; /* sevmgc, for a program that was translated with it */
+static size_t collector_length;
 
 static uint64_t argument(SEVMCpu* c, const uint64_t* args, int i, int total)
 {
@@ -171,6 +173,14 @@ static void structs(void)
 
 static void layout(void) { CHECK_EQ(call1("layout", 0), 0); }
 
+/* Blocks in use. With the collector, only those that something still refers to. */
+static uint32_t blocks(void)
+{
+    if (collector)
+        CHECK_EQ(SEVM_Call(cpu, "sevmgc!gc_collect"), SEVM_OK);
+    return SEVM_GetMemSlotCount(cpu);
+}
+
 static void leaks(void)
 {
     static const struct { const char* name; int32_t way; int64_t result; uint32_t left; } calls[] = {
@@ -179,18 +189,18 @@ static void leaks(void)
     };
     size_t i;
     for (i = 0; i < sizeof calls / sizeof *calls; i++) {
-        uint32_t before = SEVM_GetMemSlotCount(cpu);
+        uint32_t before = blocks();
         CHECK_EQ(call1(calls[i].name, calls[i].way), calls[i].result);
-        CHECK_EQ(SEVM_GetMemSlotCount(cpu) - before, calls[i].left);
+        CHECK_EQ(blocks() - before, collector ? 0 : calls[i].left);
     }
 }
 
 static void syscalls(void)
 {
-    uint32_t before = SEVM_GetMemSlotCount(cpu);
+    uint32_t before = blocks();
     CHECK_EQ(call1("syscalls", 1), 0);
     CHECK_EQ(void_calls, 1);
-    CHECK_EQ(SEVM_GetMemSlotCount(cpu) - before, 1); /* the array */
+    CHECK_EQ(blocks() - before, collector ? 0 : 1); /* the array */
 }
 
 /* A host can provide core.panic to get the messages of SevmCore. */
@@ -215,6 +225,8 @@ static void core(const void* bytes, size_t length, int with_panic, int stripped)
     CHECK_EQ(SEVM_CreateVM(&v), SEVM_OK);
     if (with_panic)
         CHECK_EQ(SEVM_SetSyscall(v, 1, 2, panic, NULL), SEVM_OK);
+    if (collector)
+        CHECK_EQ(SEVM_LoadModule(v, collector, collector_length, NULL), SEVM_OK);
     CHECK_EQ(SEVM_LoadModule(v, bytes, length, NULL), SEVM_OK);
     CHECK_EQ(SEVM_PrepareCall(v, &c), SEVM_OK);
     CHECK_EQ(SEVM_Call(c, "core"), SEVM_OK);
@@ -229,6 +241,76 @@ static void core(const void* bytes, size_t length, int with_panic, int stripped)
     CHECK_EQ(SEVM_GetRegValue_int32(c, 0), 9);
     SEVM_DestroyVM_CPU(c);
     SEVM_DestroyVM(v);
+}
+
+static SEVM_Status yield(SEVMCpu* c, uint16_t ns, uint16_t fn, const uint64_t* args, uint8_t argc,
+                         uint64_t* ret, void* user)
+{
+    (void)c; (void)ns; (void)fn; (void)args; (void)argc; (void)ret; (void)user;
+    return SEVM_YIELDED;
+}
+
+/* Other CPUs wait in the middle of a function, while this one creates and releases objects. */
+static void coroutines(void)
+{
+    SEVMCpu* c[3];
+    char expected[8];
+    const char* text;
+    int i, round;
+    for (i = 0; i < 3; i++) {
+        CHECK_EQ(SEVM_PrepareCall(vm, &c[i]), SEVM_OK);
+        SEVM_SetRegValue_int32(c[i], 0, i + 5);
+        CHECK_EQ(SEVM_CallCoroutine(c[i], "yielding"), SEVM_YIELDED);
+    }
+    for (round = 0; round < 2; round++) {
+        for (i = 0; i < 1000; i++)
+            call("text");
+        blocks();
+        for (i = 0; i < 3; i++) {
+            CHECK_EQ(SEVM_Run(c[i], 0), round == 0 ? SEVM_YIELDED : SEVM_HALTED);
+            if (round == 0)
+                continue;
+            /* Nothing protects the result from the next collection. */
+            sprintf(expected, "y%d%dy%d", i + 5, i + 5, i + 5);
+            text = (const char*)SEVM_GetMemValuePtr(c[i], SEVM_GetRegValue_uint64(c[i], 0) + 4);
+            CHECK(text != NULL);
+            if (text)
+                CHECK_STR(text, expected);
+        }
+    }
+    for (i = 0; i < 3; i++) {
+        if (collector)
+            CHECK_EQ(SEVM_Call(c[i], "sevmgc!gc_detach"), SEVM_OK);
+        SEVM_DestroyVM_CPU(c[i]);
+    }
+}
+
+static int64_t objects(void)
+{
+    if (!collector)
+        return 0;
+    blocks();
+    SEVM_SetRegValue_int64(cpu, 0, 2);
+    CHECK_EQ(SEVM_Call(cpu, "sevmgc!gc_info"), SEVM_OK);
+    return SEVM_GetRegValue_int64(cpu, 0);
+}
+
+/* A trap leaves frames on the shadow stack. The host removes them. */
+static void traps(void)
+{
+    uint64_t stack = SEVM_GetMemValue_uint64(cpu, SEVM_MAKE_PTR(SEVM_SLOT_STACK, 0));
+    int64_t before = objects();
+    int i;
+    for (i = 0; i < 10000; i++) {
+        SEVM_SetRegValue_int32(cpu, 0, i);
+        CHECK_EQ(SEVM_Call(cpu, "broken"), SEVM_ERR_TRAP);
+        if (collector) {
+            CHECK(SEVM_GetMemValue_uint64(cpu, stack) > stack + 8);
+            CHECK_EQ(SEVM_Call(cpu, "sevmgc!gc_reset"), SEVM_OK);
+            CHECK_EQ(SEVM_GetMemValue_uint64(cpu, stack), stack + 8);
+        }
+    }
+    CHECK_EQ(objects(), before);
 }
 
 static void* read_file(const char* path, size_t* length)
@@ -250,19 +332,25 @@ int main(int argc, char** argv)
     size_t length;
     void* bytes;
     int i;
-    if (argc != 2)
+    if (argc != 2 && argc != 3)
         return 2;
+    if (argc == 3)
+        collector = read_file(argv[2], &collector_length);
     bytes = read_file(argv[1], &length);
     CHECK_EQ(SEVM_CreateVM(&vm), SEVM_OK);
+    if (collector)
+        CHECK_EQ(SEVM_LoadModule(vm, collector, collector_length, NULL), SEVM_OK);
     CHECK_EQ(SEVM_LoadModule(vm, bytes, length, &module), SEVM_OK);
     for (i = 0; i < 2; i++)
         core(bytes, length, i, strstr(argv[1], "stripped") != NULL);
     free(bytes);
+    free(collector); /* from here on only a flag */
     SEVM_SetSyscall(vm, 0x100, 1, sum17, NULL);
     SEVM_SetSyscall(vm, 0x100, 2, sum30, NULL);
     SEVM_SetSyscall(vm, 0x100, 3, fill, NULL);
     SEVM_SetSyscall(vm, 0x100, 4, nothing, NULL);
     SEVM_SetSyscall(vm, 0x100, 5, nothing, NULL);
+    SEVM_SetSyscall(vm, 0x100, 6, yield, NULL);
     CHECK_EQ(SEVM_PrepareCall(vm, &cpu), SEVM_OK);
     RUN(exports);
     RUN(read_only);
@@ -271,6 +359,8 @@ int main(int argc, char** argv)
     RUN(layout);
     RUN(leaks);
     RUN(syscalls);
+    RUN(coroutines);
+    RUN(traps);
     SEVM_DestroyVM_CPU(cpu);
     SEVM_DestroyVM(vm);
     return TEST_RESULT();

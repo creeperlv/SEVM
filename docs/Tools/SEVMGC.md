@@ -137,12 +137,19 @@ Only one thread at a time may use the collector, and it must be the same for all
 | :--- | :--- |
 | `new`, arrays, strings | `gc_alloc` with the layout of the type |
 | Parameters, locals, temporaries of a reference type, `ref`, `MemPtr` | In the frame if live across a call that may collect |
-| Block for large structs and variables whose address is used | `gc_alloc`; released with `gc_free` on return, as now |
+| Large structs and variables whose address is used | In the frame, with an entry for each reference inside. The method needs no block of its own |
 | Static fields | `gc_add_roots` in `$module_init` |
-| `Memory.Alloc`, `Memory.Free(MemPtr)` | Not collected, as before. References stored **only** there do not keep an object alive |
-| `Memory.Free(object)` | `gc_free` |
+| `Memory.Alloc` | Not collected, as before. References stored **only** there do not keep an object alive |
+| `Memory.AllocData` | `gc_alloc` without references inside; a plain `ALLOC` without the collector. The strings of the libraries come from here |
+| `Memory.Free`, `Memory.Realloc` | `gc_free`, `gc_realloc`, for any block |
+| `GC.Collect`, `GC.GetTotalMemory`, `GC.CollectionCount` | `gc_collect`, `gc_info`. Without the collector, they do nothing and return 0 |
+| Creating a thread | Error `SCIL020` |
 
 `MemPtr` counts as a reference because the string functions of `SevmCore` work with it while a string is not complete. A `ulong` does not count.
+
+`sevmciltc` protects references after it has the code of all functions. It finds the functions of the module from which a call can reach the collector; calls into other modules, through a pointer, to native code and to syscalls of the host (`0x0100` and above) always count. A register is stored in the frame where it gets a reference that is used after such a call. All other functions have the same code as without the collector.
+
+`--gc-stress` collects at every allocation. It makes a program slow, and shows errors at once.
 
 There are no finalizers and weak references. Weak references would need a second pass after marking, and nothing in the design prevents that.
 

@@ -77,6 +77,9 @@ public sealed partial class MethodCompiler
     private int tempsUsed, frameSize, stackBase;
     private bool thisIsFixed;
     private TypeReference? constrained;
+    /* The collector uses one more register, and keeps variables on the shadow stack. */
+    private bool Collected => module.Collected;
+    private int Limit => Collected ? ShadowStack.Stack : Frame;
     /* Stands for a reference whose type an instruction does not tell. */
     private readonly TypeReference anyReference;
 
@@ -184,7 +187,7 @@ public sealed partial class MethodCompiler
         buffers.Clear();
         temps.Clear();
         frees.Clear();
-        frameSize = 0;
+        frameSize = Collected ? ShadowStack.HeaderSize : 0;
         uses.Calls.Clear();
         uses.Virtuals.Clear();
         uses.Types.Clear();
@@ -207,20 +210,31 @@ public sealed partial class MethodCompiler
         }
     }
 
-    private int AllocateFrame(int size)
+    private int AllocateFrame(TypeReference type, int minimum = 0)
     {
         int at = Types.Align(frameSize, 8);
-        frameSize = checked(at + size);
+        frameSize = checked(at + Math.Max(minimum, Types.SizeOf(type).Size));
+        AddReferences(at, type);
         return at;
     }
 
-    /* Space for one instruction, shared with the next ones. */
-    private int Temp(int size)
+    private void AddReferences(int at, TypeReference type)
     {
+        if (Collected)
+            foreach (int offset in Types.References(type))
+                code.References.Add(at + offset);
+    }
+
+    /* Space for one instruction, shared with the next ones. */
+    private int Temp(TypeReference type)
+    {
+        int size = Types.SizeOf(type).Size;
         if (tempsUsed == temps.Count)
             temps.Add((0, -1));
         if (temps[tempsUsed].Size < size)
-            temps[tempsUsed] = (AllocateFrame(size), size);
+            temps[tempsUsed] = (AllocateFrame(type), size);
+        else
+            AddReferences(temps[tempsUsed].Offset, type);
         return temps[tempsUsed++].Offset;
     }
 
@@ -235,7 +249,7 @@ public sealed partial class MethodCompiler
     private int Prologue()
     {
         int start = code.Count;
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < 4 && !Collected; i++)
             code.Emit(Ins.Nop()); /* allocation of the frame, see Epilogue */
         int next = First, incoming = 0, id = 0;
         bool hidden = Types.Primitive(method.ReturnType) == null;
@@ -245,7 +259,7 @@ public sealed partial class MethodCompiler
         {
             int at = next;
             next += width;
-            if (next > Frame)
+            if (next > Limit)
                 throw TooManyRegisters();
             return at;
         }
@@ -253,6 +267,8 @@ public sealed partial class MethodCompiler
         void Receive(Var v, DType type)
         {
             int index = incoming++, from = index;
+            if (type == DType.MemPtr && index < 16)
+                code.PointerArguments[index] = true;
             if (count > 16 && index >= 15)
             {
                 code.Emit(Ins.Load(type, 15, S0, checked((short)((index - 15) * 8))));
@@ -270,7 +286,7 @@ public sealed partial class MethodCompiler
             }
             else if (v.InMemory && !v.Pointer)
             {
-                v.FrameOffset = AllocateFrame(8);
+                v.FrameOffset = AllocateFrame(v.Type, 8);
                 (int p, short offset) = Near(Frame, v.FrameOffset);
                 code.Emit(Ins.Store(type, (byte)p, (byte)from, offset));
             }
@@ -303,7 +319,7 @@ public sealed partial class MethodCompiler
             Var v = MakeVar(id++, l.VariableType, false);
             locals.Add(v);
             if (v.InMemory)
-                v.FrameOffset = AllocateFrame(Types.SizeOf(v.Type).Size);
+                v.FrameOffset = AllocateFrame(v.Type);
             else
                 v.Reg = Place(v.Leaves.Count);
         }
@@ -313,6 +329,11 @@ public sealed partial class MethodCompiler
 
     private void Epilogue(int prologue)
     {
+        if (Collected)
+        {
+            code.FrameSize = frameSize > ShadowStack.HeaderSize ? frameSize : 0;
+            return;
+        }
         if (frameSize == 0)
         {
             for (int i = 0; i < 4; i++)
@@ -328,7 +349,7 @@ public sealed partial class MethodCompiler
     }
 
     private CilException TooManyRegisters() =>
-        new(Codes.Registers, $"the method needs more than {Frame - First} registers for arguments, variables and temporaries; split it");
+        new(Codes.Registers, $"the method needs more than {Limit - First} registers for arguments, variables and temporaries; split it");
 
     /* ---- Evaluation stack -------------------------------------------------- */
 
@@ -341,7 +362,7 @@ public sealed partial class MethodCompiler
     private int NextHome(int width = 1)
     {
         int home = stack.Count == 0 ? stackBase : stack[^1].Home + Math.Max(1, stack[^1].Width);
-        return home + Math.Max(1, width) <= Frame ? home : throw TooManyRegisters();
+        return home + Math.Max(1, width) <= Limit ? home : throw TooManyRegisters();
     }
 
     private void Push(Val v)
@@ -507,7 +528,7 @@ public sealed partial class MethodCompiler
             int home = NextHome();
             AddOffset(pointer, offset, S2);
             if (!buffers.TryGetValue((home, type.FullName), out int buffer))
-                buffers[(home, type.FullName)] = buffer = AllocateFrame(s.Size);
+                buffers[(home, type.FullName)] = buffer = AllocateFrame(type);
             AddOffset(Frame, buffer, home);
             code.Emit(Ins.Set(S3, (ulong)s.Size));
             code.Emit(Ins.MemCpy(S2, (byte)home, S3));

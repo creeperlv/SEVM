@@ -18,7 +18,7 @@ namespace System
         /// <summary>A string with room for this many bytes. Its text starts at offset 4.</summary>
         internal static MemPtr AllocateString(int length)
         {
-            MemPtr s = Memory.Alloc((ulong)length + 5);
+            MemPtr s = Memory.AllocData((ulong)length + 5);
             if (Memory.IsNull(s))
                 OutOfMemory();
             Memory.Store(s, length);

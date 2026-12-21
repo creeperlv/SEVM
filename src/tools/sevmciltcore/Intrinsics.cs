@@ -25,9 +25,14 @@ namespace sevmciltcore
     {
         /// <summary>Zeroed memory, or null if there is none left.</summary>
         [SevmIntrinsic] public static extern MemPtr Alloc(ulong size);
+        /// <summary>Like Alloc, for strings and other objects without references. The garbage collector
+        /// releases it, if the program uses one.</summary>
+        [SevmIntrinsic] public static extern MemPtr AllocData(ulong size);
+        /// <summary>An object with a layout of sevmgc. Only for programs with the garbage collector.</summary>
+        [SevmIntrinsic] public static extern MemPtr AllocArray(ulong size, MemPtr layout);
         [SevmIntrinsic] public static extern MemPtr Realloc(MemPtr p, ulong size);
         [SevmIntrinsic] public static extern void Free(MemPtr p);
-        /// <summary>Releases an object, array or string. There is no garbage collector.
+        /// <summary>Releases an object, array or string now. Without the garbage collector, this is the only way.
         /// String literals cannot be released.</summary>
         [SevmIntrinsic] public static extern void Free(object o);
         /// <summary>The ranges may overlap.</summary>
@@ -127,7 +132,7 @@ namespace sevmciltcore
         /// <summary>Copies UTF-8 text.</summary>
         public static string FromBytes(MemPtr p, int length)
         {
-            MemPtr s = Memory.Alloc((ulong)length + 5);
+            MemPtr s = Memory.AllocData((ulong)length + 5);
             Memory.Store(s, length);
             Memory.Copy(p, s + 4, (ulong)length);
             return Memory.AsString(s);

@@ -192,6 +192,23 @@ public static class Types
         return (s.Size, s.Align);
     }
 
+    /// <summary>Offsets of the references in a value.</summary>
+    public static List<int> References(TypeReference t)
+    {
+        if (Primitive(t) is { } p)
+            return p == DType.MemPtr ? [0] : [];
+        return [.. Struct(t).Leaves.Where(l => l.Type == DType.MemPtr).Select(l => l.Offset)];
+    }
+
+    /// <summary>Offsets of the references in an object of a class.</summary>
+    public static List<int> ObjectReferences(TypeDefinition d)
+    {
+        List<int> result = d.BaseType == null ? [] : ObjectReferences(Definition(d.BaseType));
+        foreach (FieldDefinition f in d.Fields.Where(f => !f.IsStatic))
+            result.AddRange(References(f.FieldType).Select(o => o + FieldOffset(f)));
+        return result;
+    }
+
     public static int Align(int value, int align) => (value + align - 1) / align * align;
 
     public static ClassLayout Class(TypeDefinition d)

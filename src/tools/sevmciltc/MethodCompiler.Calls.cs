@@ -20,9 +20,15 @@ public sealed partial class MethodCompiler
         return module.Function(m);
     }
 
+    /* References in the block for more than 16 arguments. Nobody sees them there before the callee has read them. */
+    private List<int> overflow = [];
+
+    private static bool IsNumber(TypeReference type) => Types.Primitive(type) != DType.MemPtr;
+
     /// <summary>Fills r0 to r15. Returns the argument count of the instruction.</summary>
     private int PlaceArguments(List<Operand> operands)
     {
+        overflow = [];
         int direct = operands.Count > 16 ? 15 : operands.Count;
         for (int i = 0; i < direct; i++)
             Place(operands[i], i, i);
@@ -33,6 +39,8 @@ public sealed partial class MethodCompiler
         for (int i = 15; i < operands.Count; i++)
         {
             int from = Place(operands[i], -1, S1);
+            if (operands[i].Value is { Kind: Kind.Ref } v)
+                overflow.Add(v.Reg);
             code.Emit(Ins.Store(DType.UInt64, 15, (byte)from, checked((short)((i - 15) * 8))));
         }
         return 16;
@@ -55,7 +63,7 @@ public sealed partial class MethodCompiler
                 from = v.Reg;
             else
             {
-                int copy = Temp(s.Size);
+                int copy = Temp(o.Type!);
                 StoreTo(Frame, copy, o.Type!, v);
                 AddOffset(Frame, copy, scratch);
                 return scratch;
@@ -150,7 +158,7 @@ public sealed partial class MethodCompiler
             int argc = PlaceArguments(operands);
             code.Emit(Ins.Load(DType.MemPtr, 0, S0));
             code.Emit(Ins.Load(DType.MemPtr, S0, S0, checked((short)(slot * 8))));
-            code.Emit(Ins.CallPtr((byte)argc, (byte)ResultRegister(m), S0));
+            code.EmitCall(Ins.CallPtr((byte)argc, (byte)ResultRegister(m), S0), IsNumber(m.ReturnType), overflow);
             FreeOverflow(operands.Count);
         }
         PushResult(m, returned);
@@ -182,7 +190,7 @@ public sealed partial class MethodCompiler
     {
         if (Types.Primitive(m.ReturnType) != null)
             return -1;
-        int at = Temp(Types.Struct(m.ReturnType).Size);
+        int at = Temp(m.ReturnType);
         operands.Add(Operand.Address(at));
         return at;
     }
@@ -222,7 +230,7 @@ public sealed partial class MethodCompiler
             symbol = module.Function(m);
         }
         int argc = PlaceArguments(operands);
-        code.Emit(Ins.CallSym((byte)argc, (byte)ResultRegister(m), (uint)symbol));
+        code.EmitCall(Ins.CallSym((byte)argc, (byte)ResultRegister(m), (uint)symbol), IsNumber(m.ReturnType), overflow);
         FreeOverflow(operands.Count);
     }
 
@@ -241,10 +249,12 @@ public sealed partial class MethodCompiler
         if (ns == 0)
             throw new CilException(Codes.Interop, $"{Names.Method(m)} uses the syscall namespace 0, which is invalid");
         CheckPrimitives(m);
+        if (Collected && ns == 6 && fn == 1)
+            throw new CilException(Codes.Threads, "a program with the garbage collector cannot create threads");
         int argc = PlaceArguments(operands);
         DType type = Types.Primitive(m.ReturnType)!.Value;
         int target = type == DType.Void ? S0 : NextHome();
-        code.Emit(Ins.Syscall((byte)argc, (byte)target, ns, fn));
+        code.EmitCall(Ins.Syscall((byte)argc, (byte)target, ns, fn), IsNumber(m.ReturnType), overflow);
         FreeOverflow(operands.Count);
         if (type == DType.Void)
             return;
@@ -279,7 +289,7 @@ public sealed partial class MethodCompiler
         var operands = new List<Operand>();
         if (isStruct)
         {
-            temp = Temp(Types.Struct(type).Size);
+            temp = Temp(type);
             Zero(Frame, temp, type);
             operands.Add(Operand.Address(temp));
         }
@@ -292,8 +302,22 @@ public sealed partial class MethodCompiler
         if (!isStruct)
         {
             int home = NextHome();
-            code.Emit(Ins.Set(0, (ulong)Types.Class(type).Size));
-            code.Emit(Ins.Alloc(0, 0));
+            if (Collected)
+            {
+                /* The arguments are in r1 to r15 already, and gc_alloc may use all registers but these. */
+                code.Emit(Ins.LoadSym(0, (uint)module.Layout(Types.ObjectReferences(type), Types.Class(type).Size, [], 0)));
+                if (argc > 1)
+                    code.Emit(Ins.Mov(1, S1));
+                code.Emit(Ins.Set(1, (ulong)Types.Class(type).Size));
+                code.EmitCall(Ins.CallSym(2, 0, (uint)module.Collector("gc_alloc")), false, overflow);
+                if (argc > 1)
+                    code.Emit(Ins.Mov(S1, 1));
+            }
+            else
+            {
+                code.Emit(Ins.Set(0, (ulong)Types.Class(type).Size));
+                code.Emit(Ins.Alloc(0, 0));
+            }
             int allocated = code.NewLabel();
             code.JumpIf(0, false, allocated);
             code.Emit(Ins.CallSym(0, S0, (uint)RuntimeFunction("OutOfMemory")));
@@ -305,7 +329,7 @@ public sealed partial class MethodCompiler
         if (!empty)
         {
             uses.Calls.Add(constructor);
-            code.Emit(Ins.CallSym((byte)argc, S0, (uint)module.Function(constructor)));
+            code.EmitCall(Ins.CallSym((byte)argc, S0, (uint)module.Function(constructor)), true, overflow);
         }
         FreeOverflow(operands.Count);
         if (isStruct)
@@ -336,7 +360,11 @@ public sealed partial class MethodCompiler
         {
             case ("MemPtr", "op_Explicit"):
                 if (m.ReturnType.Is(Types.MemPtr))
+                {
                     Same(values[0], Kind.Ref);
+                    if (Collected)
+                        code.MarkPointer(stack[^1].Reg);
+                }
                 else
                     Same(values[0], Kind.I8);
                 return;
@@ -346,6 +374,52 @@ public sealed partial class MethodCompiler
 
             case ("Memory", "Alloc"):
                 code.Emit(Ins.Alloc(Arg(0), home));
+                break;
+            case ("Memory", "AllocData") when Collected:
+            {
+                byte size = Arg(0);
+                Move(size, 1);
+                code.Emit(Ins.LoadSym(0, (uint)module.Layout([], 0, [], 0)));
+                code.EmitCall(Ins.CallSym(2, home, (uint)module.Collector("gc_alloc")), false);
+                break;
+            }
+            case ("Memory", "AllocData"):
+                code.Emit(Ins.Alloc(Arg(0), home));
+                break;
+            case ("Memory", "AllocArray"):
+            {
+                if (!Collected)
+                    throw new CilException(Codes.Interop, "AllocArray needs the garbage collector");
+                byte size = Arg(0), layout = Arg(1);
+                Move(layout, 0);
+                Move(size, 1);
+                code.EmitCall(Ins.CallSym(2, home, (uint)module.Collector("gc_alloc")), false);
+                break;
+            }
+            case ("Memory", "Realloc") when Collected:
+            {
+                byte block = Arg(0), size = Arg(1);
+                Move(block, 0);
+                Move(size, 1);
+                code.EmitCall(Ins.CallSym(2, home, (uint)module.Collector("gc_realloc")), false, [block]);
+                break;
+            }
+            case ("Memory", "Free") when Collected:
+                Move(Object(0), 0);
+                code.EmitCall(Ins.CallSym(1, S0, (uint)module.Collector("gc_free")), true);
+                return;
+            case ("GC", "Collect"):
+                if (Collected)
+                    code.EmitCall(Ins.CallSym(0, S0, (uint)module.Collector("gc_collect")), true);
+                return;
+            case ("GC", "Info"):
+                if (Collected)
+                {
+                    Move(Arg(0), 0);
+                    code.EmitCall(Ins.CallSym(1, home, (uint)module.Collector("gc_info")), true);
+                }
+                else
+                    code.Emit(Ins.Set(home, 0));
                 break;
             case ("Memory", "Realloc"):
                 code.Emit(Ins.Realloc(Arg(0), Arg(1), home));

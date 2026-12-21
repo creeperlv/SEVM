@@ -70,6 +70,34 @@ public class TranspilerTests
     }
 
     [Fact]
+    public void TheCollectorExcludesThreads()
+    {
+        var diagnostics = new Diagnostics();
+        Assert.Null(Cil.Program.Translate(Program("threads", "cil-threads"), diagnostics, collected: true));
+        Diagnostic error = Assert.Single(diagnostics.Errors);
+        Assert.Equal(Codes.Threads, error.Code);
+        Assert.EndsWith("Program.cs", error.File);
+    }
+
+    /// <summary>Functions without references and calls that may collect cost nothing extra.</summary>
+    [Fact]
+    public void OnlyWhatUsesObjectsHasOtherCodeWithTheCollector()
+    {
+        var diagnostics = new Diagnostics();
+        SefFile plain = Translate(Program("hosted", "cil-hosted"));
+        SefFile collected = Cil.Program.Translate(Program("hosted", "cil-hosted"), diagnostics, collected: true)!;
+        byte[] Body(SefFile f, string name)
+        {
+            ulong start = f.Symbols.Single(s => s.Name.StartsWith($"Hosted::{name}(")).Offset;
+            var next = f.Symbols.Where(s => s.Type == SymbolType.Function && s.Offset > start && !s.Flags.HasFlag(SymbolFlags.Import)).Select(s => s.Offset).DefaultIfEmpty((ulong)f.Code.Length).Min();
+            return f.Code[(int)start..(int)next];
+        }
+        foreach (string name in new[] { "Add", "Small", "Seventeen", "Touch" })
+            Assert.Equal(Body(plain, name), Body(collected, name));
+        Assert.NotEqual(Body(plain, "Yielding"), Body(collected, "Yielding"));
+    }
+
+    [Fact]
     public void WhatNeedsTheRuntimeNamesItsLibrary()
     {
         var diagnostics = new Diagnostics();
@@ -125,9 +153,10 @@ public class TranspilerTests
     [Theory]
     [InlineData("hosted", "cil-hosted")]
     [InlineData("differential/sevm", "differential")]
-    public void DumpedAssemblyGivesTheSameFile(string project, string name)
+    [InlineData("hosted", "cil-hosted", "--gc")]
+    public void DumpedAssemblyGivesTheSameFile(string project, string name, string? option = null)
     {
-        var (result, errors) = Run(dir => [Program(project, name), "-o", Path.Combine(dir, "a.sevm"), "--dump-asm", "--author", "me"], dir =>
+        var (result, errors) = Run(dir => [Program(project, name), "-o", Path.Combine(dir, "a.sevm"), "--dump-asm", "--author", "me", .. option == null ? Array.Empty<string>() : [option]], dir =>
         {
             string back = Path.Combine(dir, "b.sevm");
             Assert.Equal(0, Asm.Program.Main(["build", Path.Combine(dir, "a.sevmasm"), "-o", back]));

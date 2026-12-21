@@ -49,6 +49,19 @@ function(sevm_cil target output project)
     COMMAND ${DOTNET_EXECUTABLE} ${sevmciltc_DLL} ${cil_${target}_DLL} -o ${output} ${C_OPTIONS}
     DEPENDS cil_${target} ${cil_${target}_DLL} sevmciltc ${sevmciltc_DLL}
     COMMENT "Translating ${output}" VERBATIM)
+  set_property(GLOBAL PROPERTY sevm_cil_${target}_DLL ${cil_${target}_DLL})
+  add_custom_target(cil_${target}_sevm ALL DEPENDS ${output})
+endfunction()
+
+# sevm_cil_again(<target> <output.sevm> <first> OPTIONS ...)
+# Translates the program of sevm_cil(<first> ...) again, with other options.
+function(sevm_cil_again target output first)
+  cmake_parse_arguments(C "" "" "OPTIONS" ${ARGN})
+  get_property(dll GLOBAL PROPERTY sevm_cil_${first}_DLL)
+  add_custom_command(OUTPUT ${output}
+    COMMAND ${DOTNET_EXECUTABLE} ${sevmciltc_DLL} ${dll} -o ${output} ${C_OPTIONS}
+    DEPENDS cil_${first} ${dll} sevmciltc ${sevmciltc_DLL}
+    COMMENT "Translating ${output}" VERBATIM)
   add_custom_target(cil_${target}_sevm ALL DEPENDS ${output})
 endfunction()
 
