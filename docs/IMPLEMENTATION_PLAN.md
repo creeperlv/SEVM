@@ -251,6 +251,7 @@ Function lookup by name: `"module!symbol"` searches one module; a bare name sear
 | VM-13 | Concurrency: atomics layer, safepoints, retirement, pins, blocking sections | `sevm_atomic.h`, `memory.c` | Stress test with 8 OS threads allocating, reallocating, freeing and reading shared slots; clean under TSan (guest races excluded through atomics in the access path or a documented annotation) and ASan |
 | VM-14 | Fuzzing of the loader and interpreter, with a budget limit | `tests/vm/fuzz/` | A run of a few minutes with libFuzzer, ASan and UBSan finds nothing; corpus committed |
 | VM-15 | Benchmarks: integer loop, calls, memory access, allocation | `tests/vm/bench/` | Baseline recorded in STATUS.md. No target yet |
+| VM-16 | `SYSCALLT`, `SYSCALLR` and `SYSCALLRT`: test whether a syscall exists, and take the IDs from registers. In the format library, the assembler and the disassembler too | `interp.c`, `Sevm.Format`, `asm` | Golden vector and encodings agree in C and C#; IDs above `0xFFFF` are unknown syscalls; a guest finds, calls and misses real host functions |
 
 Order: VM-01 to VM-09 in sequence. VM-10 to VM-13 can then be done in any order, with VM-14 and VM-15 last.
 
@@ -323,6 +324,9 @@ ret $0
 | `call <argc> $ret <name>`, `callptr <argc> $ret $fn` | `0x23`, `0x24` |
 | `ret $val` | `0x25` |
 | `syscall <argc> $ret <ns> <fn>` | `0x26` |
+| `syscallt $dst <ns> <fn>` | `0x27`; 1 if the syscall exists, otherwise 0 |
+| `syscallr <argc> $ret $ns $fn` | `0x28` |
+| `syscallrt $dst $ns $fn` | `0x29` |
 
 Rules: labels are local jump targets unless the `symbols:` section (or use as a `call`/`sym`/`@` operand) makes them functions. Without any `entry`, `.main` is the entry point. This keeps the ASSEMBLY.md example valid. Every data name becomes a local `SYM_GLOBAL` with its size.
 

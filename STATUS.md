@@ -13,7 +13,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | Phase | State | Tasks done |
 | :--- | :--- | :--- |
 | 0 Foundations | Done | 5 / 5 (F-05 withdrawn) |
-| 1 VM | Done | 15 / 15 |
+| 1 VM | Done | 16 / 16 |
 | 2 ASM | Done | 7 / 7 |
 | 3 URT (POSIX, then FFI) | Done | 15 / 15 |
 | 4 CIL transpiler and limited BCL | Done | 17 / 17 |

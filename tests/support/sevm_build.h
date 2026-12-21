@@ -146,6 +146,11 @@ static inline void op_sys(Mod* m, int argc, int ret, int ns, int fn)
     buf_int(&m->code, (uint64_t)ns, 2);
     buf_int(&m->code, (uint64_t)fn, 2);
 }
+static inline void op_syst(Mod* m, int dst, int ns, int fn)
+{
+    op_sys(m, dst, 0, ns, fn);
+    m->code.p[m->code.n - 8] = SEVM_OP_SYSCALLT;
+}
 static inline void op_ret(Mod* m, int reg) { op(m, SEVM_OP_RET, reg, 0, 0, 0, 0); }
 
 static inline SEVM_Status mod_load(SEVM* vm, Mod* m, SEVMModule** out)

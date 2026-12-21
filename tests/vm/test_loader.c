@@ -27,8 +27,11 @@ static void build_vector(Mod* m)
     op_u32(m, SEVM_OP_CALL_SYM, 2, 4, 0, 1);
     op(m, SEVM_OP_CALL_PTR, 16, 5, 6, 0, 0);
     op_sys(m, 3, 7, 0x0102, 0x0304);
+    op_syst(m, 7, 0x0102, 0x0304);
+    op(m, SEVM_OP_SYSCALLR, 3, 7, 8, 9, 0);
+    op(m, SEVM_OP_SYSCALLRT, 7, 8, 9, 0, 0);
     mod_symbol(m, "main", SEVM_SYM_FUNCTION, SEVM_SYM_FLAG_EXPORT | SEVM_SYM_FLAG_ENTRY, SEVM_NO_INDEX, 0, 0x18);
-    mod_symbol(m, "helper", SEVM_SYM_FUNCTION, SEVM_SYM_FLAG_LOCAL, SEVM_NO_INDEX, 0x18, 0x98);
+    mod_symbol(m, "helper", SEVM_SYM_FUNCTION, SEVM_SYM_FLAG_LOCAL, SEVM_NO_INDEX, 0x18, 0xB0);
     mod_symbol(m, "msg", SEVM_SYM_GLOBAL, SEVM_SYM_FLAG_LOCAL | SEVM_SYM_FLAG_READONLY, SEVM_NO_INDEX, 0x20, 3);
     buf_int(&m->data, 0, 8);
     buf_int(&m->data, 12, 8);

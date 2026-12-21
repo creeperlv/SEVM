@@ -49,6 +49,10 @@ public class AssemblerTests
     [InlineData("callptr 16 $5 $6", "2410050600000000")]
     [InlineData("ret $7", "2507000000000000")]
     [InlineData("syscall 3 $7 0x0102 772", "2603070002010403")]
+    [InlineData("syscallt $7 0x0102 772", "2707000002010403")]
+    [InlineData("syscallt $7 0 1", "2707000000000100")]
+    [InlineData("syscallr 3 $7 $8 $9", "2803070809000000")]
+    [InlineData("syscallrt $7 $8 $9", "2907080900000000")]
     [InlineData("bytes x\"77 00 00 00 00 00 00 01\"", "7700000000000001")]
     public void EncodesEveryMnemonic(string source, string expected) => Assert.Equal(expected, CodeHex(source));
 

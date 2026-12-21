@@ -60,7 +60,7 @@ public class FormatTests
         Assert.Equal(["main", "helper", "msg"], f.Symbols.Select(s => s.Name));
         Assert.Empty(Inspector.Warnings(f));
         string text = Disassembler.Run(f);
-        foreach (string expected in (string[])["set.int64 $0 42", "math1 sqrt double $4 $5", "load int16 $10 $11 -2", "jmp .main", "call 2 $4 .helper", "syscall 3 $7 0x0102 0x0304", "@.helper", "readonly msg"])
+        foreach (string expected in (string[])["set.int64 $0 42", "math1 sqrt double $4 $5", "load int16 $10 $11 -2", "jmp .main", "call 2 $4 .helper", "syscall 3 $7 0x0102 0x0304", "syscallt $7 0x0102 0x0304", "syscallr 3 $7 $8 $9", "syscallrt $7 $8 $9", "@.helper", "readonly msg"])
             Assert.Contains(expected, text);
     }
 

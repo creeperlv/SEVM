@@ -345,6 +345,84 @@ static void nested_calls(void)
     mod_free(&m);
 }
 
+/* Returns its own ids, which are also its arguments. */
+static SEVM_Status host_ids(SEVMCpu* cpu, uint16_t ns, uint16_t fn, const uint64_t* args,
+                            uint8_t argc, uint64_t* ret, void* user)
+{
+    (void)cpu; (void)user;
+    CHECK(argc == 2 && args[0] == ns && args[1] == fn);
+    *ret = (uint64_t)ns << 16 | fn;
+    return SEVM_OK;
+}
+
+/* The host functions are looked up and called with ids from the code and from registers. */
+static void syscall_variants(void)
+{
+    /* namespace, function, exists */
+    static const struct { uint64_t ns, fn; int exists; } cases[] = {
+        { 0x100, 1, 1 }, { 0x100, 2, 0 }, { 0x101, 1, 0 }, { 0x100, 5, 0 }, { 0, 1, 0 }, { 0xFFFF, 0xFFFF, 1 },
+        { 0x10100, 1, 0 }, { 0x100, 0x10001, 0 }, { 0x100000100u, 1, 0 }, { 0x100, (uint64_t)-1, 0 },
+    };
+    SEVM* vm;
+    SEVMCpu* cpu;
+    Mod m = { 0 };
+    char expected[64];
+    size_t i;
+    m.name = "t";
+    mod_func(&m, "test"); /* the number of existing ones, plus 10 for each missing one that is found */
+    op_syst(&m, 1, 0x100, 1);
+    op_syst(&m, 2, 0x100, 2);
+    op_syst(&m, 3, 0, 1);
+    op_syst(&m, 4, 0xFFFF, 0xFFFF);
+    op(&m, SEVM_OP_MATH2, SEVM_M2_ADD, SEVM_T_INT64, 1, 4, 1);
+    op(&m, SEVM_OP_MATH2, SEVM_M2_ADD, SEVM_T_INT64, 2, 3, 2);
+    op_set(&m, 5, 10);
+    op(&m, SEVM_OP_MATH2, SEVM_M2_MUL, SEVM_T_INT64, 2, 5, 2);
+    op(&m, SEVM_OP_MATH2, SEVM_M2_ADD, SEVM_T_INT64, 1, 2, 1);
+    op_ret(&m, 1);
+    mod_func(&m, "test_r");
+    op(&m, SEVM_OP_SYSCALLRT, 0, 0, 1, 0, 0);
+    op_ret(&m, 0);
+    mod_func(&m, "call_r"); /* the ids are arguments of the function, and also of the syscall */
+    op(&m, SEVM_OP_SYSCALLR, 2, 7, 0, 1, 0);
+    op_ret(&m, 7);
+    mod_func(&m, "too_many");
+    op(&m, SEVM_OP_SYSCALLR, 17, 7, 0, 1, 0);
+    op_ret(&m, 7);
+    SEVM_CreateVM(&vm);
+    CHECK_EQ(mod_load(vm, &m, NULL), SEVM_OK);
+    SEVM_PrepareCall(vm, &cpu);
+    CHECK_EQ(SEVM_Call(cpu, "test"), SEVM_OK); /* a VM without any syscall */
+    CHECK_EQ(SEVM_GetRegValue_int64(cpu, 0), 0);
+    SEVM_SetSyscall(vm, 0x100, 1, host_ids, NULL);
+    SEVM_SetSyscall(vm, 0xFFFF, 0xFFFF, host_ids, NULL);
+    SEVM_SetSyscall(vm, 0x100, 5, host_ids, NULL);
+    SEVM_SetSyscall(vm, 0x100, 5, NULL, NULL); /* removed */
+    CHECK_EQ(SEVM_Call(cpu, "test"), SEVM_OK);
+    CHECK_EQ(SEVM_GetRegValue_int64(cpu, 0), 2);
+    for (i = 0; i < sizeof cases / sizeof *cases; i++) {
+        SEVM_SetRegValue_uint64(cpu, 0, cases[i].ns);
+        SEVM_SetRegValue_uint64(cpu, 1, cases[i].fn);
+        CHECK_EQ(SEVM_Call(cpu, "test_r"), SEVM_OK);
+        CHECK_EQ(SEVM_GetRegValue_uint64(cpu, 0), (uint64_t)cases[i].exists);
+        SEVM_SetRegValue_uint64(cpu, 0, cases[i].ns);
+        SEVM_SetRegValue_uint64(cpu, 1, cases[i].fn);
+        if (cases[i].exists) {
+            CHECK_EQ(SEVM_Call(cpu, "call_r"), SEVM_OK);
+            CHECK_EQ(SEVM_GetRegValue_uint64(cpu, 0), cases[i].ns << 16 | cases[i].fn);
+        } else {
+            CHECK_EQ(SEVM_Call(cpu, "call_r"), SEVM_ERR_TRAP);
+            sprintf(expected, "unknown syscall 0x%04llX:0x%04llX", (unsigned long long)cases[i].ns,
+                    (unsigned long long)cases[i].fn);
+            CHECK_STR(SEVM_GetLastErrorCPU(cpu), expected);
+        }
+    }
+    CHECK_EQ(SEVM_Call(cpu, "too_many"), SEVM_ERR_TRAP);
+    CHECK_STR(SEVM_GetLastErrorCPU(cpu), "more than 16 direct arguments");
+    SEVM_DestroyVM(vm);
+    mod_free(&m);
+}
+
 int main(void)
 {
     RUN(version);
@@ -355,5 +433,6 @@ int main(void)
     RUN(coroutines);
     RUN(nested_calls);
     RUN(host_traps);
+    RUN(syscall_variants);
     return TEST_RESULT();
 }

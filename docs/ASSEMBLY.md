@@ -99,6 +99,9 @@ Labels are written `.name:`. They are jump targets. A label becomes a function s
 | `callptr <argc> $ret $fn` | `0x24` |
 | `ret $val` | `0x25` |
 | `syscall <argc> $ret <ns> <fn>` | `0x26` |
+| `syscallt $dst <ns> <fn>` | `0x27`; 1 if the syscall exists, otherwise 0 |
+| `syscallr <argc> $ret $ns $fn` | `0x28` |
+| `syscallrt $dst $ns $fn` | `0x29` |
 | `bytes x"00 …"` | Raw code, a multiple of 8 bytes |
 
 # Example

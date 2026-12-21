@@ -44,6 +44,8 @@ Without CMake, compile the files in `src/SEVM/source` as C99 with `SEVM_STATIC` 
 
 In C++ and C#, a CPU keeps its VM alive, so the order of release does not matter.
 
+A guest can ask with `SYSCALLT` or `SYSCALLRT` whether a syscall exists, so a host may leave functions out. Calling a missing one is a trap.
+
 ## Settings
 
 `SEVM_Config` in C, `sevm::Config` in C++ and the unmanaged struct `SevmConfig` in C# set the limits of a VM when it is created. A member that is 0 has its default.

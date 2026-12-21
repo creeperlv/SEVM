@@ -698,6 +698,15 @@ public sealed class Assembler
             case "syscall":
                 Count(t, 4);
                 return Checked(Instruction.Syscall(Arguments(t[1]), Register(t[2]), (ushort)Integer(t[3], DType.UInt16), (ushort)Integer(t[4], DType.UInt16)));
+            case "syscallt":
+                Count(t, 3);
+                return Instruction.SyscallT(Register(t[1]), (ushort)Integer(t[2], DType.UInt16), (ushort)Integer(t[3], DType.UInt16));
+            case "syscallr":
+                Count(t, 4);
+                return Instruction.SyscallR(Arguments(t[1]), Register(t[2]), Register(t[3]), Register(t[4]));
+            case "syscallrt":
+                Count(t, 3);
+                return Instruction.SyscallRT(Register(t[1]), Register(t[2]), Register(t[3]));
             default:
                 throw new AsmException("ASM002", t[0].Column, $"unknown instruction {mnemonic}");
         }

@@ -42,6 +42,9 @@ public readonly record struct Instruction(ulong Word, ulong Payload = 0)
     public static Instruction CallPtr(byte argc, byte ret, byte fn) => Make(Opcode.CallPtr, argc, ret, fn);
     public static Instruction Ret(byte value) => Make(Opcode.Ret, value);
     public static Instruction Syscall(byte argc, byte ret, ushort ns, ushort fn) => Make(Opcode.Syscall, argc, ret, 0, ns | (uint)fn << 16);
+    public static Instruction SyscallT(byte dst, ushort ns, ushort fn) => Make(Opcode.SyscallT, dst, 0, 0, ns | (uint)fn << 16);
+    public static Instruction SyscallR(byte argc, byte ret, byte ns, byte fn) => Make(Opcode.SyscallR, argc, ret, ns, fn);
+    public static Instruction SyscallRT(byte dst, byte ns, byte fn) => Make(Opcode.SyscallRT, dst, ns, fn);
 
     public Instruction WithImm32(int value) => this with { Word = (uint)Word | (ulong)(uint)value << 32 };
 
@@ -98,6 +101,9 @@ public readonly record struct Instruction(ulong Word, ulong Payload = 0)
             case Opcode.CallSym: return this[1] > 16 ? "more than 16 direct arguments" : Padding(3);
             case Opcode.CallPtr: return this[1] > 16 ? "more than 16 direct arguments" : Padding(4, 5, 6, 7);
             case Opcode.Syscall: return this[1] > 16 ? "more than 16 direct arguments" : Namespace == 0 ? "syscall namespace 0" : Padding(3);
+            case Opcode.SyscallT: return Padding(2, 3);
+            case Opcode.SyscallR: return this[1] > 16 ? "more than 16 direct arguments" : Padding(5, 6, 7);
+            case Opcode.SyscallRT: return Padding(4, 5, 6, 7);
             default: return $"unknown opcode 0x{(byte)Op:X2}";
         }
     }

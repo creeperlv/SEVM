@@ -271,6 +271,9 @@ public sealed class Disassembler
             case Opcode.CallPtr: return $"callptr {i[1]} {R(2)} {R(3)}";
             case Opcode.Ret: return $"ret {R(1)}";
             case Opcode.Syscall: return $"syscall {i[1]} {R(2)} 0x{i.Namespace:X4} 0x{i.Function:X4}";
+            case Opcode.SyscallT: return $"syscallt {R(1)} 0x{i.Namespace:X4} 0x{i.Function:X4}";
+            case Opcode.SyscallR: return $"syscallr {i[1]} {R(2)} {R(3)} {R(4)}";
+            case Opcode.SyscallRT: return $"syscallrt {R(1)} {R(2)} {R(3)}";
             default: return null;
         }
     }

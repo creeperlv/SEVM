@@ -1,0 +1,17 @@
+; expect: exit 5
+; The runner registers no syscalls.
+code:
+.main:
+set.int64 $0 0x0100
+set.int64 $1 1
+set.int64 $2 9
+syscallt $2 0x0100 1
+jnz $2 .found
+set.int64 $2 9
+syscallrt $2 $0 $1
+jnz $2 .found
+set.int64 $0 5
+ret $0
+.found:
+set.int64 $0 1
+ret $0

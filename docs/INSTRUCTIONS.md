@@ -312,9 +312,43 @@ opcode: 2
 | `4..5` | `ns_id` | `uint16` host namespace ID (`0x0000` reserved/invalid; `0x0001`–`0x00FF` SEVM standard runtime; `0x0100`–`0xFFFF` host application) |
 | `6..7` | `fn_id` | `uint16` function ID within `ns_id` |
 
+## Syscall Test (`SYSCALLT`)
+`opcode: 0x27` (64-bit) : Writes `1` into `dst_reg` if the syscall `ns_id:fn_id` is registered, otherwise `0`. It never traps and does not call the host. With it, a guest can use optional host functions. Namespace `0x0000` has no syscalls, so the result is `0`.
+
+| Byte | Name | Desc |
+| :--- | :--- | :--- |
+| `0` | `opcode` | `0x27` |
+| `1` | `dst_reg` | Register to receive `1` or `0` |
+| `2..3` | `padding` | `0x00` |
+| `4..5` | `ns_id` | `uint16` host namespace ID |
+| `6..7` | `fn_id` | `uint16` function ID within `ns_id` |
+
+## System Call by Register (`SYSCALLR`)
+`opcode: 0x28` (64-bit) : The same as `SYSCALL`, with the IDs in registers. They are read as `uint64` before the call. A value above `0xFFFF` is not cut off: it names an unregistered syscall and traps.
+
+| Byte | Name | Desc |
+| :--- | :--- | :--- |
+| `0` | `opcode` | `0x28` |
+| `1` | `arg_count` | Number of arguments passed in `r0..r(arg_count-1)` |
+| `2` | `ret_reg` | Register in caller frame to receive the host return value |
+| `3` | `ns_reg` | Register holding `ns_id` |
+| `4` | `fn_reg` | Register holding `fn_id` |
+| `5..7` | `padding` | `0x00` |
+
+## Syscall Test by Register (`SYSCALLRT`)
+`opcode: 0x29` (64-bit) : The same as `SYSCALLT`, with the IDs in registers. The result for a value above `0xFFFF` is `0`.
+
+| Byte | Name | Desc |
+| :--- | :--- | :--- |
+| `0` | `opcode` | `0x29` |
+| `1` | `dst_reg` | Register to receive `1` or `0`; may be the same as `ns_reg` or `fn_reg` |
+| `2` | `ns_reg` | Register holding `ns_id` |
+| `3` | `fn_reg` | Register holding `fn_id` |
+| `4..7` | `padding` | `0x00` |
+
 ## Calling Convention
 
-All function invocations (`CALL_SYM`, `CALL_PTR`, and `SYSCALL`) follow a unified 16-register direct argument convention with memory-backed overflow for calls exceeding 16 arguments:
+All function invocations (`CALL_SYM`, `CALL_PTR`, `SYSCALL`, and `SYSCALLR`) follow a unified 16-register direct argument convention with memory-backed overflow for calls exceeding 16 arguments:
 
 1. **Frame Isolation:** Each call frame allocates a fresh set of 256 64-bit registers (`r0`–`r255`), zero-initialized on entry.
 2. **Direct Arguments (`0`–`16`):**

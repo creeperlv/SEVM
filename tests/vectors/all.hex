@@ -9,7 +9,7 @@
 00 00 00 00                                  # license ""
 00 00 00 00                                  # url ""
 00                                           # not signed
-B0 00 00 00 00 00 00 00                      # code length 0xB0
+C8 00 00 00 00 00 00 00                      # code length 0xC8
 23 00 00 00 00 00 00 00                      # data length 0x23
 # code
 11 00 08 00 00 00 00 00 2A 00 00 00 00 00 00 00  # 0x00 set.int64 $0 42
@@ -33,6 +33,9 @@ B0 00 00 00 00 00 00 00                      # code length 0xB0
 23 02 04 00 01 00 00 00                      # 0x98 call 2 $4 helper
 24 10 05 06 00 00 00 00                      # 0xA0 callptr 16 $5 $6
 26 03 07 00 02 01 04 03                      # 0xA8 syscall 3 $7 0x0102 0x0304
+27 07 00 00 02 01 04 03                      # 0xB0 syscallt $7 0x0102 0x0304
+28 03 07 08 09 00 00 00                      # 0xB8 syscallr 3 $7 $8 $9
+29 07 08 09 00 00 00 00                      # 0xC0 syscallrt $7 $8 $9
 # data
 6D 61 69 6E 00                               # 0x00 "main"
 68 65 6C 70 65 72 00                         # 0x05 "helper"
@@ -43,7 +46,7 @@ B0 00 00 00 00 00 00 00                      # code length 0xB0
 # symbols
 03 00 00 00 00 00 00 00
 00 00 00 00 00 00 00 00 02 00 0A 00 FF FF FF FF 00 00 00 00 00 00 00 00 18 00 00 00 00 00 00 00  # main: function, export | entry
-05 00 00 00 00 00 00 00 02 00 01 00 FF FF FF FF 18 00 00 00 00 00 00 00 98 00 00 00 00 00 00 00  # helper: function, local
+05 00 00 00 00 00 00 00 02 00 01 00 FF FF FF FF 18 00 00 00 00 00 00 00 B0 00 00 00 00 00 00 00  # helper: function, local
 0C 00 00 00 00 00 00 00 03 00 11 00 FF FF FF FF 20 00 00 00 00 00 00 00 03 00 00 00 00 00 00 00  # msg: global, local | readonly
 # relocations
 02 00 00 00 00 00 00 00

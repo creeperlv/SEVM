@@ -109,6 +109,14 @@ static SEVM_Status access_trap(SEVMCpu* cpu, SEVM_Status s, const char* what, ui
 
 /* ---- Interpreter -------------------------------------------------------------------- */
 
+/* NULL if there is no such syscall. The ids may come from registers, so they can be too large. */
+static const sevm_syscall* find_syscall(const SEVM* vm, uint64_t ns, uint64_t fn)
+{
+    if (!ns || (ns | fn) > 0xFFFFu)
+        return NULL;
+    return sevm_find_syscall(vm, ((uint32_t)ns << 16) | (uint32_t)fn);
+}
+
 #define TRAP(...) return sevm_trap(cpu, SEVM_ERR_TRAP, __VA_ARGS__)
 
 /* Runs until the CPU finishes (SEVM_HALTED), `limit` instructions were executed
@@ -379,19 +387,22 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
             break;
         }
 
-        case SEVM_OP_SYSCALL: {
-            uint32_t key = ((uint32_t)sevm_rd16(ip + 4) << 16) | sevm_rd16(ip + 6);
+        case SEVM_OP_SYSCALL:
+        case SEVM_OP_SYSCALLR: {
+            int in_registers = ip[0] == SEVM_OP_SYSCALLR;
+            uint64_t ns = in_registers ? r[ip[3]] : sevm_rd16(ip + 4);
+            uint64_t fn = in_registers ? r[ip[4]] : sevm_rd16(ip + 6);
             const sevm_syscall* sc;
             uint64_t ret = 0;
             SEVM_Status st;
             if (ip[1] > 16)
                 TRAP("more than 16 direct arguments");
-            sc = key >> 16 ? sevm_find_syscall(vm, key) : NULL;
+            sc = find_syscall(vm, ns, fn);
             if (!sc)
-                TRAP("unknown syscall 0x%04X:0x%04X", (unsigned)(key >> 16),
-                     (unsigned)(key & 0xFFFFu));
+                TRAP("unknown syscall 0x%04llX:0x%04llX", (unsigned long long)ns,
+                     (unsigned long long)fn);
             cpu->error[0] = 0;
-            st = sc->handler(cpu, (uint16_t)(key >> 16), (uint16_t)key, r, ip[1], &ret, sc->user);
+            st = sc->handler(cpu, (uint16_t)ns, (uint16_t)fn, r, ip[1], &ret, sc->user);
             if (cpu->state == SEVM_CPU_IDLE)
                 return SEVM_HALTED;
             if (cpu->state == SEVM_CPU_TRAPPED)
@@ -402,7 +413,7 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
                 char reason[SEVM_ERROR_SIZE];
                 memcpy(reason, cpu->error, sizeof reason);
                 return sevm_trap(cpu, st, "syscall 0x%04X:0x%04X failed: %.300s",
-                                 (unsigned)(key >> 16), (unsigned)(key & 0xFFFFu),
+                                 (unsigned)ns, (unsigned)fn,
                                  reason[0] ? reason : SEVM_StatusName(st));
             }
             r[ip[2]] = ret;
@@ -420,6 +431,16 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
             }
             break;
         }
+
+        case SEVM_OP_SYSCALLT:
+            r[ip[1]] = find_syscall(vm, sevm_rd16(ip + 4), sevm_rd16(ip + 6)) != NULL;
+            pc += 8;
+            break;
+
+        case SEVM_OP_SYSCALLRT:
+            r[ip[1]] = find_syscall(vm, r[ip[2]], r[ip[3]]) != NULL;
+            pc += 8;
+            break;
 
         default:
             TRAP("unknown opcode 0x%02X", ip[0]);

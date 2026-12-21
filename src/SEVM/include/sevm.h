@@ -86,7 +86,10 @@ enum {
     SEVM_OP_CALL_SYM = 0x23,
     SEVM_OP_CALL_PTR = 0x24,
     SEVM_OP_RET = 0x25,
-    SEVM_OP_SYSCALL = 0x26
+    SEVM_OP_SYSCALL = 0x26,
+    SEVM_OP_SYSCALLT = 0x27,
+    SEVM_OP_SYSCALLR = 0x28,
+    SEVM_OP_SYSCALLRT = 0x29
 };
 
 enum {
