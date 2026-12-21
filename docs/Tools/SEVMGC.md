@@ -1,6 +1,6 @@
 # DESIGN: Garbage collector (`sevmgc`)
 
-**Status:** planned, nothing is implemented. Tasks: [Phase 7 of the plan](../IMPLEMENTATION_PLAN.md#13-phase-7-sevmgc).
+**Status:** implemented. Tasks: [Phase 7 of the plan](../IMPLEMENTATION_PLAN.md#13-phase-7-sevmgc).
 
 `sevmgc.sevm` is a guest module with a garbage collector. Compiled JavaScript needs it, and C# programs can use it. It is written in C# with raw memory access, translated by `sevmciltc`, and needs no host function except the optional `core.panic`. The VM does not change.
 
