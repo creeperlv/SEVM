@@ -745,6 +745,7 @@ struct State {
 struct Config {
     std::uint32_t stack_size = 0;     /* 0: 65536 */
     std::uint32_t max_call_depth = 0; /* 0: 4096 */
+    std::size_t memory_limit = 0;     /* bytes of guest memory, 0: unlimited */
     bool threads = false;             /* CPUs of this VM run on several threads */
     void* alloc_user = nullptr;       /* for the next two */
     void* (*alloc)(void* user, std::size_t size) = nullptr;
@@ -780,6 +781,7 @@ public:
         c.struct_size = sizeof c;
         c.stack_size = config.stack_size;
         c.max_call_depth = config.max_call_depth;
+        c.memory_limit = config.memory_limit;
         c.user = config.alloc_user;
         c.alloc = config.alloc;
         c.free = config.free;

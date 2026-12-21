@@ -171,6 +171,7 @@ struct SEVM {
     uint32_t next_slot;
     uint32_t free_head, free_tail, free_count;
     uint32_t slot_count;
+    size_t memory_used; /* cost of the heap blocks; guarded by the lock */
     uint32_t module_slot_floor; /* lowest id used by modules */
     uint32_t epoch;             /* atomic read, written under the lock */
     sevm_block* retired;

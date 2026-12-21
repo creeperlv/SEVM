@@ -17,7 +17,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 2 ASM | Done | 7 / 7 |
 | 3 URT (POSIX, then FFI) | Done | 15 / 15 |
 | 4 CIL transpiler and limited BCL | Done | 16 / 16 |
-| 5 Bindings | Done | 6 / 6 |
+| 5 Bindings | Done | 7 / 7 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
 ## Tasks of the current phase
@@ -26,7 +26,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 | Task | State | Notes |
 | :--- | :--- | :--- |
-| BND-01 to BND-06 | done | The NuGet package is built locally and not published |
+| BND-01 to BND-07 | done | The NuGet package is built locally and not published |
 
 ## Next steps
 

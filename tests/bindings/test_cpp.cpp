@@ -300,6 +300,16 @@ static void lifetimes()
     CHECK(module->name() == "other");
 }
 
+static void memory_limit()
+{
+    Config config;
+    config.memory_limit = 10000;
+    Vm vm = new_vm(config);
+    Cpu cpu = vm.cpu().value();
+    CHECK(cpu.alloc(8000).ok());
+    CHECK(!cpu.alloc(8000).ok());
+}
+
 static void threads()
 {
     Config config;
@@ -349,6 +359,7 @@ int main(int argc, char** argv)
     RUN(memory);
     RUN(modules);
     RUN(lifetimes);
+    RUN(memory_limit);
     RUN(threads);
     return TEST_RESULT();
 }

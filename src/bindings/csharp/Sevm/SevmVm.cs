@@ -14,6 +14,12 @@ public sealed class SevmVmOptions
     /// <summary>The number of nested calls that ends in a stack overflow; 0 for the default of 4096.</summary>
     public uint MaxCallDepth { get; set; }
 
+    /// <summary>
+    /// Bytes that the guest may hold in allocated blocks, with their bookkeeping; 0 for no limit. Beyond it,
+    /// allocations fail like those without free memory: the guest gets a null pointer.
+    /// </summary>
+    public ulong MemoryLimit { get; set; }
+
     /// <summary>Allows several CPUs of the VM to run at the same time, each on its own thread.</summary>
     public bool MultiThreaded { get; set; }
 }
@@ -75,7 +81,8 @@ public sealed unsafe class SevmVm : IDisposable
         {
             StructSize = (uint)sizeof(SevmConfig),
             StackSize = options.StackSize,
-            MaxCallDepth = options.MaxCallDepth
+            MaxCallDepth = options.MaxCallDepth,
+            MemoryLimit = new UIntPtr(UIntPtr.Size == 4 ? Math.Min(options.MemoryLimit, uint.MaxValue) : options.MemoryLimit)
         };
         if (options.MultiThreaded)
         {

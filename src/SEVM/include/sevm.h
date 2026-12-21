@@ -174,6 +174,7 @@ typedef struct SEVM_Config {
     void (*mutex_destroy)(void* user, void* mutex);
     void (*mutex_lock)(void* user, void* mutex);
     void (*mutex_unlock)(void* user, void* mutex);
+    size_t memory_limit; /* bytes in blocks of the guest, with their bookkeeping; default unlimited */
 } SEVM_Config;
 
 /* ---- VM ---------------------------------------------------------------- */

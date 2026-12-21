@@ -126,7 +126,7 @@ A host function that blocks should enter a blocking section (`SEVM_EnterBlocking
 A module cannot access memory of the host, and an error in it ends only its call. You still have to limit what it uses:
 
 - **Time.** Run the guest in portions with `SEVM_Run(cpu, count)`, or stop all CPUs of the VM from another thread with `SEVM_RequestStop`. After a stop, use a new VM.
-- **Memory.** Give `SEVM_Config` an `alloc` function that fails at your limit. The C# binding has no such option.
+- **Memory.** Set `memory_limit` of `SEVM_Config`, `Config::memory_limit` in C++, or `SevmVmOptions.MemoryLimit` in C#. It limits the blocks that the guest and the host allocate in the memory of the guest. Beyond it, `ALLOC` and `REALLOC` give a null pointer, which ends a C# program with `System.OutOfMemoryException`. Modules, stacks and call frames do not count.
 - **Origin.** Signed modules load only if a signature verifier accepts them, or you allow unverified ones. Unsigned modules always load, so check for yourself whether a file must be signed.
 
 ## Building the NuGet package

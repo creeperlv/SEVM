@@ -9,6 +9,7 @@ internal struct SevmConfig
 {
     public uint StructSize, StackSize, MaxCallDepth, Reserved;
     public IntPtr User, Alloc, Free, MutexCreate, MutexDestroy, MutexLock, MutexUnlock;
+    public UIntPtr MemoryLimit;
 }
 
 /* Callbacks. Their delegates are static and live forever. */

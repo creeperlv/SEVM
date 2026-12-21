@@ -113,6 +113,28 @@ static void give_slot(SEVM* vm, uint32_t slot)
     vm->free_count++;
 }
 
+/* ---- Memory limit (lock held) ----------------------------------------------- */
+
+/* The bookkeeping counts too, so that empty blocks are not free. */
+static size_t cost(const sevm_block* b)
+{
+    return (size_t)b->size + sizeof *b;
+}
+
+/* Returns 0 if the block would exceed the limit. */
+static int charge(SEVM* vm, uint64_t size)
+{
+    size_t limit = vm->config.memory_limit, total;
+    if (size > SIZE_MAX - sizeof(sevm_block))
+        return 0;
+    total = (size_t)size + sizeof(sevm_block);
+    if (vm->memory_used > SIZE_MAX - total ||
+        (limit && (total > limit || vm->memory_used > limit - total)))
+        return 0;
+    vm->memory_used += total;
+    return 1;
+}
+
 /* ---- Retirement ------------------------------------------------------------ */
 
 /* Lock held. Unlinks every retired block that can be released now. */
@@ -132,6 +154,8 @@ static sevm_block* collect(SEVM* vm)
         sevm_block* b = *link;
         if (b->pins == 0 && (int32_t)(safe - b->epoch) >= 0) {
             *link = b->next_retired;
+            if (b->kind == SEVM_KIND_HEAP)
+                vm->memory_used -= cost(b);
             if (b->release_slot)
                 give_slot(vm, b->slot);
             b->next_retired = ready;
@@ -287,18 +311,20 @@ uint64_t sevm_mem_alloc(SEVM* vm, uint64_t size)
     uint8_t* base;
     sevm_block* b;
     uint32_t slot;
+    int charged;
     if (size > UINT32_MAX)
         return 0;
-    base = (uint8_t*)sevm_calloc(vm, size ? (size_t)size : 1);
-    if (!base)
-        return 0;
-    b = make_block(vm, 0, SEVM_KIND_HEAP, base, (uint32_t)size, NULL, NULL);
-    if (!b) {
-        sevm_free(vm, base);
-        return 0;
-    }
     sevm_lock(vm);
-    slot = publish_locked(vm, 0, b);
+    charged = charge(vm, size);
+    sevm_unlock(vm);
+    if (!charged)
+        return 0;
+    base = (uint8_t*)sevm_calloc(vm, size ? (size_t)size : 1);
+    b = base ? make_block(vm, 0, SEVM_KIND_HEAP, base, (uint32_t)size, NULL, NULL) : NULL;
+    sevm_lock(vm);
+    slot = b ? publish_locked(vm, 0, b) : 0;
+    if (!slot)
+        vm->memory_used -= (size_t)size + sizeof *b;
     sevm_unlock(vm);
     if (!slot) {
         sevm_free(vm, base);
@@ -346,7 +372,7 @@ SEVM_Status sevm_mem_realloc(SEVM* vm, SEVMCpu* cpu, uint64_t ptr, uint64_t size
         sevm_unlock(vm);
         return SEVM_ERR_OUT_OF_BOUNDS;
     }
-    if (size > UINT32_MAX) {
+    if (size > UINT32_MAX || !charge(vm, size)) { /* the old block counts until it is released */
         sevm_unlock(vm);
         return SEVM_OK;
     }
@@ -354,6 +380,7 @@ SEVM_Status sevm_mem_realloc(SEVM* vm, SEVMCpu* cpu, uint64_t ptr, uint64_t size
     base = (uint8_t*)sevm_calloc(vm, size ? (size_t)size : 1);
     b = base ? make_block(vm, slot, SEVM_KIND_HEAP, base, (uint32_t)size, NULL, NULL) : NULL;
     if (!b) {
+        vm->memory_used -= (size_t)size + sizeof *b;
         sevm_unlock(vm);
         sevm_free(vm, base);
         return SEVM_OK;

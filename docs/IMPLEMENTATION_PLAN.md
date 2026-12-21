@@ -174,7 +174,7 @@ scripts/                               repository checks, run with `cmake -P`
 | Function | Contract |
 | :--- | :--- |
 | `SEVM_CreateVM(SEVM** out)` | Uses `malloc`/`free` and no locks, so it is limited to one CPU running at a time |
-| `SEVM_CreateVMEx(const SEVM_Config*, SEVM** out)` **New** | `SEVM_Config`: struct size, allocator hooks, mutex hooks, stack size, maximum call depth, `user` pointer |
+| `SEVM_CreateVMEx(const SEVM_Config*, SEVM** out)` **New** | `SEVM_Config`: struct size, allocator hooks, mutex hooks, stack size, maximum call depth, `user` pointer, memory limit |
 | `SEVM_DestroyVM(SEVM*)` | Destroys remaining CPUs, frees slots, runs `free_mem_handler`s |
 | `SEVM_LoadModule(vm, const void* bytes, size_t len, SEVMModule** out)` | Copies what it needs; `bytes` can be freed afterwards |
 | `SEVM_SetModuleResolverFunc(vm, fn, user)` | `fn(user, name, &bytes, &len, &release)` supplies dependencies by module name |
@@ -543,6 +543,7 @@ The differential tests in CIL-10 use real .NET as the reference, so expected out
 | BND-04 | C# object API: `SevmVm`, `SevmCpu`, `SevmModule` as `SafeHandle`-based types, typed registers and memory, delegates as handlers with correct lifetime, module resolver | Survives a GC stress run; handler exceptions become traps and never cross native frames |
 | BND-05 | NuGet package with native libraries for Windows x64 and Linux x64. The layout has room for the other platforms, which are added once verified | A fresh project installs the local package and runs a module on both platforms |
 | BND-06 | Embedding samples for C, C++ and C#, and an embedding guide | Samples run as part of the test suite |
+| BND-07 | Memory limit: `SEVM_Config.memory_limit` and the options of the C++ and C# bindings limit the blocks of the guest, so an embedder does not need its own allocator to contain a module | Allocations beyond the limit fail in C, C++ and C#, and freed memory can be used again |
 
 Publishing packages anywhere needs the owner's explicit approval.
 

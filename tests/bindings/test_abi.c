@@ -256,7 +256,8 @@ FIELD(mutex_create, 16 + 3 * P);
 FIELD(mutex_destroy, 16 + 4 * P);
 FIELD(mutex_lock, 16 + 5 * P);
 FIELD(mutex_unlock, 16 + 6 * P);
-SAME(config_size, sizeof(SEVM_Config) == 16 + 7 * P);
+FIELD(memory_limit, 16 + 7 * P);
+SAME(config_size, sizeof(SEVM_Config) == 16 + 8 * P);
 SAME(status_size, sizeof(SEVM_Status) == 4);
 
 /* ---- Constants ---- */

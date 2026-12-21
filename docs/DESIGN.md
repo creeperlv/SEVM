@@ -180,7 +180,7 @@ The authoritative declarations are in [sevm.h](../src/SEVM/include/sevm.h). Hand
 
 ### ABI
 
-`SEVM_ABI_VERSION` is the number that `SEVM_GetAbiVersion()` returns. It changes when a function, a structure, a constant or a callback changes in a way that breaks compiled callers. Adding a function does not change it. New members of `SEVM_Config` go to its end, and `struct_size` tells which ones the caller knows. `tests/bindings` checks the names that the shared library exports, every type and every constant. The bindings refuse a library with another ABI version.
+`SEVM_ABI_VERSION` is the number that `SEVM_GetAbiVersion()` returns. It changes when a function, a structure, a constant or a callback changes in a way that breaks compiled callers. Adding a function does not change it. New members of `SEVM_Config` go to its end, and `struct_size` tells which ones the caller knows. `memory_limit` is the first such member. `tests/bindings` checks the names that the shared library exports, every type and every constant. The bindings refuse a library with another ABI version.
 
 ### Calls
 

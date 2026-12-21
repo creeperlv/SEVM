@@ -57,6 +57,17 @@ public class ObjectTests
     }
 
     [Fact]
+    public void MemoryLimit()
+    {
+        using var vm = new SevmVm(new SevmVmOptions { MemoryLimit = 10000 });
+        using SevmCpu cpu = vm.CreateCpu();
+        ulong p = cpu.Allocate(8000);
+        Fails(SevmStatus.OutOfMemory, "out of memory", () => cpu.Allocate(8000));
+        cpu.Free(p);
+        Assert.NotEqual(0ul, cpu.Allocate(8000));
+    }
+
+    [Fact]
     public void Registers()
     {
         using SevmVm vm = NewVm();

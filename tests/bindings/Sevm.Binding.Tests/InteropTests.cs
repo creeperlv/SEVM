@@ -80,7 +80,7 @@ public class InteropTests
     }
 
     [Fact]
-    public unsafe void ConfigHasTheNativeSize() => Assert.Equal(16 + 7 * sizeof(IntPtr), sizeof(SevmConfig));
+    public unsafe void ConfigHasTheNativeSize() => Assert.Equal(16 + 8 * sizeof(IntPtr), sizeof(SevmConfig));
 
     [Fact]
     public void TheIntendedBuildIsTested()
