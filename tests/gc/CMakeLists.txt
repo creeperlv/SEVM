@@ -2,7 +2,7 @@
 sevm_c_test(gc_test_collector test_collector.c)
 if(SEVM_GC)
   add_test(NAME gc-native COMMAND gc_test_collector native)
-  file(GLOB corpus ${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus/*)
+  file(GLOB corpus CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus/*)
   sevm_c_test(fuzz_gc_replay fuzz/fuzz_gc.c)
   target_compile_definitions(fuzz_gc_replay PRIVATE SEVM_FUZZ_REPLAY)
   add_test(NAME gc-fuzz-corpus COMMAND fuzz_gc_replay ${corpus})

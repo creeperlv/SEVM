@@ -9,7 +9,7 @@ set_target_properties(test_vm_header_cpp PROPERTIES CXX_STANDARD 11)
 
 sevm_c_test(bench_vm bench/bench.c)
 
-file(GLOB corpus ${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus/*)
+file(GLOB corpus CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus/*)
 sevm_c_test(fuzz_vm_replay fuzz/fuzz_vm.c)
 target_compile_definitions(fuzz_vm_replay PRIVATE SEVM_FUZZ_REPLAY)
 add_test(NAME vm-fuzz-corpus COMMAND fuzz_vm_replay ${corpus})
