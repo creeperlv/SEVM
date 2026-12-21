@@ -4,3 +4,4 @@
 *.sevo binary
 *.bin binary
 tests/vm/fuzz/corpus/* binary
+tests/gc/fuzz/corpus/* binary

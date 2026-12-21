@@ -1,6 +1,6 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 9, native collector · **Next task:** NGC-02
+**Last updated:** 2026-12-21 · **Current phase:** 9, native collector · **Next task:** NGC-03
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
@@ -19,7 +19,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 4 CIL transpiler and limited BCL | Done | 17 / 17 |
 | 5 Bindings | Done | 8 / 8 |
 | 7 `sevmgc`, garbage collector | Done | 7 / 7 |
-| 9 Native collector, before Phase 8 | In progress | 1 / 7 |
+| 9 Native collector, before Phase 8 | In progress | 2 / 7 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Planned | 0 / 14 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
@@ -30,13 +30,14 @@ States: `todo`, `doing`, `blocked`, `done`.
 | Task | State | Notes |
 | :--- | :--- | :--- |
 | NGC-01 | done | The VM has the collector and `SEVM_EnableGC`. Only the tests use it: `sevmgc.sevm` forwards to it from NGC-03 on |
-| NGC-02 to NGC-07 | todo | |
+| NGC-02 | done | `tests/gc/fuzz`. A minute with 6 processes, 1.5 million runs, found nothing |
+| NGC-03 to NGC-07 | todo | |
 | GC-01 to GC-07 | done | The package `Sevm.Sdk` with `sevmgc.sevm` is built locally and not published |
 | BND-01 to BND-08 | done | The NuGet package is built locally and not published |
 
 ## Next steps
 
-1. **NGC-02**: a fuzzer for the native collector. Then NGC-03, so that programs can use it. Design: [SEVMGC.md](docs/Tools/SEVMGC.md#native-collector).
+1. **NGC-03**: `sevmgc.sevm` forwards to the native collector, so that programs can use it. Design: [SEVMGC.md](docs/Tools/SEVMGC.md#native-collector).
 2. Phase 8, starting with JS-01. Design: [JSCompiler.md](docs/Tools/JSCompiler.md). The owner must decide on the parser (D-37) before JS-04.
 
 Phase 6, the URT with a .NET Standard BCL, needs a plan from the owner first.
