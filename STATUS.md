@@ -1,6 +1,6 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 8, JavaScript · **Next task:** JS-02
+**Last updated:** 2026-12-21 · **Current phase:** 8, JavaScript · **Next task:** JS-03
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
@@ -20,7 +20,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 5 Bindings | Done | 8 / 8 |
 | 7 Garbage collector, first as a guest module | Done | 7 / 7 |
 | 9 Native collector, before Phase 8 | Done | 9 / 9 |
-| 8 JavaScript: `sevmjsc`, `jsrt` | In progress | 1 / 14 |
+| 8 JavaScript: `sevmjsc`, `jsrt` | In progress | 2 / 14 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
 ## Tasks of the current phase
@@ -30,7 +30,9 @@ States: `todo`, `doing`, `blocked`, `done`.
 | Task | State | Notes |
 | :--- | :--- | :--- |
 | JS-01 | done | `sevmciltc`: function pointers, `[SevmTagged]`, `[SevmReinterpret]`, exports without a check for the initialisation |
-| JS-02 to JS-14 | todo | |
+| JS-02 | done | `jsrt` in C#: values, strings, exact conversion of numbers to text and back |
+| JS-03 | doing | Objects, functions and operators exist, tests are missing |
+| JS-04 to JS-14 | todo | |
 | NGC-01 to NGC-07 | done | The collector in the VM, its fuzzer, registers as roots, threads, sample `palindromes` |
 | NGC-08 | done | `sevmgc.sevm` is removed, and so is the code that needed it. Hosts have functions for handles, collections and shadow stacks |
 | NGC-09 | done | Hosts can allocate objects of the collector |

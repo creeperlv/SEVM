@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Has the native library of the binding, from the CMake build. -->
+  <Import Project="../../bindings/Sevm.Binding.Tests.props" />
+  <ItemGroup>
+    <ProjectReference Include="../../../src/bindings/csharp/Sevm/Sevm.csproj" />
+    <ProjectReference Include="../../../src/tools/sevmciltc/sevmciltc.csproj" />
+    <!-- Translated by the tests. -->
+    <ProjectReference Include="../../../src/tools/jsrt/jsrt.csproj" ReferenceOutputAssembly="false" />
+    <AssemblyMetadata Include="Runtime" Value="$(MSBuildThisFileDirectory)../../../src/tools/jsrt/bin/$(Configuration)/netstandard2.0/jsrt.dll" />
+  </ItemGroup>
+</Project>
