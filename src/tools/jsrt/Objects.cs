@@ -19,7 +19,7 @@ namespace Js
     public static class Kind
     {
         public const byte Plain = 0, Array = 1, Function = 2, Error = 3, Boolean = 4, Number = 5, String = 6, Symbol = 7,
-            Arguments = 8, Map = 9, Set = 10, Iterator = 11, Generator = 12, Promise = 13;
+            Arguments = 8, Map = 9, Set = 10, Iterator = 11, Generator = 12, Promise = 13, Namespace = 14, AsyncGenerator = 15;
     }
 
     public static class Flag
@@ -33,6 +33,9 @@ namespace Js
     {
         [SevmTagged] public ulong Get = Rt.Undefined;
         [SevmTagged] public ulong Set = Rt.Undefined;
+        /// <summary>Of an export in a namespace: where its variable is.</summary>
+        public MemPtr Cell;
+        [SevmTagged] public ulong CellName;
     }
 
     /// <summary>A Boolean, Number, String or Symbol object.</summary>
@@ -342,7 +345,13 @@ namespace Js
         {
             if (slot >> 48 != BlockTag)
                 return slot;
-            ulong getter = AsAccessor(slot << 32).Get;
+            Accessor a = AsAccessor(slot << 32);
+            if (!Memory.IsNull(a.Cell))
+            {
+                ulong v = Memory.LoadUInt64(a.Cell);
+                return v == Uninit ? Error(ErrorUninitialised, a.CellName) : v;
+            }
+            ulong getter = a.Get;
             return getter == Undefined ? Undefined : Call(getter, receiver);
         }
 
@@ -493,7 +502,7 @@ namespace Js
         /* A setter, or no permission to write. */
         private static ulong SetSpecial(ulong target, ulong key, Obj owner, int at, int attributes, ulong value)
         {
-            if ((attributes & Attr.Accessor) == 0)
+            if ((attributes & Attr.Accessor) == 0 || owner.Kind == Kind.Namespace)
                 return ReadOnly(target, key);
             ulong setter = AsAccessor(owner.Slots[at].V << 32).Set;
             if (setter == Undefined)

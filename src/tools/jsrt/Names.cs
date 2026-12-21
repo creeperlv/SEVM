@@ -54,6 +54,8 @@ namespace Js
         [SevmTagged] public static ulong Size;
         [SevmTagged] public static ulong Has;
         [SevmTagged] public static ulong Keys;
+        [SevmTagged] public static ulong Module;
+        [SevmTagged] public static ulong Reject;
         [SevmTagged] public static ulong Iterator;
         [SevmTagged] public static ulong AsyncIterator;
         [SevmTagged] public static ulong HasInstance;
@@ -123,6 +125,8 @@ namespace Js
             Size = Rt.Atom("size");
             Has = Rt.Atom("has");
             Keys = Rt.Atom("keys");
+            Module = Rt.Atom("Module");
+            Reject = Rt.Atom("reject");
             Iterator = NewSymbol(Rt.Atom("Symbol.iterator"), false);
             AsyncIterator = NewSymbol(Rt.Atom("Symbol.asyncIterator"), false);
             HasInstance = NewSymbol(Rt.Atom("Symbol.hasInstance"), false);

@@ -64,6 +64,8 @@ namespace Js
             Obj o = AsObj(v << 32);
             if (o.Kind == Kind.Array)
                 return "[object Array]";
+            if (o.Kind == Kind.Namespace)
+                return "[object Module]";
             /* The name of its class, without running code of the program */
             for (; o.Shape.Proto != Null; o = AsObj(o.Shape.Proto << 32))
             {

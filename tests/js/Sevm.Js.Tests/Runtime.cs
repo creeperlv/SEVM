@@ -67,6 +67,7 @@ public sealed class Runtime : IDisposable
     }
 
     public static ulong Number(double d) => BitConverter.DoubleToUInt64Bits(d);
+    public static ulong Number(int i) => Number((double)i);
     public static double Number(ulong v) => BitConverter.UInt64BitsToDouble(v);
 
     public string Text(ulong value)
