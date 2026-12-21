@@ -36,12 +36,13 @@ void pal_cond_broadcast(pal_cond* c) { WakeAllConditionVariable(&c->c); }
 int pal_cond_wait_until(pal_cond* c, pal_mutex* m, int64_t deadline)
 {
     int64_t now, ms;
+    BOOL woken = FALSE;
     pal_clock(1, &now);
-    if (now >= deadline)
-        return 0;
-    ms = (deadline - now - 1) / 1000000 + 1;
-    SleepConditionVariableSRW(&c->c, &m->m, ms > 1000000 ? 1000000 : (DWORD)ms, 0);
-    pal_clock(1, &now);
+    while (!woken && now < deadline) { /* the time can be over a little too early */
+        ms = (deadline - now - 1) / 1000000 + 1;
+        woken = SleepConditionVariableSRW(&c->c, &m->m, ms > 1000000 ? 1000000 : (DWORD)ms, 0);
+        pal_clock(1, &now);
+    }
     return now < deadline;
 }
 

@@ -151,7 +151,7 @@ Objects are identified by handles greater than 0. Using a destroyed or foreign h
 | `0x15` | `mutex_destroy(m)` | |
 | `0x20` | `cond_create()` | |
 | `0x21` | `cond_wait(c, m)` | May wake up spuriously |
-| `0x22` | `cond_timedwait(c, m, ns)` | `ETIMEDOUT`. `m` is locked again in any case |
+| `0x22` | `cond_timedwait(c, m, ns)` | `ETIMEDOUT`. `m` is locked again in any case. May wake up spuriously |
 | `0x23` | `cond_signal(c)` | |
 | `0x24` | `cond_broadcast(c)` | |
 | `0x25` | `cond_destroy(c)` | |
