@@ -1,12 +1,12 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 7, `sevmgc` · **Next task:** GC-07
+**Last updated:** 2026-12-21 · **Current phase:** 7, `sevmgc`, finished · **Next task:** JS-01
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
 ## Summary
 
-The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs and signs modules, and runs as a part of `dotnet build`. The NuGet package `Sevm.Sdk` brings this to projects outside of the repository. The limited BCL is `SevmCore` for every host and `Sevm.Net.Standard` for `sevm-urt`. `sevm.hpp` is the C++ wrapper, and `Sevm.Binding` the C# binding, with a NuGet package that contains the native libraries. `samples/stdio` shows both sides in C#: a host with its own stdio syscalls, and programs that use them.
+The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs and signs modules, and runs as a part of `dotnet build`. The NuGet package `Sevm.Sdk` brings this to projects outside of the repository. C# programs can use the garbage collector [sevmgc](docs/Tools/SEVMGC.md), which is off by default. The limited BCL is `SevmCore` for every host and `Sevm.Net.Standard` for `sevm-urt`. `sevm.hpp` is the C++ wrapper, and `Sevm.Binding` the C# binding, with a NuGet package that contains the native libraries. `samples/stdio` shows both sides in C#: a host with its own stdio syscalls, and programs that use them.
 
 ## Phases
 
@@ -18,7 +18,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 3 URT (POSIX, then FFI) | Done | 15 / 15 |
 | 4 CIL transpiler and limited BCL | Done | 17 / 17 |
 | 5 Bindings | Done | 8 / 8 |
-| 7 `sevmgc`, garbage collector | In progress | 6 / 7 |
+| 7 `sevmgc`, garbage collector | Done | 7 / 7 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Planned | 0 / 14 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
@@ -28,14 +28,12 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 | Task | State | Notes |
 | :--- | :--- | :--- |
-| GC-01 to GC-06 | done | `sevmgc`, and `sevmciltc --gc` for C# |
-| GC-07 | doing | |
+| GC-01 to GC-07 | done | The package `Sevm.Sdk` with `sevmgc.sevm` is built locally and not published |
 | BND-01 to BND-08 | done | The NuGet package is built locally and not published |
 
 ## Next steps
 
-1. **GC-07**, the end of Phase 7. Design: [SEVMGC.md](docs/Tools/SEVMGC.md).
-2. Phase 8. Design: [JSCompiler.md](docs/Tools/JSCompiler.md). The owner must decide on the parser (D-37) before JS-04.
+1. Phase 8, starting with **JS-01**. Design: [JSCompiler.md](docs/Tools/JSCompiler.md). The owner must decide on the parser (D-37) before JS-04.
 
 Phase 6, the URT with a .NET Standard BCL, needs a plan from the owner first.
 
@@ -100,8 +98,17 @@ Tools found on the current development machine:
 | Load and store | 4.7 | 3.3 | 4.0 |
 | Alloc and free | 19.8 | 8.7 | 8.5 |
 
+`tests/gc/bench`, nanoseconds without → with the collector, on the same machine. More in [SEVMGC.md](docs/Tools/SEVMGC.md#cost).
+
+| Operation | MSVC | GCC |
+| :--- | :--- | :--- |
+| Call with a frame | 135 → 200 | 55 → 80 |
+| Small object that is dropped | 260 → 930 | 128 → 308 |
+| Collection, for each object in use | 810 | 243 |
+
 ## Known problems
 
+- C# programs with the garbage collector cannot use threads.
 - The repository has no license file, so the NuGet package names no license.
 - The Linux library in the package needs glibc 2.38, because it is built on the development machine.
 - The `netstandard2.0` build of the C# binding is tested on .NET 10 only, not on .NET Framework.

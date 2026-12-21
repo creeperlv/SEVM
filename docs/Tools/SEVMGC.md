@@ -114,8 +114,8 @@ The module name is `sevmgc`. All sizes are `uint64`.
 | `gc_reset()` | Empties it. For a host that uses a CPU again after a trap, which leaves the frames in place |
 | `gc_add_roots(address, layout)` | Static data of a module, once for each module |
 | `gc_handle_new(ptr) -> handle`, `gc_handle_get`, `gc_handle_free` | Keep an object alive for the host |
-| `gc_configure(option, value)` | Size of new shadow stacks (default 256 KiB), smallest heap before a collection (default 1 MiB), growth in percent (default 100), stress mode |
-| `gc_info(what) -> value` | Bytes and objects in use, number of collections |
+| `gc_configure(option, value) -> known` | `1`: size of new shadow stacks (default 256 KiB). `2`: smallest heap before a collection (default 1 MiB). `3`: growth in percent (default 100). `4`: stress mode, 0 or 1. For the first three, 0 sets the default |
+| `gc_info(what) -> value` | `1`: bytes in objects. `2`: number of objects. `3`: number of collections |
 
 The exported global `gc_abi_1` exists only for the version check: compiled modules import it, so loading fails with an unresolved symbol if the versions do not match.
 
@@ -153,6 +153,19 @@ Only one thread at a time may use the collector, and it must be the same for all
 
 There are no finalizers and weak references. Weak references would need a second pass after marking, and nothing in the design prevents that.
 
-## Expected cost
+## Cost
 
-Estimated from the instruction times in STATUS.md, to be measured in GC-07: about 25–40 ns for each call of a function with a frame, one store for each protected value, and roughly 100 ns for an allocation. Functions that never allocate stay as they are.
+Measured with `tests/gc/bench`, in nanoseconds, with the loop around it. The first number of each pair is without the collector.
+
+| | MSVC | GCC |
+| :--- | :--- | :--- |
+| Call of a function without a frame | 115 → 135 | 45 → 52 |
+| Call of a function with a frame | 135 → 200 | 55 → 80 |
+| Small object that is dropped, with its share of the collections | 260 → 930 | 128 → 308 |
+| Small object that is kept, with its share of the collections | 306 → 1920 | 170 → 690 |
+| Collection, for each object in use | 810 | 243 |
+| Collection, for each object that is released | 364 | 107 |
+
+A collection stops the program for its whole length: with 100,000 small objects in use, 25 to 80 ms. The collector is itself guest code, so most of this is the time of the interpreter. Functions that never allocate stay as they are.
+
+A word in a frame can hold its old value until the function returns, and then keeps an object alive for longer than the source suggests.

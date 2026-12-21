@@ -18,11 +18,14 @@
       <_SevmOptions Condition="'$(SevmLicense)' != ''">$(_SevmOptions) --license "$(SevmLicense)"</_SevmOptions>
       <_SevmOptions Condition="'$(SevmUrl)' != ''">$(_SevmOptions) --url "$(SevmUrl)"</_SevmOptions>
       <_SevmOptions Condition="'$(SevmStripLocals)' == 'true'">$(_SevmOptions) --strip-locals</_SevmOptions>
+      <_SevmOptions Condition="'$(SevmGarbageCollector)' == 'true'">$(_SevmOptions) --gc</_SevmOptions>
       <_SevmOptions Condition="'$(SevmDumpAsm)' == 'true'">$(_SevmOptions) --dump-asm</_SevmOptions>
       <_SevmOptions Condition="'$(SevmSignFile)' != ''">$(_SevmOptions) --sign "$(SevmSignFile)"</_SevmOptions>
       <_SevmPassword Condition="'$(SevmSignPassword)' != ''">--sign-password "$(SevmSignPassword)"</_SevmPassword>
 
       <_SevmOptionsFile>$(IntermediateOutputPath)$(MSBuildProjectName).sevm.options</_SevmOptionsFile>
+      <_SevmCollectorOutput Condition="'$(SevmGarbageCollector)' == 'true'">$([System.IO.Path]::GetDirectoryName($([System.IO.Path]::GetFullPath('$(SevmOutput)'))))/sevmgc.sevm</_SevmCollectorOutput>
+      <_SevmBuildCollector Condition="'$(SevmCollector)' == ''">true</_SevmBuildCollector>
       <_SevmBuildTranslator Condition="'$(SevmTranslator)' == ''">true</_SevmBuildTranslator>
       <_SevmDotnet>$(DOTNET_HOST_PATH)</_SevmDotnet>
       <_SevmDotnet Condition="'$(_SevmDotnet)' == ''">dotnet</_SevmDotnet>
@@ -34,7 +37,7 @@
   <Target Name="_SevmTranslator" AfterTargets="_SevmSettings" Condition="'$(SevmModule)' == 'true'">
     <PropertyGroup>
       <_SevmTranslatorProject>$(MSBuildThisFileDirectory)../sevmciltc/sevmciltc.csproj</_SevmTranslatorProject>
-      <_SevmOnlyForProgram>OutputPath;OutDir;PublishDir;_CommandLineDefinedOutputPath;BaseOutputPath;BaseIntermediateOutputPath;IntermediateOutputPath;AssemblyName;OutputType;TargetFramework;RuntimeIdentifier;Platform;Version;NoBuild;SevmModule</_SevmOnlyForProgram>
+      <_SevmOnlyForProgram>OutputPath;OutDir;PublishDir;_CommandLineDefinedOutputPath;BaseOutputPath;BaseIntermediateOutputPath;IntermediateOutputPath;AssemblyName;OutputType;TargetFramework;RuntimeIdentifier;Platform;Version;NoBuild;UseSevmNetStandard;SevmModule;SevmModuleName;SevmModuleVersion;SevmOutput;SevmAuthor;SevmLicense;SevmUrl;SevmStripLocals;SevmDumpAsm;SevmSignFile;SevmSignPassword;SevmGarbageCollector</_SevmOnlyForProgram>
     </PropertyGroup>
     <MSBuild Condition="'$(_SevmBuildTranslator)' == 'true'" Projects="$(_SevmTranslatorProject)" Targets="Restore"
       Properties="Configuration=Release;MSBuildRestoreSessionId=sevm" RemoveProperties="$(_SevmOnlyForProgram)" />
@@ -46,6 +49,7 @@
     <!-- Also when the translation is up to date, so that a clean removes them. -->
     <ItemGroup>
       <FileWrites Include="$(SevmOutput);$(_SevmOptionsFile)" />
+      <FileWrites Condition="'$(SevmGarbageCollector)' == 'true'" Include="$(_SevmCollectorOutput)" />
       <FileWrites Condition="'$(SevmDumpAsm)' == 'true'" Include="$([System.IO.Path]::ChangeExtension('$(SevmOutput)', '.sevmasm'))" />
     </ItemGroup>
   </Target>
@@ -61,5 +65,18 @@
     </Exec>
     <Error Condition="'$(_SevmExitCode)' != '0'" Text="sevmciltc failed with exit code $(_SevmExitCode)" />
     <Message Importance="high" Text="$(MSBuildProjectName) -> $([System.IO.Path]::GetFullPath('$(SevmOutput)'))" />
+  </Target>
+
+  <!-- Puts the garbage collector next to the program. SevmCollector can be the path of a sevmgc.sevm. -->
+  <Target Name="_SevmCollector" AfterTargets="SevmTranslate" Condition="'$(SevmModule)' == 'true' and '$(SevmGarbageCollector)' == 'true'">
+    <PropertyGroup>
+      <_SevmCollectorProject>$(MSBuildThisFileDirectory)../sevmgc/sevmgc.csproj</_SevmCollectorProject>
+      <SevmCollector Condition="'$(_SevmBuildCollector)' == 'true'">$(MSBuildThisFileDirectory)../sevmgc/bin/Release/netstandard2.0/sevmgc.sevm</SevmCollector>
+    </PropertyGroup>
+    <MSBuild Condition="'$(_SevmBuildCollector)' == 'true'" Projects="$(_SevmCollectorProject)" Targets="Restore"
+      Properties="Configuration=Release;MSBuildRestoreSessionId=sevm" RemoveProperties="$(_SevmOnlyForProgram)" />
+    <MSBuild Condition="'$(_SevmBuildCollector)' == 'true'" Projects="$(_SevmCollectorProject)" Targets="Build"
+      Properties="Configuration=Release" RemoveProperties="$(_SevmOnlyForProgram)" />
+    <Copy SourceFiles="$(SevmCollector)" DestinationFiles="$(_SevmCollectorOutput)" SkipUnchangedFiles="true" />
   </Target>
 </Project>

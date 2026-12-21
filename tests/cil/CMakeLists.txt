@@ -104,6 +104,10 @@ foreach(mode gc gc-stress)
   foreach(name system imports)
     run_collected(${name} ${CMAKE_CURRENT_SOURCE_DIR}/${name}/Program.cs)
   endforeach()
+  sevm_cil(sample_trees_${mode} ${dir}/sample_trees.sevm ${CMAKE_SOURCE_DIR}/samples/csharp/trees/trees.csproj OPTIONS --${mode})
+  add_test(NAME cil-sample_trees-${mode} COMMAND ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt>
+    -DSOURCE=${CMAKE_SOURCE_DIR}/samples/csharp/trees/Program.cs -DPROGRAM=${dir}/sample_trees.sevm -DDIR=${dir}/run/sample_trees
+    -DMODULES=${SEVM_MODULES} -P ${run})
   sevm_cil(collected_${mode} ${dir}/collected.sevm ${CMAKE_CURRENT_SOURCE_DIR}/collected/cil-collected.csproj OPTIONS --${mode})
   add_test(NAME cil-collected-${mode} COMMAND ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt>
     -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/collected/Program.cs -DPROGRAM=${dir}/collected.sevm -DDIR=${dir}/run/collected

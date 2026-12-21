@@ -48,9 +48,10 @@ A project with `OutputType` `Exe` becomes a module. Other projects are libraries
 | `SevmOutput` | Path of the `.sevm` file. Default: the output directory of the project |
 | `SevmAuthor`, `SevmLicense`, `SevmUrl` | Metadata of the module |
 | `SevmStripLocals` | `true` removes the names of internal functions |
+| `SevmGarbageCollector` | `true` releases unused objects, see [below](#garbage-collector). Puts `sevmgc.sevm` next to the module |
 | `SevmDumpAsm` | `true` also writes a `.sevmasm` file |
 | `SevmSignFile`, `SevmSignPassword` | Signs the module with a `.pfx` file. Do not write the password into the project: pass it with `-p:SevmSignPassword=…` or as an environment variable |
-| `SevmTranslator` | Path of a `sevmciltc.dll` that is used instead of building it |
+| `SevmTranslator`, `SevmCollector` | Paths of a `sevmciltc.dll` and a `sevmgc.sevm` that are used instead of building them |
 
 Set them in the project or on the command line, for example `dotnet build -p:SevmDumpAsm=true`.
 
@@ -123,11 +124,29 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 
 ## Differences from .NET
 
-**There is no garbage collector.** Every object, array and string stays in memory until the program ends, or until `Memory.Free(x)`. A short program can ignore this. A program that runs for long must release what it creates in its loops, including the results of `+` on strings. Never free a string literal, and never use an object after freeing it: the program then stops with an error.
+**The garbage collector is off** unless the project turns it on. Without it, every object, array and string stays in memory until the program ends, or until `Memory.Free(x)`. A short program can ignore this. A program that runs for long must release what it creates in its loops, including the results of `+` on strings. Never free a string literal, and never use an object after freeing it: the program then stops with an error.
 
 **Strings are UTF-8.** `Length`, `s[i]`, `IndexOf` and `Substring` count bytes. For ASCII text this is the same as in .NET. `"é".Length` is 2, and `foreach` over a string gives bytes, not characters.
 
 **Errors end the program.** An index out of range, a null reference, a division by zero or a failed `Parse` prints a message to standard error and exits with code 134. In another host, the call from the host fails. Use `TryParse` and `File.Exists` before, not exceptions after.
+
+## Garbage collector
+
+```xml
+<SevmGarbageCollector>true</SevmGarbageCollector>
+```
+
+Objects, arrays and strings then go away on their own, as in the sample [trees](../../samples/csharp/trees/Program.cs). The program needs `sevmgc.sevm`, which the build puts next to it.
+
+- The program cannot create threads (`SCIL020`).
+- `Memory.Alloc` is still released only by `Memory.Free`, and an object to which only such a block refers is released. Keep a normal reference as well.
+- A `MemPtr` to an object or into it keeps it alive. A `ulong` does not.
+- `Memory.Free(x)` still works, and is faster than waiting for the collector. Remove it where something may still use `x`.
+- `GC.Collect()`, `GC.GetTotalMemory(…)` and `GC.CollectionCount(0)` exist. There are no finalizers and no weak references.
+- All modules that exchange objects need the same setting.
+- Allocation is about three times slower, and a collection stops the program. Numbers are in [SEVMGC.md](SEVMGC.md#cost). Leave it off for programs that end soon.
+
+A host of your own loads `sevmgc.sevm` as a module before the program. After a call that failed, it calls `sevmgc!gc_reset` on this CPU, and before it destroys a CPU, `sevmgc!gc_detach`. It keeps an object for later with `sevmgc!gc_handle_new`.
 
 ## Memory and system calls
 

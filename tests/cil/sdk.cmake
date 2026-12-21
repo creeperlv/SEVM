@@ -55,6 +55,24 @@ if(NOT out STREQUAL "answer 42\n")
   message(FATAL_ERROR "wrong output: ${out}")
 endif()
 
+# The package has the garbage collector.
+project(collected "<OutputType>Exe</OutputType><UseSevmNetStandard>true</UseSevmNetStandard><SevmGarbageCollector>true</SevmGarbageCollector>" ""
+"using System;
+public static class P
+{
+    public static void Main()
+    {
+        for (int i = 0; i < 100000; i++)
+            i.ToString();
+        Console.WriteLine(GC.CollectionCount(0) > 0 ? \"collected\" : \"not collected\");
+    }
+}")
+build(collected "")
+execute_process(COMMAND ${URT} ${DIR}/work/collected/bin/Release/netstandard2.0/collected.sevm OUTPUT_VARIABLE out ERROR_VARIABLE out)
+if(NOT out STREQUAL "collected\n")
+  message(FATAL_ERROR "wrong output: ${out}")
+endif()
+
 # A project can keep its own SDK and take only the settings from the package.
 file(WRITE ${DIR}/work/settings/settings.csproj "<Project Sdk=\"Microsoft.NET.Sdk\">
   <Import Project=\"Sevm.Program.props\" Sdk=\"Sevm.Sdk\" Version=\"${VERSION}\" />

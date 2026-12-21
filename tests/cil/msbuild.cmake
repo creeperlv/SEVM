@@ -82,6 +82,15 @@ build(app -o "${DIR}/app/out dir")
 execute_process(COMMAND ${URT} ${program} OUTPUT_VARIABLE log ERROR_VARIABLE log)
 check("log STREQUAL \"result 42\\n\"" "a change of the source was ignored")
 
+# With the garbage collector. The build of sevmgc must not take over the settings of the program.
+build(app -o "${DIR}/app/collected dir" -p:SevmGarbageCollector=true -p:SevmModuleName=other)
+check("result EQUAL 0 AND EXISTS [[${DIR}/app/collected dir/sevmgc.sevm]]" "sevmgc.sevm is missing")
+execute_process(COMMAND ${URT} --lib-path "${DIR}/app/out dir" "${DIR}/app/collected dir/other.sevm" OUTPUT_VARIABLE log ERROR_VARIABLE log)
+check("log STREQUAL \"result 42\\n\"" "wrong output with the collector")
+execute_process(COMMAND ${DOTNET} clean ${DIR}/app -c Release -o "${DIR}/app/collected dir" -p:SevmGarbageCollector=true -p:SevmModuleName=other OUTPUT_VARIABLE log ERROR_VARIABLE log)
+check("NOT EXISTS [[${DIR}/app/collected dir/sevmgc.sevm]]" "clean left the collector")
+build(app -o "${DIR}/app/out dir")
+
 # Clean removes the module.
 execute_process(COMMAND ${DOTNET} clean ${DIR}/app -c Release -o "${DIR}/app/out dir" OUTPUT_VARIABLE log ERROR_VARIABLE log)
 check("NOT EXISTS [[${program}]]" "clean left the module")

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../src/tools/sevmciltcore/Sevm.Program.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Puts sevmgc.sevm next to the program. -->
+    <SevmGarbageCollector>true</SevmGarbageCollector>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/tools/Sevm.Net.Standard/Sevm.Net.Standard.csproj" />
+  </ItemGroup>
+</Project>
