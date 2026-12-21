@@ -23,6 +23,33 @@ static void config_checks(void)
     SEVM_DestroyVM(NULL);
 }
 
+/* stack_size is the size of slot 1 for each CPU without its own size. */
+static void default_stack_size(void)
+{
+    static const uint32_t sizes[][2] = { { 0, 65536 }, { 4096, 4096 } };
+    const uint64_t stack = SEVM_MAKE_PTR(SEVM_SLOT_STACK, 0);
+    int i;
+    for (i = 0; i < 2; i++) {
+        SEVM* vm;
+        SEVMCpu *a, *b, *other;
+        SEVM_Config c;
+        memset(&c, 0, sizeof c);
+        c.struct_size = sizeof c;
+        c.stack_size = sizes[i][0];
+        CHECK_EQ(SEVM_CreateVMEx(&c, &vm), SEVM_OK);
+        CHECK_EQ(SEVM_PrepareCall(vm, &a), SEVM_OK);
+        CHECK_EQ(SEVM_PrepareCall(vm, &b), SEVM_OK);
+        CHECK_EQ(SEVM_PrepareCallEx(vm, 100, &other), SEVM_OK);
+        CHECK_EQ(SEVM_GetMemSize(a, stack), sizes[i][1]);
+        CHECK_EQ(SEVM_GetMemSize(b, stack), sizes[i][1]);
+        CHECK_EQ(SEVM_GetMemSize(other, stack), 100);
+        CHECK_EQ(SEVM_SetMemValue_uint32(a, stack + sizes[i][1] - 4, 7), SEVM_OK);
+        CHECK_EQ(SEVM_SetMemValue_uint32(a, stack + sizes[i][1] - 3, 7), SEVM_ERR_OUT_OF_BOUNDS);
+        CHECK_EQ(SEVM_GetMemValue_uint32(b, stack + sizes[i][1] - 4), 0); /* not shared */
+        SEVM_DestroyVM(vm);
+    }
+}
+
 /* fib(n), recursive, plus add(a, b) */
 static void build_fib(Mod* m)
 {
@@ -322,6 +349,7 @@ int main(void)
 {
     RUN(version);
     RUN(config_checks);
+    RUN(default_stack_size);
     RUN(calls);
     RUN(step_and_run);
     RUN(coroutines);

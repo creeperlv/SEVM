@@ -300,6 +300,17 @@ static void lifetimes()
     CHECK(module->name() == "other");
 }
 
+static void stack_size()
+{
+    Config config;
+    config.stack_size = 4096;
+    Vm vm = new_vm(config);
+    const Ptr stack = SEVM_MAKE_PTR(SEVM_SLOT_STACK, 0);
+    CHECK(new_vm().cpu().value().size(stack) == 65536);
+    CHECK(vm.cpu().value().size(stack) == 4096);
+    CHECK(vm.cpu(100).value().size(stack) == 100);
+}
+
 static void memory_limit()
 {
     Config config;
@@ -359,6 +370,7 @@ int main(int argc, char** argv)
     RUN(memory);
     RUN(modules);
     RUN(lifetimes);
+    RUN(stack_size);
     RUN(memory_limit);
     RUN(threads);
     return TEST_RESULT();

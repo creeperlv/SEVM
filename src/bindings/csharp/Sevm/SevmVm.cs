@@ -2,27 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Threading;
 
 namespace Sevm;
-
-public sealed class SevmVmOptions
-{
-    /// <summary>Bytes of stack memory for each CPU; 0 for the default of 65536.</summary>
-    public uint StackSize { get; set; }
-
-    /// <summary>The number of nested calls that ends in a stack overflow; 0 for the default of 4096.</summary>
-    public uint MaxCallDepth { get; set; }
-
-    /// <summary>
-    /// Bytes that the guest may hold in allocated blocks, with their bookkeeping; 0 for no limit. Beyond it,
-    /// allocations fail like those without free memory: the guest gets a null pointer.
-    /// </summary>
-    public ulong MemoryLimit { get; set; }
-
-    /// <summary>Allows several CPUs of the VM to run at the same time, each on its own thread.</summary>
-    public bool MultiThreaded { get; set; }
-}
 
 /// <summary>A module in a VM.</summary>
 public sealed class SevmModule
@@ -66,31 +47,14 @@ public sealed unsafe class SevmVm : IDisposable
     private static readonly ReleaseModuleFunc releaseFunc = OnRelease;
     private static readonly SignatureVerifier verifierFunc = OnVerify;
     private static readonly FreeMemHandler freeFunc = OnFree;
-    private static readonly MutexCreate mutexCreate = _ => GCHandle.ToIntPtr(GCHandle.Alloc(new object()));
-    private static readonly MutexAction mutexDestroy = (_, m) => GCHandle.FromIntPtr(m).Free();
-    private static readonly MutexAction mutexLock = (_, m) => Monitor.Enter(GCHandle.FromIntPtr(m).Target!);
-    private static readonly MutexAction mutexUnlock = (_, m) => Monitor.Exit(GCHandle.FromIntPtr(m).Target!);
 
-    public SevmVm(SevmVmOptions? options = null)
+    /// <param name="config">The settings. Without them, everything has its default.</param>
+    public SevmVm(SevmConfig config = default)
     {
         uint abi = NativeMethods.SEVM_GetAbiVersion();
         if (abi != NativeMethods.AbiVersion)
             throw new NotSupportedException($"The native SEVM library {Version} has ABI version {abi}, but this package needs {NativeMethods.AbiVersion}.");
-        options ??= new SevmVmOptions();
-        var config = new SevmConfig
-        {
-            StructSize = (uint)sizeof(SevmConfig),
-            StackSize = options.StackSize,
-            MaxCallDepth = options.MaxCallDepth,
-            MemoryLimit = new UIntPtr(UIntPtr.Size == 4 ? Math.Min(options.MemoryLimit, uint.MaxValue) : options.MemoryLimit)
-        };
-        if (options.MultiThreaded)
-        {
-            config.MutexCreate = Marshal.GetFunctionPointerForDelegate(mutexCreate);
-            config.MutexDestroy = Marshal.GetFunctionPointerForDelegate(mutexDestroy);
-            config.MutexLock = Marshal.GetFunctionPointerForDelegate(mutexLock);
-            config.MutexUnlock = Marshal.GetFunctionPointerForDelegate(mutexUnlock);
-        }
+        config.StructSize = (uint)sizeof(SevmConfig);
         IntPtr vm;
         SevmStatus status = NativeMethods.SEVM_CreateVMEx(&config, &vm);
         if (status != SevmStatus.Ok)
@@ -323,7 +287,7 @@ public sealed unsafe class SevmVm : IDisposable
 
     /* ---- Running ---- */
 
-    /// <param name="stackSize">Bytes of stack memory; 0 for the size in the options of the VM.</param>
+    /// <param name="stackSize">Bytes of stack memory; 0 for <see cref="SevmConfig.StackSize"/> of the VM.</param>
     public SevmCpu CreateCpu(uint stackSize = 0)
     {
         IntPtr cpu;

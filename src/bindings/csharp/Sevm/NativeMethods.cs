@@ -3,15 +3,6 @@ using System.Runtime.InteropServices;
 
 namespace Sevm;
 
-/// <summary>SEVM_Config</summary>
-[StructLayout(LayoutKind.Sequential)]
-internal struct SevmConfig
-{
-    public uint StructSize, StackSize, MaxCallDepth, Reserved;
-    public IntPtr User, Alloc, Free, MutexCreate, MutexDestroy, MutexLock, MutexUnlock;
-    public UIntPtr MemoryLimit;
-}
-
 /* Callbacks. Their delegates are static and live forever. */
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
 internal unsafe delegate SevmStatus HostFunc(IntPtr cpu, ushort nsId, ushort fnId, ulong* args, byte argCount, ulong* ret, IntPtr user);

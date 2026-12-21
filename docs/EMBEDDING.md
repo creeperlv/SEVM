@@ -33,6 +33,7 @@ Without CMake, compile the files in `src/SEVM/source` as C99 with `SEVM_STATIC` 
 | | C | C++ | C# |
 | :--- | :--- | :--- | :--- |
 | VM | `SEVM_CreateVM` | `sevm::Vm::create()` | `new SevmVm()` |
+| VM with [settings](#settings) | `SEVM_CreateVMEx` with `SEVM_Config` | `sevm::Vm::create(config)` | `new SevmVm(config)` |
 | Host function for `syscall` | `SEVM_SetSyscall` | `vm.set_syscall` | `vm.SetSyscall` |
 | Host function for a native symbol | `SEVM_RegisterNative` | `vm.register_native` | `vm.RegisterNative` |
 | Module | `SEVM_LoadModule` | `vm.load`, `vm.load_file` | `vm.LoadModule`, `vm.LoadModuleFile` |
@@ -42,6 +43,29 @@ Without CMake, compile the files in `src/SEVM/source` as C99 with `SEVM_STATIC` 
 | Release | `SEVM_DestroyVM_CPU`, then `SEVM_DestroyVM` | destructors | `Dispose`, or the garbage collector |
 
 In C++ and C#, a CPU keeps its VM alive, so the order of release does not matter.
+
+## Settings
+
+`SEVM_Config` in C, `sevm::Config` in C++ and the unmanaged struct `SevmConfig` in C# set the limits of a VM when it is created. A member that is 0 has its default.
+
+| C and C++ | C# | Meaning |
+| :--- | :--- | :--- |
+| `stack_size` | `StackSize` | Bytes of stack memory that each CPU gets. Default: 65536 |
+| `max_call_depth` | `MaxCallDepth` | Nested calls before a stack overflow. Default: 4096 |
+| `memory_limit` | `MemoryLimit` | Bytes that the guest may allocate. Default: no limit |
+
+```c
+SEVM_Config config = { 0 };
+config.struct_size = sizeof config;
+config.stack_size = 256 * 1024;
+SEVM_CreateVMEx(&config, &vm);
+```
+
+```csharp
+using var vm = new SevmVm(new SevmConfig { StackSize = 256 * 1024 });
+```
+
+The stack memory is slot 1 of each CPU and not shared. Calls and registers do not use it. A single CPU can get another size: `SEVM_PrepareCallEx`, `vm.cpu(size)` or `vm.CreateCpu(size)`.
 
 ## Arguments and results
 
@@ -117,7 +141,7 @@ vm.SetSyscall(0x0001, 2, call => throw new SevmException(SevmStatus.Trap,
 
 ## Threads
 
-By default, only one thread at a time may use a VM. Turn on thread support to run several CPUs at once: the mutex hooks of `SEVM_Config` in C, `Config::threads` in C++, `SevmVmOptions.MultiThreaded` in C#. One CPU still belongs to one thread at a time.
+By default, only one thread at a time may use a VM. Turn on thread support to run several CPUs at once: the mutex hooks of `SEVM_Config` in C, `Config::threads` in C++, `SevmConfig.MultiThreaded` in C#. One CPU still belongs to one thread at a time.
 
 A host function that blocks should enter a blocking section (`SEVM_EnterBlocking`, `cpu.enter_blocking()`, `cpu.EnterBlocking()`). Otherwise, memory that other CPUs release stays allocated until it returns. Inside the section, use only pinned memory.
 
@@ -126,7 +150,7 @@ A host function that blocks should enter a blocking section (`SEVM_EnterBlocking
 A module cannot access memory of the host, and an error in it ends only its call. You still have to limit what it uses:
 
 - **Time.** Run the guest in portions with `SEVM_Run(cpu, count)`, or stop all CPUs of the VM from another thread with `SEVM_RequestStop`. After a stop, use a new VM.
-- **Memory.** Set `memory_limit` of `SEVM_Config`, `Config::memory_limit` in C++, or `SevmVmOptions.MemoryLimit` in C#. It limits the blocks that the guest and the host allocate in the memory of the guest. Beyond it, `ALLOC` and `REALLOC` give a null pointer, which ends a C# program with `System.OutOfMemoryException`. Modules, stacks and call frames do not count.
+- **Memory.** Set `memory_limit` of `SEVM_Config`, `Config::memory_limit` in C++, or `SevmConfig.MemoryLimit` in C#. It limits the blocks that the guest and the host allocate in the memory of the guest. Beyond it, `ALLOC` and `REALLOC` give a null pointer, which ends a C# program with `System.OutOfMemoryException`. Modules, stacks and call frames do not count.
 - **Origin.** Signed modules load only if a signature verifier accepts them, or you allow unverified ones. Unsigned modules always load, so check for yourself whether a file must be signed.
 
 ## Building the NuGet package

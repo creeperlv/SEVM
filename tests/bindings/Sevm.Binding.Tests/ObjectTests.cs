@@ -12,7 +12,7 @@ public class ObjectTests
 
     private static SevmVm NewVm(bool threads = false)
     {
-        var vm = new SevmVm(new SevmVmOptions { MultiThreaded = threads })
+        var vm = new SevmVm(new SevmConfig { MultiThreaded = threads })
         {
             ModuleResolver = name => name == "helper" ? File_(name) : null
         };
@@ -59,12 +59,29 @@ public class ObjectTests
     [Fact]
     public void MemoryLimit()
     {
-        using var vm = new SevmVm(new SevmVmOptions { MemoryLimit = 10000 });
+        using var vm = new SevmVm(new SevmConfig { MemoryLimit = 10000 });
         using SevmCpu cpu = vm.CreateCpu();
         ulong p = cpu.Allocate(8000);
         Fails(SevmStatus.OutOfMemory, "out of memory", () => cpu.Allocate(8000));
         cpu.Free(p);
         Assert.NotEqual(0ul, cpu.Allocate(8000));
+    }
+
+    private static uint StackSize(SevmCpu cpu) => cpu.GetSize(1UL << 32); /* slot 1 */
+
+    [Fact]
+    public void StackSizeOfEachCpu()
+    {
+        using var standard = new SevmVm();
+        using SevmCpu normal = standard.CreateCpu();
+        Assert.Equal(65536u, StackSize(normal));
+
+        using var vm = new SevmVm(new SevmConfig { StackSize = 4096 });
+        using SevmCpu a = vm.CreateCpu(), b = vm.CreateCpu(), other = vm.CreateCpu(100);
+        Assert.Equal((4096u, 4096u, 100u), (StackSize(a), StackSize(b), StackSize(other)));
+        a.Write((1UL << 32) + 4092, 7); /* the last bytes, and not shared */
+        Assert.Equal((7, 0), (a.Read<int>((1UL << 32) + 4092), b.Read<int>((1UL << 32) + 4092)));
+        Fails(SevmStatus.OutOfBounds, "cannot access 4 bytes", () => a.Write((1UL << 32) + 4093, 7));
     }
 
     [Fact]

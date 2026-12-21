@@ -545,6 +545,7 @@ The differential tests in CIL-10 use real .NET as the reference, so expected out
 | BND-05 | NuGet package with native libraries for Windows x64 and Linux x64. The layout has room for the other platforms, which are added once verified | A fresh project installs the local package and runs a module on both platforms |
 | BND-06 | Embedding samples for C, C++ and C#, and an embedding guide | Samples run as part of the test suite |
 | BND-07 | Memory limit: `SEVM_Config.memory_limit` and the options of the C++ and C# bindings limit the blocks of the guest, so an embedder does not need its own allocator to contain a module | Allocations beyond the limit fail in C, C++ and C#, and freed memory can be used again |
+| BND-08 | Settings of a VM as an unmanaged struct in C#: `SevmConfig` has the layout of `SEVM_Config` and replaces the class `SevmVmOptions`. It sets the default stack size of the CPUs | Tests in C, C++ and C# read the size of slot 1; a test compares the layout with C |
 
 Publishing packages anywhere needs the owner's explicit approval.
 

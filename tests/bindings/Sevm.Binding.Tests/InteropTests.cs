@@ -80,7 +80,20 @@ public class InteropTests
     }
 
     [Fact]
-    public unsafe void ConfigHasTheNativeSize() => Assert.Equal(16 + 8 * sizeof(IntPtr), sizeof(SevmConfig));
+    public unsafe void ConfigHasTheNativeLayout()
+    {
+        /* The offsets that test_abi.c checks in SEVM_Config. sizeof and & need an unmanaged type. */
+        SevmConfig c = default;
+        Assert.Equal(16 + 8 * sizeof(IntPtr), sizeof(SevmConfig));
+        Assert.Equal(4, (byte*)&c.StackSize - (byte*)&c);
+        Assert.Equal(8, (byte*)&c.MaxCallDepth - (byte*)&c);
+        Assert.Equal(16 + 7 * sizeof(IntPtr), (byte*)&c.MemoryLimit - (byte*)&c);
+        c.MultiThreaded = true;
+        for (int i = 0; i < 8; i++) /* user, alloc, free, four hooks for the mutexes, memory_limit */
+            Assert.Equal(i is >= 3 and <= 6, ((IntPtr*)((byte*)&c + 16))[i] != IntPtr.Zero);
+        c.MultiThreaded = false;
+        Assert.False(c.MultiThreaded);
+    }
 
     [Fact]
     public void TheIntendedBuildIsTested()
