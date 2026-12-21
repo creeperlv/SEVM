@@ -223,6 +223,9 @@ SEVM_API SEVM_Status SEVM_EnableGC(SEVM* vm);
 /* Values for `what`; others give 0. */
 enum { SEVM_GC_INFO_BYTES = 1, SEVM_GC_INFO_OBJECTS, SEVM_GC_INFO_COLLECTIONS };
 SEVM_API uint64_t SEVM_GetGCInfo(SEVM* vm, uint32_t what);
+/* A zeroed object, as gc_alloc makes it for guests. May collect first, so give references that only
+ * the host holds a handle before the call. SEVM_ERR_OUT_OF_MEMORY does not trap the CPU. */
+SEVM_API SEVM_Status SEVM_AllocGCObject(SEVMCpu* cpu, uint64_t layout, size_t size, uint64_t* out);
 /* A handle keeps an object alive for the host. 0 if there is no memory left. */
 SEVM_API uint32_t SEVM_NewGCHandle(SEVM* vm, uint64_t ptr);
 SEVM_API uint64_t SEVM_GetGCHandle(SEVM* vm, uint32_t handle); /* the object; 0 for an invalid handle */

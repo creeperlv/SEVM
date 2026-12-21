@@ -176,7 +176,7 @@ The authoritative declarations are in [sevm.h](../src/SEVM/include/sevm.h). Hand
 | Registers | `SEVM_GetRegValuePtr`, `SEVM_GetRegValue_<T>`, `SEVM_SetRegValue_<T>` |
 | Memory | `SEVM_AllocMem`, `SEVM_ReAllocMem`, `SEVM_FreeMem`, `SEVM_GetMemSize`, `SEVM_MemMap`, `SEVM_GetMemSlotCount`, `SEVM_GetMemNextSlotID` |
 | Memory access | `SEVM_GetMemValuePtr` (read only), `SEVM_GetMemValuePtrMut`, `SEVM_GetMemValuePtrWrite` (copy out), `SEVM_WriteMemValuePtr` (copy in), `SEVM_GetMemValue_<T>`, `SEVM_SetMemValue_<T>` |
-| [Garbage collector](Tools/GarbageCollector.md#hosts), can be left out of the build | `SEVM_EnableGC`, `SEVM_CollectGarbage`, `SEVM_ResetGCStack`, `SEVM_NewGCHandle`, `SEVM_GetGCHandle`, `SEVM_FreeGCHandle`, `SEVM_GetGCInfo` |
+| [Garbage collector](Tools/GarbageCollector.md#hosts), can be left out of the build | `SEVM_EnableGC`, `SEVM_AllocGCObject`, `SEVM_CollectGarbage`, `SEVM_ResetGCStack`, `SEVM_NewGCHandle`, `SEVM_GetGCHandle`, `SEVM_FreeGCHandle`, `SEVM_GetGCInfo` |
 | Concurrency | `SEVM_PinMem`, `SEVM_UnpinMem`, `SEVM_EnterBlocking`, `SEVM_ExitBlocking` |
 
 ### ABI

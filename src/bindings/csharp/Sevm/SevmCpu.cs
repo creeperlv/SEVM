@@ -217,6 +217,20 @@ public sealed unsafe class SevmCpu : IDisposable
 
     public void Free(ulong pointer) => Check(NativeMethods.SEVM_FreeMem(handle, pointer));
 
+    /// <summary>
+    /// Allocates a zeroed object that the garbage collector releases. This may collect first, so references that only
+    /// the host holds need a handle before (<see cref="SevmVm.NewHandle"/>).
+    /// The layout tells where the references in the object are, see GarbageCollector.md. A block of 16 zeroed bytes says
+    /// that there are none.
+    /// </summary>
+    public ulong AllocateObject(uint size, ulong layout)
+    {
+        ulong p;
+        SevmStatus status = NativeMethods.SEVM_AllocGCObject(handle, layout, size, &p);
+        return status == SevmStatus.OutOfMemory ? throw new SevmException(status, "out of memory")
+            : status == SevmStatus.Ok ? p : throw Error(status);
+    }
+
     /// <summary>Releases the objects of the garbage collector that nothing refers to.</summary>
     public void CollectGarbage() => Check(NativeMethods.SEVM_CollectGarbage(handle));
 
@@ -310,11 +324,17 @@ public sealed unsafe class SevmCpu : IDisposable
             : throw new SevmException(SevmStatus.OutOfBounds, "the length of the string is invalid");
     }
 
-    /// <summary>Allocates a string for a module that was written in C#.</summary>
-    public ulong NewString(string text)
+    /// <summary>Allocates a string for a module that was written in C#. The guest or <see cref="Free"/> releases it.</summary>
+    public ulong NewString(string text) => NewString(text, 0);
+
+    /// <summary>
+    /// The same as an object of the garbage collector, with a layout without references (<see cref="AllocateObject"/>).
+    /// </summary>
+    public ulong NewString(string text, ulong layout)
     {
         byte[] bytes = Text.ToNative(text ?? throw new ArgumentNullException(nameof(text)));
-        ulong p = Allocate((uint)bytes.Length + 4);
+        uint size = (uint)bytes.Length + 4;
+        ulong p = layout == 0 ? Allocate(size) : AllocateObject(size, layout);
         Write(p, (uint)bytes.Length - 1);
         WriteBytes(p + 4, bytes);
         return p;

@@ -54,6 +54,16 @@ SEVM_Status SEVM_FreeGCHandle(SEVM* vm, uint32_t handle)
     return SEVM_ERR_INVALID_ARGUMENT;
 }
 
+SEVM_Status SEVM_AllocGCObject(SEVMCpu* cpu, uint64_t layout, size_t size, uint64_t* out)
+{
+    (void)cpu;
+    (void)layout;
+    (void)size;
+    if (out)
+        *out = 0;
+    return SEVM_ERR_INVALID_ARGUMENT;
+}
+
 SEVM_Status SEVM_CollectGarbage(SEVMCpu* cpu)
 {
     (void)cpu;
@@ -583,6 +593,17 @@ uint64_t SEVM_GetGCInfo(SEVM* vm, uint32_t what)
 }
 
 /* ---- For the host -------------------------------------------------------------------- */
+
+SEVM_Status SEVM_AllocGCObject(SEVMCpu* cpu, uint64_t address, size_t size, uint64_t* out)
+{
+    SEVM_Status s;
+    if (out)
+        *out = 0;
+    if (!cpu || !out || !cpu->vm->gc.enabled)
+        return SEVM_ERR_INVALID_ARGUMENT;
+    s = alloc(cpu, address, size, out);
+    return s == SEVM_OK && !*out ? SEVM_ERR_OUT_OF_MEMORY : s;
+}
 
 SEVM_Status SEVM_CollectGarbage(SEVMCpu* cpu)
 {

@@ -683,5 +683,6 @@ Design: [GarbageCollector.md](Tools/GarbageCollector.md). Threads come last, so 
 | NGC-06 | Threads: all CPUs stop for a collection. Allocation, handles and static data from several threads. `SCIL020` only for portable code | The C# programs with threads pass with the collector, in stress mode and under TSan. A thread that waits in any blocking call of `sevm-urt` does not hold up a collection |
 | NGC-07 | Guide, project property, package, sample with threads, final benchmark | A project chooses the mode with a property. Baseline in STATUS.md |
 | NGC-08 | Removal of `sevmgc.sevm`, portable code, `--gc-native`, `--no-native-gc` and `SCIL020` (D-41). Host API for handles, collections and shadow stacks, in C, C++ and C# | All tests of the collector and of C# programs pass with the one collector. Nothing in the repository refers to the module, except for the history in this plan |
+| NGC-09 | Objects from the host: `SEVM_AllocGCObject`, also in C++ and C#. Hosts that hand out strings and arrays for a while had to free them themselves | Objects of the host live as those of the guest do, also with a memory limit and in stress mode |
 
 **Exit criteria:** all C# tests pass on both verified platforms with the collector, in normal and stress mode.

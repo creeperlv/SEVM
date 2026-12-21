@@ -1,3 +1,4 @@
+SEVM_AllocGCObject
 SEVM_AllocMem
 SEVM_BeginCall
 SEVM_Call

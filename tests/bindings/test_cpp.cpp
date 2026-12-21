@@ -318,6 +318,7 @@ static void no_garbage_collector()
     Cpu cpu = vm.cpu().value();
     CHECK_ERROR(vm.enable_gc(), Status::InvalidArgument, "without the garbage collector");
     CHECK_EQ(cpu.call<int>("has_gc").value(), 0);
+    CHECK(!cpu.alloc_object(1, 8).ok());
     CHECK(!cpu.collect().ok() && !cpu.reset_gc_stack().ok() && !vm.new_handle(1).ok());
 }
 #else
@@ -338,6 +339,13 @@ static void garbage_collector()
     CHECK(!vm.free_handle(handle).ok() && vm.handle_target(handle) == 0);
     CHECK_OK(cpu.collect());
     CHECK(vm.gc_objects() == 0 && cpu.size(object) == 0);
+
+    const Ptr layout = cpu.alloc(16).value(); /* no references */
+    const Ptr mine = cpu.alloc_object(layout, 24).value();
+    CHECK(vm.gc_objects() == 1 && cpu.size(mine) == 24);
+    CHECK_OK(cpu.collect());
+    CHECK(cpu.size(mine) == 0);
+    CHECK_ERROR(cpu.alloc_object(0, 8), Status::Trap, "invalid layout");
 }
 
 static void garbage_collector_with_threads()

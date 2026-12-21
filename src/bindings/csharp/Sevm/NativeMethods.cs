@@ -42,6 +42,7 @@ internal static unsafe class NativeMethods
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_RegisterNative(VmHandle vm, byte* library, byte* name, IntPtr handler, void* user);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_EnableGC(VmHandle vm);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern ulong SEVM_GetGCInfo(VmHandle vm, uint what);
+    [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_AllocGCObject(CpuHandle cpu, ulong layout, nuint size, ulong* @out);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern uint SEVM_NewGCHandle(VmHandle vm, ulong ptr);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern ulong SEVM_GetGCHandle(VmHandle vm, uint handle);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_FreeGCHandle(VmHandle vm, uint handle);

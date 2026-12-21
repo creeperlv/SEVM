@@ -77,6 +77,31 @@ public class ObjectTests
     }
 
     [Fact]
+    public void ObjectsFromTheHost()
+    {
+        using var vm = new SevmVm(new SevmConfig { MemoryLimit = 10000 });
+        using SevmCpu cpu = vm.CreateCpu();
+        ulong plain = cpu.Allocate(16), references = cpu.Allocate(20); /* an array of strings: length, then references */
+        Fails(SevmStatus.InvalidArgument, "", () => cpu.AllocateObject(8, plain));
+        vm.EnableGC();
+        cpu.Write(references + 4, 1);
+        cpu.Write(references + 8, 4);
+        cpu.Write(references + 12, 8);
+        ulong array = cpu.AllocateObject(20, references);
+        uint h = vm.NewHandle(array);
+        cpu.Write(array + 12, cpu.NewString("kept", plain));
+        ulong lost = cpu.NewString("lost", plain);
+        cpu.CollectGarbage();
+        Assert.Equal(("kept", 0u, 2ul), (cpu.ReadString(cpu.Read<ulong>(array + 12)), cpu.GetSize(lost), vm.GCObjects));
+        for (int i = 0; i < 1000; i++)
+            cpu.AllocateObject(1000, plain); /* more than the limit, but nothing refers to them */
+        Assert.Equal("kept", cpu.ReadString(cpu.Read<ulong>(array + 12)));
+        Fails(SevmStatus.OutOfMemory, "out of memory", () => cpu.AllocateObject(20000, plain));
+        Fails(SevmStatus.Trap, "invalid layout", () => cpu.AllocateObject(8, 0));
+        vm.FreeHandle(h);
+    }
+
+    [Fact]
     public void GarbageCollectorWithThreads()
     {
         using SevmVm vm = NewVm(threads: true);

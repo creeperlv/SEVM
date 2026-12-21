@@ -129,6 +129,7 @@ The lists of static data and handles count for `memory_limit`.
 
 | C | C++ | C# | Meaning |
 | :--- | :--- | :--- | :--- |
+| `SEVM_AllocGCObject(cpu, layout, size, &ptr)` | `cpu.alloc_object` | `cpu.AllocateObject`, `cpu.NewString` | A zeroed object, as from `gc_alloc`. May collect first. The [layout](#layouts) can be in a block of the host; 16 zeroed bytes are one without references |
 | `SEVM_NewGCHandle(vm, ptr)` | `vm.new_handle` | `vm.NewHandle` | Keeps an object alive for the host. 0 if there is no memory left |
 | `SEVM_GetGCHandle(vm, handle)` | `vm.handle_target` | `vm.GetHandleTarget` | The object, 0 if this is not a handle |
 | `SEVM_FreeGCHandle(vm, handle)` | `vm.free_handle` | `vm.FreeHandle` | |

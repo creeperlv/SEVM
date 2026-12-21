@@ -20,6 +20,7 @@ typedef void (*type_SEVM_SetSignatureVerifier)(SEVM*, SEVM_SignatureVerifier, vo
 typedef SEVM_Status (*type_SEVM_SetSyscall)(SEVM*, uint16_t, uint16_t, SEVM_HostFunc, void*);
 typedef SEVM_Status (*type_SEVM_RegisterNative)(SEVM*, const char*, const char*, SEVM_HostFunc, void*);
 typedef SEVM_Status (*type_SEVM_EnableGC)(SEVM*);
+typedef SEVM_Status (*type_SEVM_AllocGCObject)(SEVMCpu*, uint64_t, size_t, uint64_t*);
 typedef SEVM_Status (*type_SEVM_CollectGarbage)(SEVMCpu*);
 typedef SEVM_Status (*type_SEVM_ResetGCStack)(SEVMCpu*);
 typedef uint64_t (*type_SEVM_GetGCInfo)(SEVM*, uint32_t);
@@ -121,6 +122,7 @@ static void functions(void)
     { type_SEVM_SetSyscall f = SEVM_SetSyscall; CHECK(f != NULL); }
     { type_SEVM_RegisterNative f = SEVM_RegisterNative; CHECK(f != NULL); }
     { type_SEVM_EnableGC f = SEVM_EnableGC; CHECK(f != NULL); }
+    { type_SEVM_AllocGCObject f = SEVM_AllocGCObject; CHECK(f != NULL); }
     { type_SEVM_CollectGarbage f = SEVM_CollectGarbage; CHECK(f != NULL); }
     { type_SEVM_ResetGCStack f = SEVM_ResetGCStack; CHECK(f != NULL); }
     { type_SEVM_GetGCInfo f = SEVM_GetGCInfo; CHECK(f != NULL); }

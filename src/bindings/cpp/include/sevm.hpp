@@ -271,6 +271,16 @@ public:
         return error(this->size(ptr) ? SEVM_ERR_OUT_OF_MEMORY : SEVM_ERR_OUT_OF_BOUNDS);
     }
     Result<void> free(Ptr ptr) const { return check(SEVM_FreeMem(cpu_, ptr)); }
+    /* A zeroed object of the garbage collector. This may collect first, so references that only the host
+     * holds need a handle before. The layout tells where the references are, see GarbageCollector.md. */
+    Result<Ptr> alloc_object(Ptr layout, std::uint32_t size) const
+    {
+        Ptr p = 0;
+        const SEVM_Status s = SEVM_AllocGCObject(cpu_, layout, size, &p);
+        if (s == SEVM_ERR_OUT_OF_MEMORY)
+            return Error{Status::OutOfMemory, "out of memory"};
+        return s == SEVM_OK ? Result<Ptr>(p) : Result<Ptr>(error(s));
+    }
     /* Releases the objects of the garbage collector that nothing refers to. */
     Result<void> collect() const { return check(SEVM_CollectGarbage(cpu_)); }
     /* For a CPU that is used again after an error: drops what the functions that did not return refer to. */

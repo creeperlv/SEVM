@@ -145,6 +145,7 @@ vm.SetSyscall(0x0001, 2, call => throw new SevmException(SevmStatus.Trap,
 
 A C# program that was translated with `SevmGarbageCollector` needs a host that turns the collector on, before any call: `SEVM_EnableGC` in C, `vm.enable_gc()` in C++, `vm.EnableGC()` in C#.
 
+- **Give the guest an object** that the collector releases with `SEVM_AllocGCObject`, `cpu.alloc_object` or `cpu.AllocateObject`. Memory from `SEVM_AllocMem` stays until somebody frees it.
 - **Keep an object** for later with a handle. Without one, the next call into the guest can release it.
 - **After a call that failed**, reset the CPU before you use it again.
 

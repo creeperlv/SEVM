@@ -932,6 +932,8 @@ static void make_module(void)
 static void from_the_host(void)
 {
     static const int words[] = { 8, -1 };
+    uint64_t c = 1;
+    int i;
     Gc g = start(0);
     uint64_t leaf = layout(&g, 0, 0, none, none), a, b, s, r;
     uint32_t h;
@@ -966,7 +968,30 @@ static void from_the_host(void)
     CHECK_EQ(SEVM_CollectGarbage(g.cpu), SEVM_OK);
     CHECK(!alive(&g, a));
 
+    /* objects of the host */
     r = root(&g);
+    CHECK_EQ(SEVM_AllocGCObject(g.cpu, leaf, 30, &c), SEVM_OK);
+    wr(&g, r, c);
+    CHECK_EQ(SEVM_AllocGCObject(g.cpu, layout(&g, 0, 8, none, zero), 16, &a), SEVM_OK);
+    CHECK_EQ(SEVM_AllocGCObject(g.cpu, leaf, 0, &b), SEVM_OK);
+    CHECK_EQ(SEVM_GetMemSize(g.cpu, c), 30);
+    h = SEVM_NewGCHandle(g.vm, a);
+    wr(&g, a + 8, b);
+    call(g.cpu, "gc_configure", 4, 1); /* every allocation collects */
+    CHECK_EQ(SEVM_AllocGCObject(g.cpu, leaf, 8, &s), SEVM_OK);
+    CHECK(alive(&g, a) && alive(&g, c));
+    CHECK_EQ(SEVM_GetGCInfo(g.vm, SEVM_GC_INFO_OBJECTS), 4);
+    call(g.cpu, "gc_configure", 4, 0);
+    CHECK_EQ(SEVM_FreeGCHandle(g.vm, h), SEVM_OK);
+    CHECK_EQ(SEVM_CollectGarbage(g.cpu), SEVM_OK);
+    CHECK_EQ(SEVM_GetGCInfo(g.vm, SEVM_GC_INFO_OBJECTS), 1);
+    CHECK_EQ(SEVM_AllocGCObject(g.cpu, 0, 8, &a), SEVM_ERR_TRAP);
+    CHECK(strstr(SEVM_GetLastErrorCPU(g.cpu), "invalid layout") != NULL);
+    CHECK_EQ(a, 0);
+    CHECK_EQ(SEVM_AllocGCObject(g.cpu, leaf, 8, NULL), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_AllocGCObject(NULL, leaf, 8, &a), SEVM_ERR_INVALID_ARGUMENT);
+
+    CHECK_EQ(call(g.cpu, "gc_info", 2, 0), 1); /* a call ends the trap, so that the next one has its own error */
     CHECK_EQ(SEVM_FreeMem(g.cpu, r), SEVM_OK);
     CHECK_EQ(SEVM_CollectGarbage(g.cpu), SEVM_ERR_TRAP);
     CHECK(strstr(SEVM_GetLastErrorCPU(g.cpu), "static data is gone") != NULL);
@@ -981,6 +1006,16 @@ static void from_the_host(void)
     CHECK_EQ(SEVM_CreateVM(&g.vm), SEVM_OK); /* without the collector */
     CHECK_EQ(SEVM_PrepareCall(g.vm, &g.cpu), SEVM_OK);
     CHECK_EQ(SEVM_CollectGarbage(g.cpu), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_AllocGCObject(g.cpu, SEVM_AllocMem(g.cpu, 16), 8, &a), SEVM_ERR_INVALID_ARGUMENT);
+    SEVM_DestroyVM(g.vm);
+
+    g = start(100000);
+    leaf = layout(&g, 0, 0, none, none);
+    for (i = 0; i < 1000; i++) /* far beyond the limit, but nothing refers to them */
+        CHECK_EQ(SEVM_AllocGCObject(g.cpu, leaf, 1000, &a), SEVM_OK);
+    CHECK_EQ(SEVM_AllocGCObject(g.cpu, leaf, 200000, &a), SEVM_ERR_OUT_OF_MEMORY);
+    CHECK_EQ(a, 0);
+    CHECK_EQ(call(g.cpu, "gc_info", 2, 0), SEVM_GetGCInfo(g.vm, SEVM_GC_INFO_OBJECTS)); /* the CPU did not trap */
     SEVM_DestroyVM(g.vm);
 }
 

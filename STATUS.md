@@ -19,7 +19,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 4 CIL transpiler and limited BCL | Done | 17 / 17 |
 | 5 Bindings | Done | 8 / 8 |
 | 7 Garbage collector, first as a guest module | Done | 7 / 7 |
-| 9 Native collector, before Phase 8 | Done | 8 / 8 |
+| 9 Native collector, before Phase 8 | Done | 9 / 9 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Planned | 0 / 14 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
@@ -31,6 +31,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 | :--- | :--- | :--- |
 | NGC-01 to NGC-07 | done | The collector in the VM, its fuzzer, registers as roots, threads, sample `palindromes` |
 | NGC-08 | done | `sevmgc.sevm` is removed, and so is the code that needed it. Hosts have functions for handles, collections and shadow stacks |
+| NGC-09 | done | Hosts can allocate objects of the collector |
 | GC-01 to GC-07 | done | The package `Sevm.Sdk` is built locally and not published |
 | BND-01 to BND-08 | done | The NuGet package is built locally and not published |
 
