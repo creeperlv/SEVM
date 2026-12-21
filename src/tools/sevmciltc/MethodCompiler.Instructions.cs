@@ -424,7 +424,7 @@ public sealed partial class MethodCompiler
         if (!Collected)
             frees.Add(code.Emit(Ins.Free(Frame)));
         if (method.ReturnType.IsVoid() || result != null)
-            code.ReturnNothing();
+            code.Emit(Ins.Ret(0));
         else
             code.Emit(Ins.Ret((byte)register));
     }

@@ -55,7 +55,7 @@ if(NOT out STREQUAL "answer 42\n")
   message(FATAL_ERROR "wrong output: ${out}")
 endif()
 
-# The package has the garbage collector.
+# With the garbage collector.
 project(collected "<OutputType>Exe</OutputType><UseSevmNetStandard>true</UseSevmNetStandard><SevmGarbageCollector>true</SevmGarbageCollector>" ""
 "using System;
 public static class P
@@ -69,23 +69,7 @@ public static class P
 }")
 build(collected "")
 execute_process(COMMAND ${URT} ${DIR}/work/collected/bin/Release/netstandard2.0/collected.sevm OUTPUT_VARIABLE out ERROR_VARIABLE out)
-if(NOT out STREQUAL "collected\n")
-  message(FATAL_ERROR "wrong output: ${out}")
-endif()
-
-project(native "<OutputType>Exe</OutputType><UseSevmNetStandard>true</UseSevmNetStandard><SevmGarbageCollector>native</SevmGarbageCollector>" ""
-"using System;
-public static class P
-{
-    public static void Main()
-    {
-        GC.Collect();
-        Console.WriteLine(GC.CollectionCount(0) > 0 ? \"native\" : \"not collected\");
-    }
-}")
-build(native "")
-execute_process(COMMAND ${URT} ${DIR}/work/native/bin/Release/netstandard2.0/native.sevm OUTPUT_VARIABLE out ERROR_VARIABLE out)
-if(NOT out STREQUAL "native\n")
+if(GC AND NOT out STREQUAL "collected\n" OR NOT GC AND NOT out MATCHES "NotSupportedException")
   message(FATAL_ERROR "wrong output: ${out}")
 endif()
 

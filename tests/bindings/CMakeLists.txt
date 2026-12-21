@@ -18,6 +18,9 @@ if(DOTNET_EXECUTABLE)
 
   sevm_c_test(bindings_cpp test_cpp.cpp)
   target_link_libraries(bindings_cpp PRIVATE sevm_cpp)
+  if(NOT SEVM_GC)
+    target_compile_definitions(bindings_cpp PRIVATE SEVM_NO_GC)
+  endif()
   add_test(NAME bindings-cpp COMMAND bindings_cpp ${guests})
 endif()
 

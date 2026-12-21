@@ -168,7 +168,7 @@ The authoritative declarations are in [sevm.h](../src/SEVM/include/sevm.h). Hand
 
 | Area | Functions |
 | :--- | :--- |
-| VM | `SEVM_CreateVM`, `SEVM_CreateVMEx` (allocator and mutex hooks, limits), `SEVM_DestroyVM`, `SEVM_GetLastError`, `SEVM_SetPanicHandler`, `SEVM_RequestStop`, `SEVM_EnableGC` ([garbage collector](Tools/SEVMGC.md#native-collector), can be left out of the build) |
+| VM | `SEVM_CreateVM`, `SEVM_CreateVMEx` (allocator and mutex hooks, limits), `SEVM_DestroyVM`, `SEVM_GetLastError`, `SEVM_SetPanicHandler`, `SEVM_RequestStop` |
 | Host functions | `SEVM_SetSyscall`, `SEVM_RegisterNative` (`SYM_NATIVE`) |
 | Modules | `SEVM_LoadModule`, `SEVM_SetModuleResolverFunc`, `SEVM_SetSignatureVerifier`, `SEVM_GetModuleName`, `SEVM_GetEntryPoint`, `SEVM_FindSymbol` |
 | CPUs | `SEVM_CreateVM_CPU` (no stack), `SEVM_PrepareCall` (with the default stack), `SEVM_PrepareCallEx`, `SEVM_DestroyVM_CPU`, `SEVM_GetLastErrorCPU`, `SEVM_GetStackTrace` |
@@ -176,6 +176,7 @@ The authoritative declarations are in [sevm.h](../src/SEVM/include/sevm.h). Hand
 | Registers | `SEVM_GetRegValuePtr`, `SEVM_GetRegValue_<T>`, `SEVM_SetRegValue_<T>` |
 | Memory | `SEVM_AllocMem`, `SEVM_ReAllocMem`, `SEVM_FreeMem`, `SEVM_GetMemSize`, `SEVM_MemMap`, `SEVM_GetMemSlotCount`, `SEVM_GetMemNextSlotID` |
 | Memory access | `SEVM_GetMemValuePtr` (read only), `SEVM_GetMemValuePtrMut`, `SEVM_GetMemValuePtrWrite` (copy out), `SEVM_WriteMemValuePtr` (copy in), `SEVM_GetMemValue_<T>`, `SEVM_SetMemValue_<T>` |
+| [Garbage collector](Tools/GarbageCollector.md#hosts), can be left out of the build | `SEVM_EnableGC`, `SEVM_CollectGarbage`, `SEVM_ResetGCStack`, `SEVM_NewGCHandle`, `SEVM_GetGCHandle`, `SEVM_FreeGCHandle`, `SEVM_GetGCInfo` |
 | Concurrency | `SEVM_PinMem`, `SEVM_UnpinMem`, `SEVM_EnterBlocking`, `SEVM_ExitBlocking` |
 
 ### ABI
@@ -199,7 +200,7 @@ SEVM_DestroyVM_CPU(cpu);
 
 ### Threads
 
-With the mutex hooks set, different CPUs of one VM can run on different threads. One CPU must never be used by two threads at once. Memory released by one CPU is kept until no other CPU can still be using it. Host functions that block must pin the guest memory they use and call `SEVM_EnterBlocking`. The garbage collector stops all other CPUs, see [Stopping threads](Tools/SEVMGC.md#stopping-threads). Data races between guest threads give unspecified values, but never corrupt the host.
+With the mutex hooks set, different CPUs of one VM can run on different threads. One CPU must never be used by two threads at once. Memory released by one CPU is kept until no other CPU can still be using it. Host functions that block must pin the guest memory they use and call `SEVM_EnterBlocking`. The garbage collector stops all other CPUs, see [Stopping threads](Tools/GarbageCollector.md#threads). Data races between guest threads give unspecified values, but never corrupt the host.
 
 # Tools
 

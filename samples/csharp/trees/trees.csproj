@@ -2,7 +2,6 @@
   <Import Project="../../../src/tools/sevmciltcore/Sevm.Program.props" />
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <!-- Puts sevmgc.sevm next to the program. -->
     <SevmGarbageCollector>true</SevmGarbageCollector>
   </PropertyGroup>
   <ItemGroup>

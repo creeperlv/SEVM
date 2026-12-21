@@ -142,7 +142,7 @@ enum {
 
 /* ---- Garbage collector --------------------------------------------------- */
 
-/* Syscalls that SEVM_EnableGC adds. Guests reach them through sevmgc.sevm. */
+/* Syscalls that SEVM_EnableGC adds for guests. */
 #define SEVM_GC_NAMESPACE 0x00F0u
 
 enum {
@@ -220,6 +220,18 @@ SEVM_API SEVM_Status SEVM_RegisterNative(SEVM* vm, const char* library, const ch
 /* Gives guests a garbage collector inside the VM. Call before any CPU runs. Fails with
  * SEVM_ERR_INVALID_ARGUMENT if the library was built without it (SEVM_NO_GC). */
 SEVM_API SEVM_Status SEVM_EnableGC(SEVM* vm);
+/* Values for `what`; others give 0. */
+enum { SEVM_GC_INFO_BYTES = 1, SEVM_GC_INFO_OBJECTS, SEVM_GC_INFO_COLLECTIONS };
+SEVM_API uint64_t SEVM_GetGCInfo(SEVM* vm, uint32_t what);
+/* A handle keeps an object alive for the host. 0 if there is no memory left. */
+SEVM_API uint32_t SEVM_NewGCHandle(SEVM* vm, uint64_t ptr);
+SEVM_API uint64_t SEVM_GetGCHandle(SEVM* vm, uint32_t handle); /* the object; 0 for an invalid handle */
+SEVM_API SEVM_Status SEVM_FreeGCHandle(SEVM* vm, uint32_t handle);
+/* Collects now. The CPU traps if data that the guest gave to the collector is invalid. */
+SEVM_API SEVM_Status SEVM_CollectGarbage(SEVMCpu* cpu);
+/* Call this after a trap, before the CPU is used again. Functions that did not return would
+ * otherwise keep their variables, and what these refer to. */
+SEVM_API SEVM_Status SEVM_ResetGCStack(SEVMCpu* cpu);
 /* Every CPU halts at its next safepoint with this exit code. */
 SEVM_API void SEVM_RequestStop(SEVM* vm, int64_t exit_code);
 

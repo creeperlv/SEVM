@@ -4,6 +4,7 @@ SEVM_Call
 SEVM_CallCoroutine
 SEVM_CallNested
 SEVM_CallPtr
+SEVM_CollectGarbage
 SEVM_CreateVM
 SEVM_CreateVMEx
 SEVM_CreateVM_CPU
@@ -13,10 +14,13 @@ SEVM_EnableGC
 SEVM_EnterBlocking
 SEVM_ExitBlocking
 SEVM_FindSymbol
+SEVM_FreeGCHandle
 SEVM_FreeMem
 SEVM_GetAbiVersion
 SEVM_GetEntryPoint
 SEVM_GetExitCode
+SEVM_GetGCHandle
+SEVM_GetGCInfo
 SEVM_GetLastError
 SEVM_GetLastErrorCPU
 SEVM_GetMemNextSlotID
@@ -53,12 +57,14 @@ SEVM_GetVM
 SEVM_GetVersion
 SEVM_LoadModule
 SEVM_MemMap
+SEVM_NewGCHandle
 SEVM_PinMem
 SEVM_PrepareCall
 SEVM_PrepareCallEx
 SEVM_ReAllocMem
 SEVM_RegisterNative
 SEVM_RequestStop
+SEVM_ResetGCStack
 SEVM_Run
 SEVM_SetMemValue_double
 SEVM_SetMemValue_float

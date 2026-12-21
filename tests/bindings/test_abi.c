@@ -20,6 +20,12 @@ typedef void (*type_SEVM_SetSignatureVerifier)(SEVM*, SEVM_SignatureVerifier, vo
 typedef SEVM_Status (*type_SEVM_SetSyscall)(SEVM*, uint16_t, uint16_t, SEVM_HostFunc, void*);
 typedef SEVM_Status (*type_SEVM_RegisterNative)(SEVM*, const char*, const char*, SEVM_HostFunc, void*);
 typedef SEVM_Status (*type_SEVM_EnableGC)(SEVM*);
+typedef SEVM_Status (*type_SEVM_CollectGarbage)(SEVMCpu*);
+typedef SEVM_Status (*type_SEVM_ResetGCStack)(SEVMCpu*);
+typedef uint64_t (*type_SEVM_GetGCInfo)(SEVM*, uint32_t);
+typedef uint32_t (*type_SEVM_NewGCHandle)(SEVM*, uint64_t);
+typedef uint64_t (*type_SEVM_GetGCHandle)(SEVM*, uint32_t);
+typedef SEVM_Status (*type_SEVM_FreeGCHandle)(SEVM*, uint32_t);
 typedef void (*type_SEVM_RequestStop)(SEVM*, int64_t);
 typedef SEVM_Status (*type_SEVM_LoadModule)(SEVM*, const void*, size_t, SEVMModule**);
 typedef const char* (*type_SEVM_GetModuleName)(const SEVMModule*);
@@ -115,6 +121,12 @@ static void functions(void)
     { type_SEVM_SetSyscall f = SEVM_SetSyscall; CHECK(f != NULL); }
     { type_SEVM_RegisterNative f = SEVM_RegisterNative; CHECK(f != NULL); }
     { type_SEVM_EnableGC f = SEVM_EnableGC; CHECK(f != NULL); }
+    { type_SEVM_CollectGarbage f = SEVM_CollectGarbage; CHECK(f != NULL); }
+    { type_SEVM_ResetGCStack f = SEVM_ResetGCStack; CHECK(f != NULL); }
+    { type_SEVM_GetGCInfo f = SEVM_GetGCInfo; CHECK(f != NULL); }
+    { type_SEVM_NewGCHandle f = SEVM_NewGCHandle; CHECK(f != NULL); }
+    { type_SEVM_GetGCHandle f = SEVM_GetGCHandle; CHECK(f != NULL); }
+    { type_SEVM_FreeGCHandle f = SEVM_FreeGCHandle; CHECK(f != NULL); }
     { type_SEVM_RequestStop f = SEVM_RequestStop; CHECK(f != NULL); }
     { type_SEVM_LoadModule f = SEVM_LoadModule; CHECK(f != NULL); }
     { type_SEVM_GetModuleName f = SEVM_GetModuleName; CHECK(f != NULL); }

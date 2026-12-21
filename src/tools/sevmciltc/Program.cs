@@ -14,10 +14,8 @@ public static class Program
         --name --author --version --license --url <text>   metadata of the module
         --strip-locals                                      remove the names of internal functions
         --sign <file.pfx>, --sign-password <password>       sign the module
-        --gc                                                release unused objects; needs sevmgc.sevm to run
-        --gc-native                                         the same with the collector of the VM: faster, needs no sevmgc.sevm,
-                                                            and allows threads, but not every host has it
-        --gc-stress                                         with one of these: collect at every allocation, to find errors
+        --gc                                                release unused objects; not every host has the garbage collector
+        --gc-stress                                         the same with a collection at every allocation, to find errors
         --dump-asm                                          also write <output>.sevmasm
         """;
 
@@ -49,7 +47,7 @@ public static class Program
     private static int Run(string[] args)
     {
         string? input = null;
-        bool strip = false, dump = false, collected = false, native = false, stress = false;
+        bool strip = false, dump = false, collected = false, stress = false;
         var options = new Dictionary<string, string>();
         for (int i = 0; i < args.Length; i++)
         {
@@ -60,8 +58,6 @@ public static class Program
                 dump = true;
             else if (a is "--gc" or "--gc-stress")
                 (collected, stress) = (true, stress || a == "--gc-stress");
-            else if (a == "--gc-native")
-                (collected, native) = (true, true);
             else if (a is "-o" or "--name" or "--author" or "--version" or "--license" or "--url" or "--sign" or "--sign-password")
                 options[a] = ++i < args.Length ? args[i] : throw new UsageException($"{a} needs a value");
             else if (a.StartsWith('-'))
@@ -79,7 +75,7 @@ public static class Program
             ? LoadCertificate(pfx, options.GetValueOrDefault("--sign-password")) : null;
 
         var diagnostics = new Diagnostics();
-        SefFile? file = Translate(input, diagnostics, collected, stress, native);
+        SefFile? file = Translate(input, diagnostics, collected, stress);
         foreach (Diagnostic d in diagnostics.Errors)
             Console.Error.WriteLine(d);
         if (file == null)
@@ -109,7 +105,7 @@ public static class Program
     }
 
     /// <summary>Returns a file without names in its data section, or null after errors.</summary>
-    public static SefFile? Translate(string path, Diagnostics diagnostics, bool collected = false, bool stress = false, bool native = false)
+    public static SefFile? Translate(string path, Diagnostics diagnostics, bool collected = false, bool stress = false)
     {
         using var resolver = new Resolver(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var parameters = new ReaderParameters
@@ -119,7 +115,7 @@ public static class Program
             SymbolReaderProvider = new DefaultSymbolReaderProvider(throwIfNoSymbol: false)
         };
         using AssemblyDefinition assembly = AssemblyDefinition.ReadAssembly(path, parameters);
-        SefFile? file = new ModuleCompiler(assembly.MainModule, diagnostics) { Collected = collected, Native = native, Stress = stress }.Compile();
+        SefFile? file = new ModuleCompiler(assembly.MainModule, diagnostics) { Collected = collected, Stress = stress }.Compile();
         if (file != null)
         {
             file.Name = assembly.Name.Name;

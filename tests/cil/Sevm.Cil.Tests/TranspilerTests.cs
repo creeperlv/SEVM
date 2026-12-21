@@ -70,18 +70,6 @@ public class TranspilerTests
     }
 
     [Fact]
-    public void OnlyNativeCodeCanUseThreadsWithTheCollector()
-    {
-        var diagnostics = new Diagnostics();
-        Assert.NotNull(Cil.Program.Translate(Program("threads", "cil-threads"), diagnostics, collected: true, native: true));
-        Assert.Null(Cil.Program.Translate(Program("threads", "cil-threads"), diagnostics, collected: true));
-        Diagnostic error = Assert.Single(diagnostics.Errors);
-        Assert.Equal(Codes.Threads, error.Code);
-        Assert.EndsWith("Program.cs", error.File);
-    }
-
-    /// <summary>Functions without references and calls that may collect cost nothing extra.</summary>
-    [Fact]
     public void OnlyWhatUsesObjectsHasOtherCodeWithTheCollector()
     {
         var diagnostics = new Diagnostics();
@@ -99,14 +87,10 @@ public class TranspilerTests
     }
 
     [Fact]
-    public void NativeCodeNeedsNoModuleAndStoresNoRegisters()
+    public void TheCollectorNeedsNoModule()
     {
-        var diagnostics = new Diagnostics();
-        SefFile portable = Cil.Program.Translate(Program("hosted", "cil-hosted"), diagnostics, collected: true)!;
-        SefFile native = Cil.Program.Translate(Program("hosted", "cil-hosted"), diagnostics, collected: true, native: true)!;
-        Assert.Contains(portable.Symbols, s => s.Type == SymbolType.Library && s.Name == "sevmgc");
-        Assert.DoesNotContain(native.Symbols, s => s.Type == SymbolType.Library);
-        Assert.True(native.Code.Length < portable.Code.Length);
+        SefFile f = Cil.Program.Translate(Program("hosted", "cil-hosted"), new Diagnostics(), collected: true)!;
+        Assert.DoesNotContain(f.Symbols, s => s.Type == SymbolType.Library);
     }
 
     [Fact]
@@ -166,7 +150,6 @@ public class TranspilerTests
     [InlineData("hosted", "cil-hosted")]
     [InlineData("differential/sevm", "differential")]
     [InlineData("hosted", "cil-hosted", "--gc")]
-    [InlineData("hosted", "cil-hosted", "--gc-native")]
     public void DumpedAssemblyGivesTheSameFile(string project, string name, string? option = null)
     {
         var (result, errors) = Run(dir => [Program(project, name), "-o", Path.Combine(dir, "a.sevm"), "--dump-asm", "--author", "me", .. option == null ? Array.Empty<string>() : [option]], dir =>

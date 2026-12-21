@@ -139,8 +139,7 @@ struct sevm_native {
 /* ---- Garbage collector ------------------------------------------------------- */
 
 #ifndef SEVM_NO_GC
-/* What a block costs besides its bytes, roughly. The same as in sevmgc, so that
- * both collect at the same time. */
+/* What a block costs besides its bytes, roughly. */
 #define SEVM_GC_OVERHEAD 64u
 
 typedef struct {
@@ -153,9 +152,9 @@ typedef struct {
 
 /* Guarded by the VM lock. */
 typedef struct {
+    int enabled;   /* never changes while a CPU runs */
     uint32_t mark; /* of objects that the last collection found, and of new ones */
     int stress;
-    int registers; /* are roots */
     uint32_t stopping; /* atomic, written under the lock: all CPUs wait until this is 0 */
     uint64_t bytes, objects, collections; /* bytes: with SEVM_GC_OVERHEAD */
     uint64_t threshold, minimum, growth, stack_size;

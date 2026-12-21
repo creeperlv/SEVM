@@ -11,7 +11,6 @@ static const char usage[] =
     "  --max-depth <n>                nested calls, default 4096\n"
     "  --allow-unverified-signature   run signed modules without checking the signature\n"
     "  --allow-ffi                    let programs load and call native libraries\n"
-    "  --no-native-gc                 leave garbage collection to sevmgc.sevm\n"
     "  --trace                        print every syscall to stderr\n"
     "  --version\n"
     "  --help\n";
@@ -54,8 +53,6 @@ static int run(int argc, char** argv)
         }
         if (!strcmp(a, "--trace"))
             o.trace = pal_trace = 1;
-        else if (!strcmp(a, "--no-native-gc"))
-            o.no_native_gc = 1;
         else if (!strcmp(a, "--allow-ffi"))
             o.allow_ffi = 1;
         else if (!strcmp(a, "--allow-unverified-signature"))

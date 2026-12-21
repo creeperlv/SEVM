@@ -267,8 +267,6 @@ public sealed partial class MethodCompiler
         void Receive(Var v, DType type)
         {
             int index = incoming++, from = index;
-            if (type == DType.MemPtr && index < 16)
-                code.PointerArguments[index] = true;
             if (count > 16 && index >= 15)
             {
                 code.Emit(Ins.Load(type, 15, S0, checked((short)((index - 15) * 8))));

@@ -3,7 +3,7 @@
 #include <string.h>
 
 /* Optional mark-and-sweep collector for blocks of the guest. See the section
- * "Native collector" of docs/Tools/SEVMGC.md.
+ * "Syscalls" of docs/Tools/GarbageCollector.md.
  *
  * Layouts, shadow stacks and static data are guest memory, so nothing in them
  * is trusted: every read is checked, and every count is limited by the size of
@@ -24,6 +24,46 @@ SEVM_Status SEVM_EnableGC(SEVM* vm)
         return SEVM_ERR_INVALID_ARGUMENT;
     return sevm_vm_error(vm, SEVM_ERR_INVALID_ARGUMENT,
                          "this library was built without the garbage collector");
+}
+
+uint64_t SEVM_GetGCInfo(SEVM* vm, uint32_t what)
+{
+    (void)vm;
+    (void)what;
+    return 0;
+}
+
+uint32_t SEVM_NewGCHandle(SEVM* vm, uint64_t ptr)
+{
+    (void)vm;
+    (void)ptr;
+    return 0;
+}
+
+uint64_t SEVM_GetGCHandle(SEVM* vm, uint32_t handle)
+{
+    (void)vm;
+    (void)handle;
+    return 0;
+}
+
+SEVM_Status SEVM_FreeGCHandle(SEVM* vm, uint32_t handle)
+{
+    (void)vm;
+    (void)handle;
+    return SEVM_ERR_INVALID_ARGUMENT;
+}
+
+SEVM_Status SEVM_CollectGarbage(SEVMCpu* cpu)
+{
+    (void)cpu;
+    return SEVM_ERR_INVALID_ARGUMENT;
+}
+
+SEVM_Status SEVM_ResetGCStack(SEVMCpu* cpu)
+{
+    (void)cpu;
+    return SEVM_ERR_INVALID_ARGUMENT;
 }
 
 #else
@@ -186,8 +226,7 @@ static int scan_roots(collection* c)
     for (cpu = c->vm->cpus; cpu; cpu = cpu->next) {
         if (cpu->gc_stack && !scan_stack(c, cpu->gc_stack))
             return 0;
-        if (gc->registers)
-            scan_registers(c, cpu);
+        scan_registers(c, cpu);
     }
     for (i = 0; i < gc->root_count; i++) {
         const sevm_root* r = &gc->roots[i];
@@ -432,49 +471,75 @@ static SEVM_Status add_roots(SEVMCpu* cpu, uint64_t address, uint64_t described_
 }
 
 /* A handle is its index plus 1. Free ones are linked by `next`, which is a handle too. */
-static SEVM_Status new_handle(SEVMCpu* cpu, uint64_t value, uint64_t* ret)
+uint32_t SEVM_NewGCHandle(SEVM* vm, uint64_t ptr)
 {
-    sevm_gc* gc = &cpu->vm->gc;
+    sevm_gc* gc;
     uint32_t handle;
-    sevm_lock(cpu->vm);
+    if (!vm)
+        return 0;
+    gc = &vm->gc;
+    sevm_lock(vm);
     handle = gc->free_handle;
     if (handle) {
         gc->free_handle = gc->handles[handle - 1].next;
     } else {
         void* list = gc->handles;
-        if (grow(cpu->vm, &list, gc->handle_count, &gc->handle_capacity, sizeof *gc->handles))
+        if (grow(vm, &list, gc->handle_count, &gc->handle_capacity, sizeof *gc->handles))
             handle = ++gc->handle_count;
         gc->handles = (sevm_handle*)list;
     }
     if (handle) {
-        gc->handles[handle - 1].value = value;
+        gc->handles[handle - 1].value = ptr;
         gc->handles[handle - 1].used = 1;
     }
-    sevm_unlock(cpu->vm);
-    *ret = handle;
-    return handle ? SEVM_OK : out_of_memory(cpu);
+    sevm_unlock(vm);
+    return handle;
 }
 
-static SEVM_Status use_handle(SEVMCpu* cpu, uint64_t handle, int give_back, uint64_t* ret)
+/* Returns 0 if this is not a handle. */
+static int use_handle(SEVM* vm, uint64_t handle, int give_back, uint64_t* value)
 {
-    sevm_gc* gc = &cpu->vm->gc;
-    sevm_handle* h = NULL;
-    sevm_lock(cpu->vm);
-    if (handle && handle <= gc->handle_count && gc->handles[handle - 1].used) {
-        h = &gc->handles[handle - 1];
+    sevm_gc* gc = &vm->gc;
+    int ok;
+    sevm_lock(vm);
+    ok = handle && handle <= gc->handle_count && gc->handles[handle - 1].used;
+    if (ok) {
+        sevm_handle* h = &gc->handles[handle - 1];
+        *value = h->value;
         if (give_back) {
             h->used = 0;
             h->value = 0;
             h->next = gc->free_handle;
             gc->free_handle = (uint32_t)handle;
-        } else {
-            *ret = h->value;
         }
     }
-    sevm_unlock(cpu->vm);
-    return h ? SEVM_OK
-             : sevm_trap(cpu, SEVM_ERR_TRAP, "garbage collector: %llu is not a handle",
-                         (unsigned long long)handle);
+    sevm_unlock(vm);
+    return ok;
+}
+
+uint64_t SEVM_GetGCHandle(SEVM* vm, uint32_t handle)
+{
+    uint64_t value = 0;
+    return vm && use_handle(vm, handle, 0, &value) ? value : 0;
+}
+
+SEVM_Status SEVM_FreeGCHandle(SEVM* vm, uint32_t handle)
+{
+    uint64_t value;
+    return vm && use_handle(vm, handle, 1, &value) ? SEVM_OK : SEVM_ERR_INVALID_ARGUMENT;
+}
+
+static SEVM_Status handle_call(SEVMCpu* cpu, uint16_t fn, uint64_t argument, uint64_t* ret)
+{
+    uint64_t value;
+    if (fn == SEVM_GC_HANDLE_NEW)
+        return (*ret = SEVM_NewGCHandle(cpu->vm, argument)) != 0 ? SEVM_OK : out_of_memory(cpu);
+    if (!use_handle(cpu->vm, argument, fn == SEVM_GC_HANDLE_FREE, &value))
+        return sevm_trap(cpu, SEVM_ERR_TRAP, "garbage collector: %llu is not a handle",
+                         (unsigned long long)argument);
+    if (fn == SEVM_GC_HANDLE_GET)
+        *ret = value;
+    return SEVM_OK;
 }
 
 static uint64_t configure(SEVM* vm, uint64_t option, uint64_t value)
@@ -493,26 +558,40 @@ static uint64_t configure(SEVM* vm, uint64_t option, uint64_t value)
         gc->stress = value != 0;
         gc->threshold = 0;
         break;
-    case 5: gc->registers = value != 0; break;
     default: known = 0;
     }
     sevm_unlock(vm);
     return known;
 }
 
-static uint64_t info(SEVM* vm, uint64_t what)
+uint64_t SEVM_GetGCInfo(SEVM* vm, uint32_t what)
 {
-    const sevm_gc* gc = &vm->gc;
+    const sevm_gc* gc;
     uint64_t value = 0;
+    if (!vm)
+        return 0;
+    gc = &vm->gc;
     sevm_lock(vm);
     switch (what) {
-    case 1: value = gc->bytes - gc->objects * SEVM_GC_OVERHEAD; break;
-    case 2: value = gc->objects; break;
-    case 3: value = gc->collections; break;
+    case SEVM_GC_INFO_BYTES: value = gc->bytes - gc->objects * SEVM_GC_OVERHEAD; break;
+    case SEVM_GC_INFO_OBJECTS: value = gc->objects; break;
+    case SEVM_GC_INFO_COLLECTIONS: value = gc->collections; break;
     default: break;
     }
     sevm_unlock(vm);
     return value;
+}
+
+/* ---- For the host -------------------------------------------------------------------- */
+
+SEVM_Status SEVM_CollectGarbage(SEVMCpu* cpu)
+{
+    return cpu && cpu->vm->gc.enabled ? collect(cpu, NULL) : SEVM_ERR_INVALID_ARGUMENT;
+}
+
+SEVM_Status SEVM_ResetGCStack(SEVMCpu* cpu)
+{
+    return cpu ? reset(cpu) : SEVM_ERR_INVALID_ARGUMENT;
 }
 
 /* ---- Syscalls ------------------------------------------------------------------------ */
@@ -539,11 +618,11 @@ static SEVM_Status call(SEVMCpu* cpu, uint16_t ns_id, uint16_t fn_id, const uint
     case SEVM_GC_DETACH: return detach(cpu);
     case SEVM_GC_RESET: return reset(cpu);
     case SEVM_GC_ADD_ROOTS: return add_roots(cpu, args[0], args[1]);
-    case SEVM_GC_HANDLE_NEW: return new_handle(cpu, args[0], ret);
-    case SEVM_GC_HANDLE_GET: return use_handle(cpu, args[0], 0, ret);
-    case SEVM_GC_HANDLE_FREE: return use_handle(cpu, args[0], 1, ret);
+    case SEVM_GC_HANDLE_NEW:
+    case SEVM_GC_HANDLE_GET:
+    case SEVM_GC_HANDLE_FREE: return handle_call(cpu, fn_id, args[0], ret);
     case SEVM_GC_CONFIGURE: *ret = configure(cpu->vm, args[0], args[1]); return SEVM_OK;
-    default: *ret = info(cpu->vm, args[0]); return SEVM_OK; /* SEVM_GC_INFO */
+    default: *ret = args[0] > 3 ? 0 : SEVM_GetGCInfo(cpu->vm, (uint32_t)args[0]); return SEVM_OK; /* SEVM_GC_INFO */
     }
 }
 
@@ -559,6 +638,7 @@ SEVM_Status SEVM_EnableGC(SEVM* vm)
         if (s != SEVM_OK)
             return s;
     }
+    vm->gc.enabled = 1;
     return SEVM_OK;
 }
 

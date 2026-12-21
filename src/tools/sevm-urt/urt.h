@@ -28,7 +28,7 @@ typedef struct urt_options {
     const char** lib_paths;
     size_t lib_path_count;
     uint32_t stack_size, max_depth;
-    int trace, allow_ffi, allow_unverified, no_native_gc;
+    int trace, allow_ffi, allow_unverified;
 } urt_options;
 
 /* ---- Descriptors ------------------------------------------------------------ */

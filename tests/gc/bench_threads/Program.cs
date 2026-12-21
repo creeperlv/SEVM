@@ -1,4 +1,4 @@
-// Cost of objects in several threads with the native collector. Not a test.
+// Cost of objects in several threads with the collector. Not a test.
 //   sevm-urt gc_bench_threads.sevm
 using System;
 using sevmciltcore;

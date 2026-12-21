@@ -28,7 +28,7 @@ namespace sevmciltcore
         /// <summary>Like Alloc, for strings and other objects without references. The garbage collector
         /// releases it, if the program uses one.</summary>
         [SevmIntrinsic] public static extern MemPtr AllocData(ulong size);
-        /// <summary>An object with a layout of sevmgc. Only for programs with the garbage collector.</summary>
+        /// <summary>An object with a layout, see docs/Tools/GarbageCollector.md. Only for programs with the garbage collector.</summary>
         [SevmIntrinsic] public static extern MemPtr AllocArray(ulong size, MemPtr layout);
         [SevmIntrinsic] public static extern MemPtr Realloc(MemPtr p, ulong size);
         [SevmIntrinsic] public static extern void Free(MemPtr p);

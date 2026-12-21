@@ -1,13 +1,12 @@
 # DESIGN: JavaScript compiler (`sevmjsc`) and runtime (`jsrt`)
 
-**Status:** planned, nothing is implemented. Tasks: [Phase 8 of the plan](../IMPLEMENTATION_PLAN.md#14-phase-8-javascript). Needs [`sevmgc`](SEVMGC.md).
+**Status:** planned, nothing is implemented. Tasks: [Phase 8 of the plan](../IMPLEMENTATION_PLAN.md#14-phase-8-javascript). Needs the [garbage collector](GarbageCollector.md) of the VM.
 
 `sevmjsc` translates JavaScript to `.sevm` modules ahead of time. The language is JavaScript as written today: ES modules in strict mode, with normal dynamic semantics.
 
 ```text
 app.sevm            compiled JavaScript
-  ├─ jsrt.sevm        values, objects, operators, library      every host
-  │    └─ sevmgc.sevm   memory                                 every host
+  ├─ jsrt.sevm        values, objects, operators, library      every host with the garbage collector
   └─ jsrt-urt.sevm    console, timers                          sevm-urt only, optional
 ```
 
@@ -45,7 +44,7 @@ A value is one 64-bit word. Numbers are plain doubles. Everything else uses the 
 
 The low 32 bits of a reference are the memory id. Shifting left by 32 gives the `MemPtr`, in one instruction. References always point to the start of a block.
 
-- `v < 0xFFF9…` (unsigned) means number. `v >= 0xFFFC…` means reference, which is the test in `sevmgc`.
+- `v < 0xFFF9…` (unsigned) means number. `v >= 0xFFFC…` means reference, which is the test in the collector.
 - A double from outside, for example from a host, must have a NaN replaced by the normal one before it becomes a value.
 - There is no separate integer form. In this VM, `add double` costs the same as `add int64`.
 
@@ -78,14 +77,14 @@ A trap of the VM is not a JavaScript exception and cannot be caught. This includ
 2. **Resolve** scopes, captured variables and modules.
 3. **Lower** to a simple intermediate form with explicit control flow. Generators become state machines here.
 4. **Infer** which values are always numbers. Loops and arithmetic on them need no checks.
-5. **Generate** code: fast paths inline, all else as calls to `jsrt`, such as `js_add(a, b)`. Protects references by the [rules of sevmgc](SEVMGC.md#rules-for-compilers), in one place of the compiler, so that it can also produce [native code](SEVMGC.md#registers).
+5. **Generate** code: fast paths inline, all else as calls to `jsrt`, such as `js_add(a, b)`. Protects references by the [rules of the collector](GarbageCollector.md#rules-for-compilers): those in registers need nothing.
 6. **Write** the module with `Sevm.Format`.
 
 If a function needs more than the available registers, further variables stay in its frame on the shadow stack.
 
 ## Modules
 
-Both forms use the same rules and can be mixed. Objects pass freely between them, because all share one `jsrt` and `sevmgc`.
+Both forms use the same rules and can be mixed. Objects pass freely between them, because all share one `jsrt`.
 
 ### Bundled
 

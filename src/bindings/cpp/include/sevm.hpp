@@ -271,6 +271,10 @@ public:
         return error(this->size(ptr) ? SEVM_ERR_OUT_OF_MEMORY : SEVM_ERR_OUT_OF_BOUNDS);
     }
     Result<void> free(Ptr ptr) const { return check(SEVM_FreeMem(cpu_, ptr)); }
+    /* Releases the objects of the garbage collector that nothing refers to. */
+    Result<void> collect() const { return check(SEVM_CollectGarbage(cpu_)); }
+    /* For a CPU that is used again after an error: drops what the functions that did not return refer to. */
+    Result<void> reset_gc_stack() const { return check(SEVM_ResetGCStack(cpu_)); }
     /* Size of the whole block, 0 if there is none. */
     std::uint32_t size(Ptr ptr) const noexcept { return SEVM_GetMemSize(cpu_, ptr); }
 
@@ -913,6 +917,24 @@ public:
             return state_->error(s);
         return {};
     }
+    /* A handle keeps an object of the collector alive for the host, until free_handle. */
+    Result<std::uint32_t> new_handle(Ptr object)
+    {
+        std::uint32_t handle = SEVM_NewGCHandle(state_->vm, object);
+        return handle ? Result<std::uint32_t>(handle) : Result<std::uint32_t>(Error{Status::OutOfMemory, "out of memory"});
+    }
+    /* The object, 0 if this is not a handle. */
+    Ptr handle_target(std::uint32_t handle) const noexcept { return SEVM_GetGCHandle(state_->vm, handle); }
+    Result<void> free_handle(std::uint32_t handle)
+    {
+        if (SEVM_FreeGCHandle(state_->vm, handle) != SEVM_OK)
+            return Error{Status::InvalidArgument, "this is not a handle"};
+        return {};
+    }
+    /* Bytes and number of the objects that are not released yet, and the collections so far. */
+    std::uint64_t gc_bytes() const noexcept { return SEVM_GetGCInfo(state_->vm, SEVM_GC_INFO_BYTES); }
+    std::uint64_t gc_objects() const noexcept { return SEVM_GetGCInfo(state_->vm, SEVM_GC_INFO_OBJECTS); }
+    std::uint64_t gc_collections() const noexcept { return SEVM_GetGCInfo(state_->vm, SEVM_GC_INFO_COLLECTIONS); }
     /* Every CPU halts soon, with this exit code. Any thread may call this. */
     void request_stop(std::int64_t exit_code) { SEVM_RequestStop(state_->vm, exit_code); }
     /* Called at every trap, before the call returns its error. */

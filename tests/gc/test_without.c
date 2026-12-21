@@ -5,10 +5,19 @@
 static void enable_fails(void)
 {
     SEVM* vm;
+    SEVMCpu* cpu;
     CHECK_EQ(SEVM_CreateVM(&vm), SEVM_OK);
     CHECK_EQ(SEVM_EnableGC(vm), SEVM_ERR_INVALID_ARGUMENT);
     CHECK(strstr(SEVM_GetLastError(vm), "without the garbage collector") != NULL);
     CHECK_EQ(SEVM_EnableGC(NULL), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_GetGCInfo(vm, SEVM_GC_INFO_COLLECTIONS), 0);
+    CHECK_EQ(SEVM_NewGCHandle(vm, 1), 0);
+    CHECK_EQ(SEVM_GetGCHandle(vm, 1), 0);
+    CHECK_EQ(SEVM_FreeGCHandle(vm, 1), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_PrepareCall(vm, &cpu), SEVM_OK);
+    CHECK_EQ(SEVM_CollectGarbage(cpu), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_ResetGCStack(cpu), SEVM_ERR_INVALID_ARGUMENT);
+    SEVM_DestroyVM_CPU(cpu);
     SEVM_DestroyVM(vm);
 }
 

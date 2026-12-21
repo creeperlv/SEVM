@@ -15,6 +15,7 @@ export .sum20
 export .call_syscall
 export .has_gc
 export .churn
+export .new_object
 export .call_many
 export .call_clock
 export .call_nested
@@ -134,9 +135,6 @@ ret $0
 ; int64 churn(int64): makes this many objects that only a register knows, with collections. 0 if all is well
 .churn:
 mov $0 $10
-set.int64 $0 5
-set.int64 $1 1
-syscall 2 $2 0x00F0 0x000C
 set.int64 $11 1
 .again:
 sym $0 no_references
@@ -151,6 +149,13 @@ math2 sub int64 $10 $11 $10
 jnz $10 .again
 .wrong:
 ret $10
+
+; memptr new_object()
+.new_object:
+sym $0 no_references
+set.int64 $1 16
+syscall 2 $0 0x00F0 0x0001
+ret $0
 
 ; Adds what 0x0100:4 returns until that is 0. The function may suspend the CPU.
 .coroutine:

@@ -64,6 +64,16 @@ public class ObjectTests
         Assert.Equal(0, cpu.Call<int>("has_gc"));
         vm.EnableGC();
         Assert.Equal(1, cpu.Call<int>("has_gc"));
+        cpu.ResetGCStack();
+        ulong o = cpu.Call<ulong>("new_object");
+        uint h = vm.NewHandle(o);
+        cpu.CollectGarbage();
+        Assert.Equal((o, 1ul, 16ul), (vm.GetHandleTarget(h), vm.GCObjects, vm.GCBytes));
+        Assert.True(vm.GCCollections >= 1);
+        vm.FreeHandle(h);
+        Fails(SevmStatus.InvalidArgument, "not a handle", () => vm.FreeHandle(h));
+        cpu.CollectGarbage();
+        Assert.Equal((0ul, 0ul, 0u), (vm.GetHandleTarget(h), vm.GCObjects, cpu.GetSize(o)));
     }
 
     [Fact]

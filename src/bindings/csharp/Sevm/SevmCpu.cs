@@ -217,6 +217,12 @@ public sealed unsafe class SevmCpu : IDisposable
 
     public void Free(ulong pointer) => Check(NativeMethods.SEVM_FreeMem(handle, pointer));
 
+    /// <summary>Releases the objects of the garbage collector that nothing refers to.</summary>
+    public void CollectGarbage() => Check(NativeMethods.SEVM_CollectGarbage(handle));
+
+    /// <summary>For a CPU that is used again after an error: drops what the functions that did not return refer to.</summary>
+    public void ResetGCStack() => Check(NativeMethods.SEVM_ResetGCStack(handle));
+
     /// <summary>The size of the whole block that contains the address, 0 if there is none.</summary>
     public uint GetSize(ulong pointer) => NativeMethods.SEVM_GetMemSize(handle, pointer);
 

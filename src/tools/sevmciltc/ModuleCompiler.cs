@@ -33,10 +33,8 @@ public sealed class ModuleCompiler
     private readonly Queue<MethodDefinition> queue = new();
     private TypeDefinition? runtime;
 
-    /// <summary>Whether sevmgc releases the objects.</summary>
+    /// <summary>Whether the garbage collector of the VM releases the objects.</summary>
     public bool Collected { get; init; }
-    /// <summary>The collector is that of the VM, which finds references in registers by itself.</summary>
-    public bool Native { get; init; }
     /// <summary>Collects at every allocation, to find errors.</summary>
     public bool Stress { get; init; }
 
@@ -85,7 +83,7 @@ public sealed class ModuleCompiler
         if (entry == null && diagnostics.Errors.Count == 0 && exports.Count == 0 && fields.Count == 0)
             diagnostics.Add(Codes.Input, "there is nothing to translate: no Main, no [SevmEntry] and no [SevmExport]");
 
-        if (Native)
+        if (Collected)
             Function(Runtime("NoCollector")); /* for the code that ShadowStack adds */
         while (queue.TryDequeue(out MethodDefinition? m))
         {
@@ -105,15 +103,9 @@ public sealed class ModuleCompiler
             FillVTable(type, symbol);
         if (Collected)
         {
-            try
-            {
-                new ShadowStack(this, functions).Protect();
-            }
-            catch (CilException e)
-            {
-                diagnostics.Add(e.Code, e.Message);
-                return null;
-            }
+            var stack = new ShadowStack(this);
+            foreach (var (_, code) in functions)
+                stack.Protect(code);
         }
         return Finish();
     }
@@ -246,16 +238,7 @@ public sealed class ModuleCompiler
     public int Import(CustomAttribute import, string member, SymbolType type)
     {
         string library = import.Argument(0) ?? throw new CilException(Codes.Interop, "[SevmImport] needs a library");
-        return ImportFrom(library, import.Argument(1) ?? member, type);
-    }
-
-    /* ---- Garbage collector -------------------------------------------------- */
-
-    private static readonly string[] quiet = ["gc_free", "gc_attach", "gc_add_roots", "gc_configure", "gc_info"];
-
-    private int ImportFrom(string library, string name, SymbolType type)
-    {
-        string key = $"{type} {library} {name}";
+        string name = import.Argument(1) ?? member, key = $"{type} {library} {name}";
         if (named.TryGetValue(key, out int symbol))
             return symbol;
         int from = Library(library);
@@ -264,17 +247,15 @@ public sealed class ModuleCompiler
         return named[key] = symbol;
     }
 
-    public const ushort NativeCollector = 0x00F0;
+    /* ---- Garbage collector -------------------------------------------------- */
+
+    public const ushort CollectorNamespace = 0x00F0;
     private static readonly string[] collector = ["", "gc_alloc", "gc_realloc", "gc_free", "gc_collect", "gc_attach", "gc_detach", "gc_reset",
         "gc_add_roots", "gc_handle_new", "gc_handle_get", "gc_handle_free", "gc_configure", "gc_info"];
 
-    /// <summary>Calls a function of sevmgc, or the same one inside the VM.</summary>
-    public Instruction Collector(string name, byte count, byte result) => Native
-        ? Instruction.Syscall(count, result, NativeCollector, (ushort)Array.IndexOf(collector, name))
-        : Instruction.CallSym(count, result, (uint)ImportFrom("sevmgc", name, SymbolType.Function));
-
-    public bool NeverCollects(int symbol) =>
-        quiet.Any(name => named.TryGetValue($"{SymbolType.Function} sevmgc {name}", out int s) && s == symbol);
+    /// <summary>Calls a function of the collector.</summary>
+    public Instruction Collector(string name, byte count, byte result) =>
+        Instruction.Syscall(count, result, CollectorNamespace, (ushort)Array.IndexOf(collector, name));
 
     /// <summary>Tells the collector where the references are.</summary>
     public int Layout(IReadOnlyCollection<int> fixedOffsets, int fixedSize, IReadOnlyCollection<int> elementOffsets, int stride)
@@ -292,24 +273,12 @@ public sealed class ModuleCompiler
     /// <summary>Tells the collector about the static fields.</summary>
     private void AddRoots(Code code)
     {
-        void Configure(ulong option)
-        {
-            code.Emit(Instruction.Set(0, option));
-            code.Emit(Instruction.Set(1, 1));
-            code.EmitCall(Collector("gc_configure", 2, 18), true);
-        }
-        if (Native)
-        {
-            Configure(5); /* registers are roots */
-            int able = code.NewLabel();
-            code.JumpIf(18, false, able);
-            code.EmitCall(Instruction.CallSym(0, 18, (uint)Function(Runtime("NoCollector"))), true);
-            code.Mark(able);
-        }
-        else
-            ImportFrom("sevmgc", "gc_abi_1", SymbolType.Global);
         if (Stress)
-            Configure(4);
+        {
+            code.Emit(Instruction.Set(0, 4));
+            code.Emit(Instruction.Set(1, 1));
+            code.Emit(Collector("gc_configure", 2, 18));
+        }
         var known = fields.Values.Where(f => f.Field.Attribute("ReadOnly") == null && Types.References(f.Field.FieldType).Count > 0)
             .OrderBy(f => file.Symbols[f.Symbol].Offset).ToList();
         if (known.Count == 0)
@@ -318,7 +287,7 @@ public sealed class ModuleCompiler
         List<int> offsets = [.. known.SelectMany(f => Types.References(f.Field.FieldType).Select(o => (int)(file.Symbols[f.Symbol].Offset - start) + o))];
         code.Emit(Instruction.LoadSym(0, (uint)known[0].Symbol));
         code.Emit(Instruction.LoadSym(1, (uint)Layout(offsets, 0, [], 0)));
-        code.EmitCall(Collector("gc_add_roots", 2, 18), true);
+        code.Emit(Collector("gc_add_roots", 2, 18));
     }
 
     /* ---- Data ------------------------------------------------------------- */
@@ -497,9 +466,9 @@ public sealed class ModuleCompiler
         if (Collected)
             AddRoots(code);
         foreach (MethodDefinition c in order)
-            code.EmitCall(Instruction.CallSym(0, 18, (uint)methods[c.FullName].Symbol), true);
+            code.Emit(Instruction.CallSym(0, 18, (uint)methods[c.FullName].Symbol));
         code.Mark(done);
-        code.ReturnNothing();
+        code.Emit(Instruction.Ret(0));
         return AddFunction("$module_init", SymbolFlags.Local, code);
     }
 
@@ -533,8 +502,7 @@ public sealed class ModuleCompiler
         /* The arguments are still in their registers after the call without arguments. */
         int count = m.Parameters.Count + (Types.Primitive(m.ReturnType) == null ? 1 : 0);
         var code = new Code { IsEntry = true };
-        Array.Fill(code.PointerArguments, true, 0, Math.Min(count, 16)); /* numbers do no harm */
-        code.EmitCall(Instruction.CallSym(0, 16, (uint)init), true);
+        code.Emit(Instruction.CallSym(0, 16, (uint)init));
         code.Emit(Instruction.CallSym((byte)Math.Min(count, 16), 0, (uint)symbol));
         code.Emit(Instruction.Ret(0));
         if (name == s.Name)
@@ -549,7 +517,7 @@ public sealed class ModuleCompiler
     {
         var code = new Code { IsEntry = true };
         if (init >= 0)
-            code.EmitCall(Instruction.CallSym(0, 16, (uint)init), true);
+            code.Emit(Instruction.CallSym(0, 16, (uint)init));
         if (entry.Parameters.Count > 0)
             code.Emit(Instruction.CallSym(0, 0, (uint)Function(UrtRuntime("Arguments", "the arguments of Main"))));
         code.Emit(Instruction.CallSym((byte)entry.Parameters.Count, 0, (uint)methods[entry.FullName].Symbol));

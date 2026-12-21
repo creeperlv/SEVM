@@ -20,15 +20,10 @@ public sealed partial class MethodCompiler
         return module.Function(m);
     }
 
-    /* References in the block for more than 16 arguments. Nobody sees them there before the callee has read them. */
-    private List<int> overflow = [];
-
-    private static bool IsNumber(TypeReference type) => Types.Primitive(type) != DType.MemPtr;
-
-    /// <summary>Fills r0 to r15. Returns the argument count of the instruction.</summary>
+    /// <summary>Fills r0 to r15. References in the block for more arguments also stay in their registers during the call,
+    /// because the collector does not look into the block. Returns the argument count of the instruction.</summary>
     private int PlaceArguments(List<Operand> operands)
     {
-        overflow = [];
         int direct = operands.Count > 16 ? 15 : operands.Count;
         for (int i = 0; i < direct; i++)
             Place(operands[i], i, i);
@@ -39,8 +34,6 @@ public sealed partial class MethodCompiler
         for (int i = 15; i < operands.Count; i++)
         {
             int from = Place(operands[i], -1, S1);
-            if (operands[i].Value is { Kind: Kind.Ref } v)
-                overflow.Add(v.Reg);
             code.Emit(Ins.Store(DType.UInt64, 15, (byte)from, checked((short)((i - 15) * 8))));
         }
         return 16;
@@ -166,7 +159,7 @@ public sealed partial class MethodCompiler
             int argc = PlaceArguments(operands);
             code.Emit(Ins.Load(DType.MemPtr, 0, S0));
             code.Emit(Ins.Load(DType.MemPtr, S0, S0, checked((short)(slot * 8))));
-            code.EmitCall(Ins.CallPtr((byte)argc, (byte)ResultRegister(m), S0), IsNumber(m.ReturnType), overflow);
+            code.Emit(Ins.CallPtr((byte)argc, (byte)ResultRegister(m), S0));
             FreeOverflow(operands.Count);
         }
         PushResult(m, returned);
@@ -238,7 +231,7 @@ public sealed partial class MethodCompiler
             symbol = module.Function(m);
         }
         int argc = PlaceArguments(operands);
-        code.EmitCall(Ins.CallSym((byte)argc, (byte)ResultRegister(m), (uint)symbol), IsNumber(m.ReturnType), overflow);
+        code.Emit(Ins.CallSym((byte)argc, (byte)ResultRegister(m), (uint)symbol));
         FreeOverflow(operands.Count);
     }
 
@@ -257,12 +250,10 @@ public sealed partial class MethodCompiler
         if (ns == 0)
             throw new CilException(Codes.Interop, $"{Names.Method(m)} uses the syscall namespace 0, which is invalid");
         CheckPrimitives(m);
-        if (Collected && !module.Native && ns == 6 && fn == 1)
-            throw new CilException(Codes.Threads, "a program with the garbage collector can only create threads if it is translated with --gc-native");
         int argc = PlaceArguments(operands);
         DType type = Types.Primitive(m.ReturnType)!.Value;
         int target = type == DType.Void ? S0 : NextHome();
-        code.EmitCall(Ins.Syscall((byte)argc, (byte)target, ns, fn), IsNumber(m.ReturnType), overflow);
+        code.Emit(Ins.Syscall((byte)argc, (byte)target, ns, fn));
         FreeOverflow(operands.Count);
         if (type == DType.Void)
             return;
@@ -317,7 +308,7 @@ public sealed partial class MethodCompiler
                 if (argc > 1)
                     code.Emit(Ins.Mov(1, S1));
                 code.Emit(Ins.Set(1, (ulong)Types.Class(type).Size));
-                code.EmitCall(module.Collector("gc_alloc", 2, 0), false, overflow);
+                code.Emit(module.Collector("gc_alloc", 2, 0));
                 if (argc > 1)
                     code.Emit(Ins.Mov(S1, 1));
             }
@@ -337,7 +328,7 @@ public sealed partial class MethodCompiler
         if (!empty)
         {
             uses.Calls.Add(constructor);
-            code.EmitCall(Ins.CallSym((byte)argc, S0, (uint)module.Function(constructor)), true, overflow);
+            code.Emit(Ins.CallSym((byte)argc, S0, (uint)module.Function(constructor)));
         }
         FreeOverflow(operands.Count);
         if (isStruct)
@@ -368,11 +359,7 @@ public sealed partial class MethodCompiler
         {
             case ("MemPtr", "op_Explicit"):
                 if (m.ReturnType.Is(Types.MemPtr))
-                {
                     Same(values[0], Kind.Ref);
-                    if (Collected)
-                        code.MarkPointer(stack[^1].Reg);
-                }
                 else
                     Same(values[0], Kind.I8);
                 return;
@@ -388,7 +375,7 @@ public sealed partial class MethodCompiler
                 byte size = Arg(0);
                 Move(size, 1);
                 code.Emit(Ins.LoadSym(0, (uint)module.Layout([], 0, [], 0)));
-                code.EmitCall(module.Collector("gc_alloc", 2, (byte)home), false);
+                code.Emit(module.Collector("gc_alloc", 2, (byte)home));
                 break;
             }
             case ("Memory", "AllocData"):
@@ -401,7 +388,7 @@ public sealed partial class MethodCompiler
                 byte size = Arg(0), layout = Arg(1);
                 Move(layout, 0);
                 Move(size, 1);
-                code.EmitCall(module.Collector("gc_alloc", 2, (byte)home), false);
+                code.Emit(module.Collector("gc_alloc", 2, (byte)home));
                 break;
             }
             case ("Memory", "Realloc") when Collected:
@@ -409,22 +396,22 @@ public sealed partial class MethodCompiler
                 byte block = Arg(0), size = Arg(1);
                 Move(block, 0);
                 Move(size, 1);
-                code.EmitCall(module.Collector("gc_realloc", 2, (byte)home), false, [block]);
+                code.Emit(module.Collector("gc_realloc", 2, (byte)home));
                 break;
             }
             case ("Memory", "Free") when Collected:
                 Move(Object(0), 0);
-                code.EmitCall(module.Collector("gc_free", 1, S0), true);
+                code.Emit(module.Collector("gc_free", 1, S0));
                 return;
             case ("GC", "Collect"):
                 if (Collected)
-                    code.EmitCall(module.Collector("gc_collect", 0, S0), true);
+                    code.Emit(module.Collector("gc_collect", 0, S0));
                 return;
             case ("GC", "Info"):
                 if (Collected)
                 {
                     Move(Arg(0), 0);
-                    code.EmitCall(module.Collector("gc_info", 1, (byte)home), true);
+                    code.Emit(module.Collector("gc_info", 1, (byte)home));
                 }
                 else
                     code.Emit(Ins.Set(home, 0));

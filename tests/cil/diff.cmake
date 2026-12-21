@@ -1,5 +1,4 @@
 # cmake -DDOTNET= -DNET= -DURT= -DSEVM= -DDIR= -P diff.cmake
-# Another directory with modules can be given as -DMODULES=, another option of sevm-urt as -DEXTRA=.
 # Runs the same program on .NET and on SEVM and compares what they print.
 file(REMOVE_RECURSE ${DIR})
 file(MAKE_DIRECTORY ${DIR}/net ${DIR}/sevm)
@@ -10,9 +9,6 @@ foreach(side net sevm)
     set(command ${DOTNET} ${NET})
   else()
     set(command ${URT} ${SEVM})
-    if(MODULES)
-      set(command ${URT} --lib-path ${MODULES} ${EXTRA} ${SEVM})
-    endif()
   endif()
   execute_process(COMMAND ${command} one "two words" "" WORKING_DIRECTORY ${DIR}/${side} INPUT_FILE ${DIR}/input.txt
     OUTPUT_FILE ${DIR}/${side}.txt ERROR_VARIABLE error RESULT_VARIABLE result TIMEOUT 120)

@@ -58,8 +58,6 @@ public static class PInvoke
         for (int i = 0; i < count; i++)
         {
             DType t = Types.Primitive(parameters[i])!.Value;
-            if (t == DType.MemPtr && i < 16)
-                code.PointerArguments[i] = true;
             code.Emit(count > 16 && i >= 15 ? Ins.Load(t, 15, (byte)(first + i), (short)((i - 15) * 8)) : Ins.Mov((byte)i, (byte)(first + i)));
         }
 
@@ -105,9 +103,7 @@ public static class PInvoke
             for (int i = 14; i < count; i++)
                 code.Emit(Ins.Store(DType.UInt64, 15, (byte)(first + i), (short)((i - 14) * 8)));
         }
-        /* Native code may call back into the guest. The arguments must survive that. */
-        var references = Enumerable.Range(0, count).Where(i => Types.Primitive(parameters[i]) == DType.MemPtr).Select(i => first + i).ToList();
-        code.EmitCall(Ins.Syscall((byte)(count > 14 ? 16 : count + 1), scratch, Namespace, Invoke), true, references);
+        code.Emit(Ins.Syscall((byte)(count > 14 ? 16 : count + 1), scratch, Namespace, Invoke));
         if (count > 14)
             code.Emit(Ins.Free(15));
         if (result.IsInteger() && result.Size() < 8)

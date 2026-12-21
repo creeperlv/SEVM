@@ -5,7 +5,6 @@
   <Project Path="src/tools/Sevm.Net.Standard/Sevm.Net.Standard.csproj" />
   <Project Path="src/tools/sevmciltcore/sevmciltcore.csproj" />
   <Project Path="src/tools/sevmciltc/sevmciltc.csproj" />
-  <Project Path="src/tools/sevmgc/sevmgc.csproj" />
   <Project Path="src/tools/Sevm.Sdk/Sevm.Sdk.csproj" />
   <Project Path="tests/asm/Sevm.Asm.Tests/Sevm.Asm.Tests.csproj" />
   <Project Path="tests/cil/Sevm.Cil.Tests/Sevm.Cil.Tests.csproj" />

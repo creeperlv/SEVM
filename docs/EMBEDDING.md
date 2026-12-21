@@ -141,13 +141,35 @@ vm.SetSyscall(0x0001, 2, call => throw new SevmException(SevmStatus.Trap,
     call.Cpu.ReadText(call.Argument<ulong>(0), call.Argument<int>(1))));
 ```
 
+### With the garbage collector
+
+A C# program that was translated with `SevmGarbageCollector` needs a host that turns the collector on, before any call: `SEVM_EnableGC` in C, `vm.enable_gc()` in C++, `vm.EnableGC()` in C#.
+
+- **Keep an object** for later with a handle. Without one, the next call into the guest can release it.
+- **After a call that failed**, reset the CPU before you use it again.
+
+```cpp
+std::uint32_t list = vm.new_handle(cpu.call<sevm::Ptr>("create_list").value()).value();
+if (!cpu.call("add", vm.handle_target(list), 5))
+    cpu.reset_gc_stack().value();
+vm.free_handle(list).value();
+```
+
+```csharp
+uint list = vm.NewHandle(cpu.Call<ulong>("create_list"));
+cpu.Call("add", vm.GetHandleTarget(list), 5);
+vm.FreeHandle(list);
+```
+
+All functions are in [GarbageCollector.md](Tools/GarbageCollector.md#hosts).
+
 ## Threads
 
 By default, only one thread at a time may use a VM. Turn on thread support to run several CPUs at once: the mutex hooks of `SEVM_Config` in C, `Config::threads` in C++, `SevmConfig.MultiThreaded` in C#. One CPU still belongs to one thread at a time.
 
 A host function that blocks should enter a blocking section (`SEVM_EnterBlocking`, `cpu.enter_blocking()`, `cpu.EnterBlocking()`). Otherwise, memory that other CPUs release stays allocated until it returns. Inside the section, use only pinned memory.
 
-With the [native collector](Tools/SEVMGC.md#stopping-threads), a collection also waits for every host function outside of such a section. A host function that runs *another* CPU of the VM on its thread must therefore enter one first. In C, also set `mutex_wait` and `mutex_wake`, a condition variable for the same mutex, so that waiting threads sleep. The bindings do this.
+With the [garbage collector](Tools/GarbageCollector.md#threads), a collection also waits for every host function outside of such a section. A host function that runs *another* CPU of the VM on its thread must therefore enter one first. In C, also set `mutex_wait` and `mutex_wake`, a condition variable for the same mutex, so that waiting threads sleep. The bindings do this.
 
 ## Running untrusted modules
 

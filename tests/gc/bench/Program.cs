@@ -1,7 +1,6 @@
 // Cost of objects in C#, with and without the collector. Not a test.
 //   sevm-urt gc_bench.sevm
-//   sevm-urt gc_bench_native.sevm
-//   sevm-urt --lib-path <directory of sevmgc.sevm> gc_bench_gc.sevm
+//   sevm-urt gc_bench_gc.sevm
 using System;
 using Sevm.Net.Standard.Posix;
 
@@ -36,7 +35,7 @@ public static class Program
         return n;
     }
 
-    /* A method of its own, because the native collector sees the old values in the registers of Main. */
+    /* A method of its own, because the collector sees the old values in the registers of Main. */
     private static void Keep(int count)
     {
         for (int i = 0; i < count; i++)

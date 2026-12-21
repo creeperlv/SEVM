@@ -27,15 +27,13 @@
       <_Library Include="../Sevm.Net.Standard/Sevm.Net.Standard.csproj;../sevmciltcore/sevmciltcore.csproj;../SevmCore/SevmCore.csproj" />
     </ItemGroup>
     <RemoveDir Directories="$(_Translator)" />
-    <MSBuild Projects="../sevmciltc/sevmciltc.csproj;../sevmgc/sevmgc.csproj;@(_Library)" Targets="Restore" Properties="Configuration=Release;MSBuildRestoreSessionId=sevm" />
+    <MSBuild Projects="../sevmciltc/sevmciltc.csproj;@(_Library)" Targets="Restore" Properties="Configuration=Release;MSBuildRestoreSessionId=sevm" />
     <MSBuild Projects="../sevmciltc/sevmciltc.csproj" Targets="Publish"
       Properties="Configuration=Release;UseAppHost=false;PublishDir=$(_Translator)" />
     <MSBuild Projects="@(_Library)" Targets="Build" Properties="Configuration=Release">
       <Output TaskParameter="TargetOutputs" ItemName="_LibraryFile" />
     </MSBuild>
-    <MSBuild Projects="../sevmgc/sevmgc.csproj" Targets="Build" Properties="Configuration=Release" />
     <ItemGroup>
-      <None Include="../sevmgc/bin/Release/netstandard2.0/sevmgc.sevm" Pack="true" PackagePath="tools/" />
       <None Include="$(_Translator)*.dll;$(_Translator)*.json" Pack="true" PackagePath="tools/" />
       <None Include="@(_LibraryFile);@(_LibraryFile->'%(RootDir)%(Directory)%(Filename).pdb')" Pack="true" PackagePath="libraries/" />
     </ItemGroup>

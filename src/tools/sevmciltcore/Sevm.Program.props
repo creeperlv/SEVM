@@ -24,7 +24,6 @@
   <PropertyGroup Condition="'$(SevmLibraries)' == '' and Exists('$(MSBuildThisFileDirectory)../libraries/SevmCore.dll')">
     <SevmLibraries>$(MSBuildThisFileDirectory)../libraries/</SevmLibraries>
     <SevmTranslator Condition="'$(SevmTranslator)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../tools/sevmciltc.dll'))</SevmTranslator>
-    <SevmCollector Condition="'$(SevmCollector)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../tools/sevmgc.sevm'))</SevmCollector>
   </PropertyGroup>
   <ItemGroup Condition="'$(SevmLibraries)' == ''">
     <ProjectReference Include="$(MSBuildThisFileDirectory)../SevmCore/SevmCore.csproj" />

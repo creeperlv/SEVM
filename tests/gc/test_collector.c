@@ -1,12 +1,10 @@
-/* Uses the functions of sevmgc as a host. Objects, layouts and frames are written into guest memory.
- * With "native" as the last argument, they are those of the collector inside the VM: through sevmgc.sevm,
- * or through a module that has nothing but the syscalls. */
+/* Uses the garbage collector through a module that has nothing but its syscalls. Objects, layouts and
+ * frames are written into guest memory. */
 #include "sevm_build.h"
 #include "sevm_test.h"
 #include "sevm_threads.h"
 
 static Buf module;
-static int native;
 
 typedef struct {
     SEVM* vm;
@@ -17,7 +15,7 @@ static uint64_t call(SEVMCpu* cpu, const char* name, uint64_t a, uint64_t b)
 {
     char full[64];
     SEVM_Status s;
-    sprintf(full, "sevmgc!%s", name);
+    sprintf(full, "gc!%s", name);
     SEVM_SetRegValue_uint64(cpu, 0, a);
     SEVM_SetRegValue_uint64(cpu, 1, b);
     s = SEVM_Call(cpu, full);
@@ -43,8 +41,7 @@ static Gc start(size_t memory_limit)
     c.struct_size = sizeof c;
     c.memory_limit = memory_limit;
     CHECK_EQ(SEVM_CreateVMEx(&c, &g.vm), SEVM_OK);
-    if (native)
-        CHECK_EQ(SEVM_EnableGC(g.vm), SEVM_OK);
+    CHECK_EQ(SEVM_EnableGC(g.vm), SEVM_OK);
     CHECK_EQ(SEVM_LoadModule(g.vm, module.p, module.n, NULL), SEVM_OK);
     CHECK_EQ(SEVM_PrepareCall(g.vm, &g.cpu), SEVM_OK);
     return g;
@@ -189,7 +186,7 @@ static void long_list(void)
     uint32_t alloc_symbol, loop;
     enum { COUNT = 1000000 };
     m.name = "list";
-    alloc_symbol = mod_symbol(&m, "sevmgc", SEVM_SYM_LIBRARY, 0, SEVM_NO_INDEX, 0, 0);
+    alloc_symbol = mod_symbol(&m, "gc", SEVM_SYM_LIBRARY, 0, SEVM_NO_INDEX, 0, 0);
     alloc_symbol = mod_symbol(&m, "gc_alloc", SEVM_SYM_FUNCTION, SEVM_SYM_FLAG_IMPORT, alloc_symbol, 0, 0);
     mod_func(&m, "build"); /* layout, root, count: every object points to the one before */
     op(&m, SEVM_OP_MOV, 0, 16, 0, 0, 0);
@@ -367,13 +364,13 @@ static void limits(void)
     SEVM_DestroyVM(g.vm);
 }
 
-/* ---- Only for the collector inside the VM: guests that break the rules ---- */
+/* ---- Guests that break the rules ---- */
 
 /* Expects a trap whose message contains `text`. The CPU can be used again. */
 static void traps(SEVMCpu* cpu, const char* name, uint64_t a, uint64_t b, const char* text)
 {
     char full[64];
-    sprintf(full, "sevmgc!%s", name);
+    sprintf(full, "gc!%s", name);
     SEVM_SetRegValue_uint64(cpu, 0, a);
     SEVM_SetRegValue_uint64(cpu, 1, b);
     CHECK(SEVM_Call(cpu, full) > SEVM_HALTED);
@@ -551,7 +548,7 @@ static void bad_handles(void)
     g = start(300000);
     for (i = 0; i < 100000; i++) {
         SEVM_SetRegValue_uint64(g.cpu, 0, 0);
-        if (SEVM_Call(g.cpu, "sevmgc!gc_handle_new") != SEVM_OK)
+        if (SEVM_Call(g.cpu, "gc!gc_handle_new") != SEVM_OK)
             break;
     }
     CHECK(i > 1000 && i < 300000 / 16);
@@ -611,11 +608,11 @@ static void registers(void)
     uint32_t library, alloc_symbol, collect_symbol;
     size_t i;
     uint64_t nested = 0, collect_address;
-    int on, way;
+    int way;
     CHECK_EQ(SEVM_SetSyscall(g.vm, 0x100, 1, host_wait, &nested), SEVM_OK);
-    CHECK_EQ(SEVM_FindSymbol(g.vm, "sevmgc!gc_collect", &collect_address), SEVM_OK);
+    CHECK_EQ(SEVM_FindSymbol(g.vm, "gc!gc_collect", &collect_address), SEVM_OK);
     m.name = "holder";
-    library = mod_symbol(&m, "sevmgc", SEVM_SYM_LIBRARY, 0, SEVM_NO_INDEX, 0, 0);
+    library = mod_symbol(&m, "gc", SEVM_SYM_LIBRARY, 0, SEVM_NO_INDEX, 0, 0);
     alloc_symbol = mod_symbol(&m, "gc_alloc", SEVM_SYM_FUNCTION, SEVM_SYM_FLAG_IMPORT, library, 0, 0);
     collect_symbol = mod_symbol(&m, "gc_collect", SEVM_SYM_FUNCTION, SEVM_SYM_FLAG_IMPORT, library, 0, 0);
     mod_func(&m, "hold"); /* layout, shift, add, or, whether to call the host, root: writes the number of the object to the root */
@@ -641,30 +638,27 @@ static void registers(void)
     CHECK_EQ(mod_load(g.vm, &m, NULL), SEVM_OK);
     h.vm = g.vm;
     CHECK_EQ(SEVM_PrepareCall(g.vm, &h.cpu), SEVM_OK);
-    for (on = 0; on < 2; on++) {
-        CHECK_EQ(call(g.cpu, "gc_configure", 5, (uint64_t)on), 1);
-        for (way = 0; way < 3; way++) { /* collects itself; yields; a function that the host calls collects */
-            int yields = way == 1;
-            nested = way == 2 ? collect_address : 0;
-            for (i = 0; i < sizeof ways / sizeof *ways; i++) {
-                SEVM_SetRegValue_uint64(h.cpu, 0, node);
-                SEVM_SetRegValue_uint64(h.cpu, 1, ways[i].shift);
-                SEVM_SetRegValue_uint64(h.cpu, 2, ways[i].add);
-                SEVM_SetRegValue_uint64(h.cpu, 3, ways[i].or_);
-                SEVM_SetRegValue_uint64(h.cpu, 4, (uint64_t)(way != 0));
-                SEVM_SetRegValue_uint64(h.cpu, 5, r);
-                CHECK_EQ(SEVM_CallCoroutine(h.cpu, "hold"), yields ? SEVM_YIELDED : SEVM_OK);
-                p = rd(&g, r) << 32;
-                CHECK(p != 0);
-                if (yields)
-                    collect(&g); /* on another CPU */
-                CHECK_EQ(alive(&g, p), on && ways[i].survives);
-                if (yields)
-                    CHECK_EQ(SEVM_Run(h.cpu, 0), SEVM_HALTED);
-                SEVM_SetRegValue_uint64(h.cpu, 0, p); /* registers of the host do not count */
-                collect(&g);
-                CHECK_EQ(objects(&g), 0);
-            }
+    for (way = 0; way < 3; way++) { /* collects itself; yields; a function that the host calls collects */
+        int yields = way == 1;
+        nested = way == 2 ? collect_address : 0;
+        for (i = 0; i < sizeof ways / sizeof *ways; i++) {
+            SEVM_SetRegValue_uint64(h.cpu, 0, node);
+            SEVM_SetRegValue_uint64(h.cpu, 1, ways[i].shift);
+            SEVM_SetRegValue_uint64(h.cpu, 2, ways[i].add);
+            SEVM_SetRegValue_uint64(h.cpu, 3, ways[i].or_);
+            SEVM_SetRegValue_uint64(h.cpu, 4, (uint64_t)(way != 0));
+            SEVM_SetRegValue_uint64(h.cpu, 5, r);
+            CHECK_EQ(SEVM_CallCoroutine(h.cpu, "hold"), yields ? SEVM_YIELDED : SEVM_OK);
+            p = rd(&g, r) << 32;
+            CHECK(p != 0);
+            if (yields)
+                collect(&g); /* on another CPU */
+            CHECK_EQ(alive(&g, p), ways[i].survives);
+            if (yields)
+                CHECK_EQ(SEVM_Run(h.cpu, 0), SEVM_HALTED);
+            SEVM_SetRegValue_uint64(h.cpu, 0, p); /* registers of the host do not count */
+            collect(&g);
+            CHECK_EQ(objects(&g), 0);
         }
     }
     mod_free(&m);
@@ -692,20 +686,20 @@ static void misuse(void* arg)
     int i;
     for (i = 0; i < 300; i++) {
         uint64_t p, h, stack;
-        try_call(w, "sevmgc!gc_attach", 0, 0);
-        p = try_call(w, "sevmgc!gc_alloc", w->layout, 40);
-        h = try_call(w, "sevmgc!gc_handle_new", p, 0);
+        try_call(w, "gc!gc_attach", 0, 0);
+        p = try_call(w, "gc!gc_alloc", w->layout, 40);
+        h = try_call(w, "gc!gc_handle_new", p, 0);
         if (i % 8 == 0)
-            try_call(w, "sevmgc!gc_collect", 0, 0);
-        try_call(w, "sevmgc!gc_realloc", p, 80);
+            try_call(w, "gc!gc_collect", 0, 0);
+        try_call(w, "gc!gc_realloc", p, 80);
         stack = SEVM_GetMemValue_uint64(w->cpu, CELL);
-        try_call(w, "sevmgc!gc_handle_get", h, 0);
-        try_call(w, i % 2 ? "sevmgc!gc_handle_free" : "sevmgc!gc_free", i % 2 ? h : p, 0);
-        try_call(w, "sevmgc!gc_info", 1, 0);
+        try_call(w, "gc!gc_handle_get", h, 0);
+        try_call(w, i % 2 ? "gc!gc_handle_free" : "gc!gc_free", i % 2 ? h : p, 0);
+        try_call(w, "gc!gc_info", 1, 0);
         if (i % 16 == 0)
-            try_call(w, "sevmgc!gc_free", stack, 0); /* its own shadow stack */
+            try_call(w, "gc!gc_free", stack, 0); /* its own shadow stack */
         if (i % 4 == 0)
-            try_call(w, "sevmgc!gc_detach", 0, 0);
+            try_call(w, "gc!gc_detach", 0, 0);
     }
 }
 
@@ -861,7 +855,7 @@ static void stopping(void)
         op_ret(&m, 22);
         CHECK_EQ(mod_load(g.vm, &m, NULL), SEVM_OK);
 
-        CHECK_EQ(call(g.cpu, "gc_configure", 5, 1), 1);
+        CHECK_EQ(call(g.cpu, "gc_configure", 5, 1), 0); /* no such option */
         CHECK_EQ(call(g.cpu, "gc_configure", 4, (uint64_t)stress), 1);
         CHECK_EQ(call(g.cpu, "gc_configure", 2, 3000), 1);
         for (i = 0; i <= THREADS; i++) {
@@ -884,8 +878,12 @@ static void stopping(void)
         }
         for (i = 0; i < THREADS; i++)
             t[i] = thread_create(work, &jobs[i]);
-        for (i = 0; i < 20; i++)
+        for (i = 0; i < 20; i++) { /* from the guest, and from the host while its CPU is idle */
+            uint32_t h = SEVM_NewGCHandle(g.vm, jobs[0].layout);
             collect(&g);
+            CHECK_EQ(SEVM_CollectGarbage(g.cpu), SEVM_OK);
+            CHECK_EQ(SEVM_FreeGCHandle(g.vm, h), SEVM_OK);
+        }
         for (i = 0; i < THREADS; i++)
             thread_join(t[i]);
         collect(&g);
@@ -905,8 +903,7 @@ static void stopping(void)
     }
 }
 
-/* A module with the names of sevmgc that has nothing but the syscalls. */
-static void forwarding_module(void)
+static void make_module(void)
 {
     static const struct {
         const char* name;
@@ -921,7 +918,7 @@ static void forwarding_module(void)
     };
     Mod m = { 0 };
     size_t i;
-    m.name = "sevmgc";
+    m.name = "gc";
     for (i = 0; i < sizeof all / sizeof *all; i++) {
         mod_func(&m, all[i].name);
         op_sys(&m, all[i].arguments, 0, SEVM_GC_NAMESPACE, all[i].function);
@@ -931,40 +928,81 @@ static void forwarding_module(void)
     mod_free(&m);
 }
 
-int main(int argc, char** argv)
+/* The functions of the host for the same things. */
+static void from_the_host(void)
 {
-    char chunk[4096];
-    size_t n;
-    FILE* f;
-    if (argc != 2 && argc != 3)
-        return 2;
-    native = !strcmp(argv[argc - 1], "native");
-    if (argc == 2 && native) {
-        forwarding_module();
-    } else {
-        if (!(f = fopen(argv[1], "rb")))
-            return 2;
-        while ((n = fread(chunk, 1, sizeof chunk, f)) > 0)
-            buf_put(&module, chunk, n);
-        fclose(f);
-    }
+    static const int words[] = { 8, -1 };
+    Gc g = start(0);
+    uint64_t leaf = layout(&g, 0, 0, none, none), a, b, s, r;
+    uint32_t h;
+    a = alloc(&g, leaf, 10);
+    b = alloc(&g, leaf, 20);
+    h = SEVM_NewGCHandle(g.vm, a);
+    CHECK(h != 0);
+    CHECK_EQ(SEVM_GetGCHandle(g.vm, h), a);
+    CHECK_EQ(call(g.cpu, "gc_handle_get", h, 0), a); /* the same as that of the guest */
+    CHECK_EQ(SEVM_CollectGarbage(g.cpu), SEVM_OK);
+    CHECK(alive(&g, a) && !alive(&g, b));
+    CHECK_EQ(SEVM_GetGCInfo(g.vm, SEVM_GC_INFO_OBJECTS), 1);
+    CHECK_EQ(SEVM_GetGCInfo(g.vm, SEVM_GC_INFO_BYTES), 10);
+    CHECK_EQ(SEVM_GetGCInfo(g.vm, SEVM_GC_INFO_COLLECTIONS), call(g.cpu, "gc_info", 3, 0));
+    CHECK_EQ(SEVM_GetGCInfo(g.vm, 4), 0);
+    CHECK_EQ(call(g.cpu, "gc_info", UINT64_C(0x100000001), 0), 0);
+    CHECK_EQ(SEVM_FreeGCHandle(g.vm, h), SEVM_OK);
+    CHECK_EQ(SEVM_FreeGCHandle(g.vm, h), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_FreeGCHandle(g.vm, 0), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_GetGCHandle(g.vm, h), 0);
+
+    /* a frame that a function left behind */
+    CHECK_EQ(SEVM_ResetGCStack(g.cpu), SEVM_OK); /* nothing to do yet */
+    call(g.cpu, "gc_attach", 0, 0);
+    s = rd(&g, CELL);
+    wr(&g, s + 8, layout(&g, 16, 0, words, none));
+    wr(&g, s + 16, a);
+    wr(&g, s, s + 24);
+    CHECK_EQ(SEVM_CollectGarbage(g.cpu), SEVM_OK);
+    CHECK(alive(&g, a));
+    CHECK_EQ(SEVM_ResetGCStack(g.cpu), SEVM_OK);
+    CHECK_EQ(SEVM_CollectGarbage(g.cpu), SEVM_OK);
+    CHECK(!alive(&g, a));
+
+    r = root(&g);
+    CHECK_EQ(SEVM_FreeMem(g.cpu, r), SEVM_OK);
+    CHECK_EQ(SEVM_CollectGarbage(g.cpu), SEVM_ERR_TRAP);
+    CHECK(strstr(SEVM_GetLastErrorCPU(g.cpu), "static data is gone") != NULL);
+    CHECK_EQ(SEVM_CollectGarbage(NULL), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_ResetGCStack(NULL), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_NewGCHandle(NULL, 1), 0);
+    CHECK_EQ(SEVM_GetGCHandle(NULL, 1), 0);
+    CHECK_EQ(SEVM_FreeGCHandle(NULL, 1), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_GetGCInfo(NULL, 1), 0);
+    SEVM_DestroyVM(g.vm);
+
+    CHECK_EQ(SEVM_CreateVM(&g.vm), SEVM_OK); /* without the collector */
+    CHECK_EQ(SEVM_PrepareCall(g.vm, &g.cpu), SEVM_OK);
+    CHECK_EQ(SEVM_CollectGarbage(g.cpu), SEVM_ERR_INVALID_ARGUMENT);
+    SEVM_DestroyVM(g.vm);
+}
+
+int main(void)
+{
+    make_module();
     RUN(cycles_and_trees);
     RUN(arrays_and_tagged_words);
     RUN(other_memory);
     RUN(long_list);
     RUN(shadow_stacks);
     RUN(handles);
+    RUN(from_the_host);
     RUN(limits);
-    if (native) {
-        RUN(bad_layouts);
-        RUN(bad_addresses);
-        RUN(bad_shadow_stacks);
-        RUN(bad_handles);
-        RUN(wrong_calls);
-        RUN(registers);
-        RUN(several_threads);
-        RUN(stopping);
-    }
+    RUN(bad_layouts);
+    RUN(bad_addresses);
+    RUN(bad_shadow_stacks);
+    RUN(bad_handles);
+    RUN(wrong_calls);
+    RUN(registers);
+    RUN(several_threads);
+    RUN(stopping);
     buf_free(&module);
     return TEST_RESULT();
 }

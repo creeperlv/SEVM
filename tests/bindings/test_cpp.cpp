@@ -311,6 +311,16 @@ static void stack_size()
     CHECK(vm.cpu(100).value().size(stack) == 100);
 }
 
+#ifdef SEVM_NO_GC
+static void no_garbage_collector()
+{
+    Vm vm = new_vm({});
+    Cpu cpu = vm.cpu().value();
+    CHECK_ERROR(vm.enable_gc(), Status::InvalidArgument, "without the garbage collector");
+    CHECK_EQ(cpu.call<int>("has_gc").value(), 0);
+    CHECK(!cpu.collect().ok() && !cpu.reset_gc_stack().ok() && !vm.new_handle(1).ok());
+}
+#else
 static void garbage_collector()
 {
     Vm vm = new_vm({});
@@ -318,6 +328,16 @@ static void garbage_collector()
     CHECK_EQ(cpu.call<int>("has_gc").value(), 0);
     CHECK_OK(vm.enable_gc());
     CHECK_EQ(cpu.call<int>("has_gc").value(), 1);
+    CHECK_OK(cpu.reset_gc_stack());
+    const Ptr object = cpu.call<Ptr>("new_object").value();
+    const std::uint32_t handle = vm.new_handle(object).value();
+    CHECK(vm.handle_target(handle) == object);
+    CHECK_OK(cpu.collect());
+    CHECK(vm.gc_objects() == 1 && vm.gc_bytes() == 16 && vm.gc_collections() >= 1);
+    CHECK_OK(vm.free_handle(handle));
+    CHECK(!vm.free_handle(handle).ok() && vm.handle_target(handle) == 0);
+    CHECK_OK(cpu.collect());
+    CHECK(vm.gc_objects() == 0 && cpu.size(object) == 0);
 }
 
 static void garbage_collector_with_threads()
@@ -337,6 +357,7 @@ static void garbage_collector_with_threads()
         t.join();
     CHECK_EQ(wrong.load(), 0);
 }
+#endif
 
 static void memory_limit()
 {
@@ -398,8 +419,12 @@ int main(int argc, char** argv)
     RUN(modules);
     RUN(lifetimes);
     RUN(stack_size);
+#ifdef SEVM_NO_GC
+    RUN(no_garbage_collector);
+#else
     RUN(garbage_collector);
     RUN(garbage_collector_with_threads);
+#endif
     RUN(memory_limit);
     RUN(threads);
     return TEST_RESULT();

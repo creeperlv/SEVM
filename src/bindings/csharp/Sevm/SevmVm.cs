@@ -303,6 +303,31 @@ public sealed unsafe class SevmVm : IDisposable
     /// </summary>
     public void EnableGC() => Check(NativeMethods.SEVM_EnableGC(handle));
 
+    /// <summary>Keeps an object of the garbage collector alive for the host, until <see cref="FreeHandle"/>.</summary>
+    public uint NewHandle(ulong pointer)
+    {
+        uint h = NativeMethods.SEVM_NewGCHandle(handle, pointer);
+        return h != 0 ? h : throw new SevmException(SevmStatus.OutOfMemory, "out of memory");
+    }
+
+    /// <summary>The object of a handle, 0 if this is not a handle.</summary>
+    public ulong GetHandleTarget(uint gcHandle) => NativeMethods.SEVM_GetGCHandle(handle, gcHandle);
+
+    public void FreeHandle(uint gcHandle)
+    {
+        if (NativeMethods.SEVM_FreeGCHandle(handle, gcHandle) != SevmStatus.Ok)
+            throw new SevmException(SevmStatus.InvalidArgument, "this is not a handle");
+    }
+
+    /// <summary>Bytes in objects that the garbage collector has not released yet.</summary>
+    public ulong GCBytes => NativeMethods.SEVM_GetGCInfo(handle, 1);
+
+    /// <summary>The number of these objects.</summary>
+    public ulong GCObjects => NativeMethods.SEVM_GetGCInfo(handle, 2);
+
+    /// <summary>Collections so far.</summary>
+    public ulong GCCollections => NativeMethods.SEVM_GetGCInfo(handle, 3);
+
     /// <summary>Ends every running call soon, with this exit code. Any thread may call this.</summary>
     public void RequestStop(long exitCode) => NativeMethods.SEVM_RequestStop(handle, exitCode);
 
