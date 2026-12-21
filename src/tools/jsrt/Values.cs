@@ -53,7 +53,8 @@ namespace Js
     }
 
     /// <summary>A symbol. Private names of classes are symbols too.</summary>
-    public class Sym
+    /* An object, so that compiled code can look at the fields of one without a test for symbols. */
+    public class Sym : Obj
     {
         [SevmTagged] public ulong Description;
         public bool IsPrivate;

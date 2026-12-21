@@ -96,6 +96,9 @@ namespace Js
         public int LastAttributes;
         public Shape Child, Sibling;
         public int Children;
+        /* The shape without names. It knows how many slots its objects needed so far. */
+        public Shape Root;
+        public int Space;
 
         private const int MaxShared = 64;
 
@@ -138,6 +141,7 @@ namespace Js
                     s.Table = Table != null && Table.Used == Count ? Table : CopyTable();
                     s.Table.Append(key, attributes);
                     s.Count = Count + 1;
+                    s.Root = Root ?? this;
                     s.LastKey = key;
                     s.LastAttributes = attributes;
                     s.Sibling = Child;

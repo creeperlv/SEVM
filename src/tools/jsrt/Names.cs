@@ -66,9 +66,14 @@ namespace Js
         /// <summary>In an object that is a prototype: the shape of objects without properties that have it.</summary>
         [SevmTagged] public static ulong Root;
 
+        private static Shape symbolShape;
+
         public static ulong NewSymbol(ulong description, bool isPrivate)
         {
+            if (symbolShape == null)
+                symbolShape = new Shape(Rt.Null);
             Sym s = new Sym();
+            s.Shape = symbolShape; /* no object has it, so no cache */
             s.Description = description;
             s.IsPrivate = isPrivate;
             return Rt.Of(s);

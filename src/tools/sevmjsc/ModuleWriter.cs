@@ -84,7 +84,26 @@ public sealed class ModuleWriter(ModuleGraph graph, Options options, Diagnostics
 
     public int CellCount => cells.Count;
     /// <summary>Gives cells back that a first attempt used.</summary>
-    public void DropCells(int count) => cells.RemoveRange(count, cells.Count - count);
+    public void DropCells(int count)
+    {
+        cells.RemoveRange(count, cells.Count - count);
+        Untagged.RemoveWhere(c => c >= count);
+    }
+
+    /// <summary>Cells next to each other, which one symbol reaches. Those that do not hold values are plain bits.</summary>
+    public Cell NewCache(int count, params int[] values)
+    {
+        while (cells.Count / PageSize != (cells.Count + count - 1) / PageSize)
+            cells.Add(0);
+        var first = new Cell(cells.Count);
+        for (int i = 0; i < count; i++)
+        {
+            if (!values.Contains(i))
+                Untagged.Add(cells.Count);
+            cells.Add(0);
+        }
+        return first;
+    }
 
     /// <summary>A symbol from which LOAD and STORE reach the cell.</summary>
     public int Page(Cell cell) => Page(cell.Index / PageSize, cell.IsLiteral);

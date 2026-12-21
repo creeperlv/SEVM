@@ -14,6 +14,8 @@ namespace Js
         [SevmTagged] public ulong Extra;    /* of a bound function: `this`. Of others: what they need */
         public Value[] Bound;               /* arguments of a bound function */
         public Shape Instance;              /* for `new`, as long as the prototype is the one below */
+        public Shape InstanceFrom;          /* with this shape, the prototype is in the slot below. Can be null */
+        public int InstanceSlot;
         [SevmTagged] public ulong InstanceProto;
         public uint Parameters;
         public int Type;
@@ -221,6 +223,8 @@ namespace Js
         private static Shape InstanceShape(ulong newTarget, ulong fallback)
         {
             Fn f = AsFn(newTarget << 32);
+            if (f.InstanceFrom != null && f.Shape == f.InstanceFrom && f.Slots[f.InstanceSlot].V == f.InstanceProto)
+                return f.Instance;
             int at = FindName(f, Names.Prototype);
             ulong proto = at >= 0 ? f.Slots[at].V : Undefined;
             if (at < 0 || proto >> 48 == BlockTag)
@@ -234,6 +238,11 @@ namespace Js
             if (!IsObject(proto))
                 return RootOf(fallback);
             f.InstanceProto = proto;
+            if (at >= 0 && !f.Shape.Owned)
+            {
+                f.InstanceFrom = f.Shape;
+                f.InstanceSlot = at;
+            }
             return f.Instance = RootOf(proto);
         }
 
@@ -248,25 +257,36 @@ namespace Js
             return o;
         }
 
-        /// <summary>`new f(…)`, or `super(…)` with another new.target. The registers are those of a call.</summary>
-        [SevmExport("js_new", Direct = true)]
-        public static ulong New(ulong f, ulong newTarget, uint argc, ulong a0, ulong a1, ulong a2, ulong a3, ulong a4, ulong a5,
-            ulong a6, ulong a7, ulong a8, ulong a9, ulong a10, ulong a11, MemPtr more)
+        /// <summary>The first half of `new f(…)`, or of `super(…)` with another new.target: gives `this` for the call that
+        /// follows. Uninit if the constructor creates the object itself.</summary>
+        [SevmExport("js_new_object", Direct = true)]
+        public static ulong NewInstance(ulong f, ulong newTarget)
         {
             if (!IsConstructor(f))
                 return Throw(TypeError, Display(f) + " is not a constructor");
-            Fn fn = AsFn(f << 32);
             ulong self = Uninit;
-            if ((fn.Type & (FnType.Native | FnType.Derived)) == 0)
+            if ((AsFn(f << 32).Type & (FnType.Native | FnType.Derived)) == 0)
             {
                 Shape s = InstanceShape(newTarget, ObjectProto);
                 if (s == null)
                     return Exception;
                 Obj o = new Obj();
                 o.Shape = s;
+                if (s.Space > 0)
+                    o.Slots = new Value[s.Space];
                 self = Of(o);
             }
             NewTarget = newTarget;
+            return self;
+        }
+
+        public static ulong New(ulong f, ulong newTarget, uint argc, ulong a0, ulong a1, ulong a2, ulong a3, ulong a4, ulong a5,
+            ulong a6, ulong a7, ulong a8, ulong a9, ulong a10, ulong a11, MemPtr more)
+        {
+            ulong self = NewInstance(f, newTarget);
+            if (self == Exception)
+                return self;
+            Fn fn = AsFn(f << 32);
             ulong r;
             if (argc <= 3)
                 r = ((delegate*<ulong, ulong, uint, ulong, ulong, ulong, ulong>)(ulong)fn.Code)(f, self, argc | IsNew, a0, a1, a2);

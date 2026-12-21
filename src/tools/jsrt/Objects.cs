@@ -83,7 +83,7 @@ namespace Js
 
         /// <summary>Changes whenever a property of an object that is the prototype of others comes, goes or gets other
         /// attributes. Caches of inherited properties are valid only as long as it stays.</summary>
-        public static uint Epoch = 1;
+        [SevmExport("js_epoch", Direct = true)] public static uint Epoch = 1;
 
         private static Shape nullRoot;
 
@@ -245,6 +245,8 @@ namespace Js
             if (slots == null || at >= slots.Length)
             {
                 Value[] more = new Value[at < 4 ? 4 : at * 2];
+                Shape root = o.Shape.Root ?? o.Shape;
+                root.Space = Math.Max(root.Space, more.Length);
                 if (at > 0)
                     Memory.Copy(Memory.DataOf(slots), Memory.DataOf(more), (ulong)at * 8);
                 o.Slots = slots = more;
@@ -510,6 +512,10 @@ namespace Js
             return Call1(setter, target, value) == Exception ? Exception : Undefined;
         }
 
+        /* No elements in the prototypes of arrays, which could have setters. */
+        private static bool HasPlainPrototypes() =>
+            ((AsObj(ArrayProto << 32).Flags | AsObj(ObjectProto << 32).Flags) & Flag.IndexNames) == 0 && AsObj(ArrayProto << 32).Shape.Proto == ObjectProto;
+
         private static ulong SetItem(Obj o, uint i, ulong value)
         {
             Value[] items = o.Items;
@@ -520,6 +526,8 @@ namespace Js
                 items[i].V = value;
                 return Undefined;
             }
+            if (o.Shape == arrayRoot && (o.Flags & Flag.IndexNames) == 0 && HasPlainPrototypes())
+                return AddItem(o, i, value);
             for (Obj p = o; ; p = AsObj(p.Shape.Proto << 32))
             {
                 if ((p.Flags & Flag.IndexNames) != 0)

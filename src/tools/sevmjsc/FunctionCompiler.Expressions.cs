@@ -256,7 +256,7 @@ public sealed partial class FunctionCompiler
     private void Global(Identifier id, int t)
     {
         WarnAbout(id);
-        CallChecked("js_get_global", t, id.Name);
+        GetGlobal(id.Name, t);
     }
 
     private void This(Variable v, int t)
@@ -726,14 +726,6 @@ public sealed partial class FunctionCompiler
 
     private static bool IsIndex(string s) => uint.TryParse(s, System.Globalization.NumberStyles.None, null, out uint i) && i != uint.MaxValue && i.ToString() == s;
 
-    private void GetName(int target, string name, int t) => CallChecked("js_get_name", t, target, name);
-
-    private void GetElement(int target, int key, JsType keyType, int t) => CallChecked("js_get", t, target, key);
-
-    private void SetName(int target, string name, int value) => CallChecked("js_set_name", S, target, name, value);
-
-    private void SetElement(int target, int key, JsType keyType, int value) => CallChecked("js_set", S, target, key, value);
-
     private void Member(MemberExpression m, int t)
     {
         if (m.Object is Super)
@@ -995,11 +987,22 @@ public sealed partial class FunctionCompiler
         for (int i = 0; i < values.Count; i++)
             if (values[i].R >= 0)
                 Move(values[i].R, 3 + i);
+        /* An object, or nothing if the constructor creates it itself */
+        int self = Temp(), done = code.NewLabel();
+        CallChecked("js_new_object", self, f, target);
         Move(f.R, 0);
-        Move(target.R, 1);
-        Set(2, (ulong)arguments.Count);
-        code.Emit(Ins.CallSym((byte)(3 + arguments.Count), (byte)t, (uint)module.RuntimeFunction("js_new")));
+        Move(self, 1);
+        Set(2, (ulong)arguments.Count | IsNew);
+        code.Emit(Ins.Math2(Math2Op.Shl, DType.UInt64, (byte)f.R, (byte)Const(32UL), S));
+        code.Emit(Ins.Load(DType.MemPtr, S, S, ObjCode));
+        code.Emit(Ins.CallPtr((byte)(3 + arguments.Count), (byte)t, S));
         Check(t);
+        code.Emit(Ins.Math2(Math2Op.Shr, DType.UInt64, (byte)t, (byte)Const(48UL), S));
+        code.Emit(Ins.Cmp(CmpOp.Eq, DType.UInt64, S, (byte)Const(FirstObject >> 48), S));
+        code.JumpIf(S, done);
+        Move(self, t);
+        code.Mark(done);
+        Free(self);
         foreach (Val v in values.AsEnumerable().Reverse())
             Free(v);
     }
@@ -1060,8 +1063,10 @@ public sealed partial class FunctionCompiler
 
     private void ObjectLiteral(ObjectExpression o, int t)
     {
-        Call("js_object", t);
-        foreach (Node n in o.Properties)
+        int first = LiteralStart(o, t);
+        if (first == 0)
+            Call("js_object", t);
+        foreach (Node n in o.Properties.Skip(first))
         {
             if (n is SpreadElement s)
             {

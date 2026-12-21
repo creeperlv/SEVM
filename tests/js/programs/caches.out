@@ -1,0 +1,37 @@
+1 1 A A 1 1 A A 1 1 A A changed changed changed nearer changed own changed changed other parent changed TypeError 1
+getter 7 6
+TypeError 6
+undefined
+new new
+from setter []
+new
+TypeError new
+TypeError
+new
+9
+1,string,number,boolean,symbol,6,,,TypeError,TypeError,number,
+1,string,number,boolean,symbol,6,,,TypeError,TypeError,number,
+again
+undefined TypeError TypeError TypeError
+2,3,l,0,,4,1,3,,7 TypeError
+true get true set n
+10,20,undefined,40,undefined,undefined,undefined,undefined,20,4,10,undefined,undefined,undefined
+x,y,z,undefined,undefined,undefined,undefined,undefined,y,3,x,undefined,undefined,undefined
+undefined,one,undefined,undefined,undefined,undefined,undefined,undefined,one,undefined,undefined,undefined,undefined,n
+1,2,undefined,undefined,undefined,undefined,undefined,undefined,2,2,1,undefined,undefined,undefined
+undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined
+undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined
+hole hole
+undefined
+w 0,1,2,3,4,-1,0.5,NaN,10000000000,null w TypeError TypeError TypeError
+{ x: 1, y: 2, name: [Function: name], x2: 2, z: 1 } { y: 4, name: [Function: name], x2: 6 } { x: 5, y: 6, name: [Function: name], x2: 10 } name
+{ a: 2, b: 3 } 7 { a: 5, c: 1 } { '0': 2, a: 1, b1: 3 }
+2 199
+Returns { mine: 1 } { other: 2 } Returns { mine: 1 } Returns { mine: 1 } TypeError TypeError
+3 3
+4
+none
+42 42
+43
+getter
+none ReferenceError

@@ -329,7 +329,7 @@ namespace Js
         {
             if (a == b)
                 return true;
-            if (a.Length != b.Length)
+            if (a.Length != b.Length || (a.IsAtom && b.IsAtom))
                 return false;
             a = Flat(a);
             b = Flat(b);

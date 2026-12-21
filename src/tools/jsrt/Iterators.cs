@@ -120,7 +120,27 @@ namespace Js
 
         /// <summary>The next value. Hole at the end, or the exception mark.</summary>
         [SevmExport("js_next", Direct = true)]
-        public static ulong NextValue(ulong iteration) => Next(AsIteration(iteration << 32));
+        public static ulong NextValue(ulong iteration)
+        {
+            Iteration it = AsIteration(iteration << 32);
+            Cursor c = it.Cursor;
+            if (c != null && c.What == Cursor.ArrayValues && c.Target != Undefined)
+            {
+                /* An element of an array that exists */
+                Obj o = AsObj(c.Target << 32);
+                uint i = c.Position;
+                if (o.Kind == Kind.Array && i < o.Length && o.Items != null && i < (uint)o.Items.Length)
+                {
+                    ulong v = o.Items[i].V;
+                    if (v != Hole)
+                    {
+                        c.Position = i + 1;
+                        return v;
+                    }
+                }
+            }
+            return Next(it);
+        }
 
         public static ulong Next(Iteration it)
         {

@@ -83,7 +83,7 @@ namespace Js.Urt
             Function(Global, "clearImmediate", &ClearTimer, 1);
             Set(Global, Text("console"), console);
             ulong performance = NewObject();
-            origin = Now(1);
+            origin = turn = Now(1);
             Function(performance, "now", &PerformanceNow, 0);
             Set(Global, Text("performance"), performance);
         }
@@ -190,6 +190,9 @@ namespace Js.Urt
         /* In the order in which they are due. */
         private static Timer first;
         private static Timer firstImmediate, lastImmediate;
+        /* The time for new timers: when the current turn of the loop began. So the order of timers that start together
+         * depends only on their delay, however slow the machine is. Node.js does the same. */
+        private static long turn;
         private static int lastId;
         private static readonly long[] time = new long[1];
 
@@ -231,7 +234,7 @@ namespace Js.Urt
 
         private static void Schedule(Timer t, long ns)
         {
-            t.Due = Now(1) + ns;
+            t.Due = turn + ns;
             if (first == null || t.Due < first.Due)
             {
                 t.Next = first;
@@ -303,8 +306,8 @@ namespace Js.Urt
             while (first != null || firstImmediate != null)
             {
                 /* All that is due now; what these start waits for the next turn. */
-                long now = Now(1);
-                while (first != null && first.Due <= now)
+                turn = Now(1);
+                while (first != null && first.Due <= turn)
                 {
                     Timer t = first;
                     first = t.Next;

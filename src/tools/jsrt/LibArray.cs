@@ -130,7 +130,9 @@ namespace Js
             ManyMethod(p, "lastIndexOf", &ArrayLastIndexOf, 1);
             Method(p, "map", &ArrayMap, 1);
             Method(p, "pop", &ArrayPop, 0);
-            ManyMethod(p, "push", &ArrayPush, 1);
+            Fn push = NewMany(Atom("push"), (ulong)(delegate*<ulong, ulong, uint, Value[], ulong>)&ArrayPush, 1);
+            push.Code = (MemPtr)(ulong)(delegate*<ulong, ulong, uint, ulong, ulong, ulong, ulong, ulong, ulong, ulong, ulong, ulong, ulong, ulong, ulong, MemPtr, ulong>)&PushEntry;
+            Append(AsObj(p << 32), Atom("push"), Attr.Hidden, Of(push));
             ManyMethod(p, "reduce", &ArrayReduce, 1);
             ManyMethod(p, "reduceRight", &ArrayReduceRight, 1);
             Method(p, "reverse", &ArrayReverse, 0);
@@ -249,6 +251,16 @@ namespace Js
             if (i < 0)
                 i += n;
             return i < 0 || i >= n ? Undefined : At(self, (uint)i);
+        }
+
+        /* One value for a normal array needs no array of arguments. */
+        private static ulong PushEntry(ulong f, ulong self, uint argc, ulong a0, ulong a1, ulong a2, ulong a3, ulong a4, ulong a5,
+            ulong a6, ulong a7, ulong a8, ulong a9, ulong a10, ulong a11, MemPtr more)
+        {
+            if (argc != 1 || !IsPlainArray(self))
+                return ManyEntry(f, self, argc, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, more);
+            Push(AsObj(self << 32), a0);
+            return Of(AsObj(self << 32).Length);
         }
 
         private static ulong ArrayPush(ulong f, ulong self, uint argc, Value[] a)
@@ -725,6 +737,13 @@ namespace Js
             uint n = ArrayLength(self), start = Position(from, n, 0), end = Position(to, n, n);
             if (Pending != Undefined)
                 return Exception;
+            Obj o = AsObj(self << 32);
+            if (IsPlainArray(self) && HasPlainPrototypes() && o.Items != null && end <= (uint)o.Items.Length && end <= o.Length)
+            {
+                for (uint i = start; i < end; i++)
+                    o.Items[i].V = value;
+                return self;
+            }
             for (uint i = start; i < end; i++)
                 if (Set(self, Of(i), value) == Exception)
                     return Exception;

@@ -413,6 +413,14 @@ namespace Js
                         return v;
                 }
             }
+            else if (key < Undefined && IsString(target))
+            {
+                Str s = AsStr(target << 32);
+                double d = MathOps.DoubleOf(key);
+                uint i = (uint)d;
+                if (i == d && i < s.Length)
+                    return Single(UnitAt(Flat(s), i));
+            }
             if (IsNullish(target))
                 return Throw(TypeError, "Cannot read properties of " + Display(target) + " (reading '" + Display(key) + "')");
             key = ToKey(key);

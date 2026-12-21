@@ -83,6 +83,7 @@ namespace Js
         private static void CreateLibrary()
         {
             Global = Of(NewObject());
+            AsObj(Global << 32).Flags |= Flag.IsProto; /* see js_global_cached */
             Obj g = AsObj(Global << 32);
             Append(g, Atom("globalThis"), Attr.Hidden, Global);
             Append(g, Names.Undefined, 0, Undefined);
