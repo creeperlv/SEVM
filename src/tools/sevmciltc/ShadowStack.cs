@@ -29,6 +29,7 @@ internal readonly record struct Registers(ulong A, ulong B, ulong C, ulong D)
 /// <summary>
 /// Protects references for the collector, after the code of all functions exists. See the rules for
 /// compilers in docs/Tools/SEVMGC.md. This is the only part that knows how a frame looks.
+/// Native code needs frames only for variables in memory, because the VM looks into the registers.
 /// </summary>
 internal sealed class ShadowStack(ModuleCompiler module, IReadOnlyList<(int Symbol, Code Code)> functions)
 {
@@ -43,7 +44,8 @@ internal sealed class ShadowStack(ModuleCompiler module, IReadOnlyList<(int Symb
 
     public void Protect()
     {
-        FindCollecting();
+        if (!module.Native)
+            FindCollecting();
         foreach (var (_, code) in functions)
             Protect(code);
     }
@@ -146,7 +148,7 @@ internal sealed class ShadowStack(ModuleCompiler module, IReadOnlyList<(int Symb
         var slots = new SortedDictionary<int, int>();
         /* Registers to store after an instruction, at n: at the start. */
         var saves = new List<int>?[n + 1];
-        if (items.Any(i => !i.Skip && MayCollect(i.Instruction)))
+        if (!module.Native && items.Any(i => !i.Skip && MayCollect(i.Instruction)))
             FindSaves(code, slots, saves);
         bool frame = slots.Count > 0 || code.FrameSize > 0;
         if (!frame && !code.IsEntry)
@@ -168,8 +170,14 @@ internal sealed class ShadowStack(ModuleCompiler module, IReadOnlyList<(int Symb
         {
             Emit(Ins.Set(S0, Cell));
             Emit(Ins.Load(DType.UInt64, S0, S0));
-            Emit(Ins.JmpIf(S0, false, 16));
-            Emit(Ins.CallSym(0, S0, (uint)module.Collector("gc_attach")));
+            Emit(Ins.JmpIf(S0, false, module.Native ? 40 : 16));
+            if (module.Native)
+            {
+                Emit(Ins.SyscallT(S0, ModuleCompiler.NativeCollector, 1));
+                Emit(Ins.JmpIf(S0, false, 16));
+                Emit(Ins.CallSym(0, S0, (uint)module.Function(module.Runtime("NoCollector"))));
+            }
+            Emit(module.Collector("gc_attach", 0, S0));
         }
         if (frame)
             Enter(module.Layout([.. code.References, .. slots.Values], size, [], 0), size, data, Emit);

@@ -88,6 +88,7 @@ endif()
 
 # The same programs with the garbage collector: collections as usual, and at every allocation.
 # Each test runs with the collector inside the VM, and as <name>-guest with that of sevmgc.sevm.
+# Programs for the native collector run only with it, and without the module.
 function(collected_test name)
   set(native ${ARGN})
   set(guest ${ARGN})
@@ -101,31 +102,49 @@ function(collected_test name)
   else()
     list(APPEND native native)
   endif()
+  if(NOT modules)
+    list(FILTER native EXCLUDE REGEX "^-DMODULES=")
+  endif()
   add_test(NAME ${name} COMMAND ${native})
-  add_test(NAME ${name}-guest COMMAND ${guest})
+  if(modules)
+    add_test(NAME ${name}-guest COMMAND ${guest})
+    set(added ${name} ${name}-guest PARENT_SCOPE)
+  else()
+    set(added ${name} PARENT_SCOPE)
+  endif()
 endfunction()
-foreach(mode gc gc-stress)
+foreach(mode gc gc-stress gc-native gc-native-stress)
+  set(options --${mode})
+  set(modules --lib-path ${SEVM_MODULES})
+  if(mode MATCHES native)
+    set(options --gc-native)
+    set(modules "")
+  endif()
+  if(mode MATCHES stress)
+    list(APPEND options --gc-stress)
+  endif()
   set(dir ${out}/${mode})
   file(MAKE_DIRECTORY ${dir}/libs)
-  sevm_cil_again(library_${mode} ${dir}/libs/library.sevm library OPTIONS --name library --${mode})
+  sevm_cil_again(library_${mode} ${dir}/libs/library.sevm library OPTIONS --name library ${options})
   add_custom_command(OUTPUT ${dir}/libs/bridge.sevm ${dir}/libs/triple.sevm
     COMMAND ${CMAKE_COMMAND} -E copy ${out}/libs/bridge.sevm ${out}/libs/triple.sevm ${dir}/libs
     DEPENDS cil_libraries ${out}/libs/bridge.sevm ${out}/libs/triple.sevm)
   add_custom_target(cil_libraries_${mode} ALL DEPENDS ${dir}/libs/bridge.sevm ${dir}/libs/triple.sevm)
 
   function(run_collected name source)
-    sevm_cil_again(${name}_${mode} ${dir}/${name}.sevm ${name} OPTIONS --${mode})
+    sevm_cil_again(${name}_${mode} ${dir}/${name}.sevm ${name} OPTIONS ${options})
     collected_test(cil-${name}-${mode} ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt> -DSOURCE=${source}
       -DPROGRAM=${dir}/${name}.sevm -DDIR=${dir}/run/${name} -DMODULES=${SEVM_MODULES} -P ${run})
+    set(added ${added} PARENT_SCOPE)
   endfunction()
   foreach(name system imports)
     run_collected(${name} ${CMAKE_CURRENT_SOURCE_DIR}/${name}/Program.cs)
   endforeach()
-  sevm_cil(sample_trees_${mode} ${dir}/sample_trees.sevm ${CMAKE_SOURCE_DIR}/samples/csharp/trees/trees.csproj OPTIONS --${mode})
+  sevm_cil(sample_trees_${mode} ${dir}/sample_trees.sevm ${CMAKE_SOURCE_DIR}/samples/csharp/trees/trees.csproj OPTIONS ${options})
   collected_test(cil-sample_trees-${mode} ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt>
     -DSOURCE=${CMAKE_SOURCE_DIR}/samples/csharp/trees/Program.cs -DPROGRAM=${dir}/sample_trees.sevm -DDIR=${dir}/run/sample_trees
     -DMODULES=${SEVM_MODULES} -P ${run})
-  sevm_cil(collected_${mode} ${dir}/collected.sevm ${CMAKE_CURRENT_SOURCE_DIR}/collected/cil-collected.csproj OPTIONS --${mode})
+  sevm_cil(collected_${mode} ${dir}/collected.sevm ${CMAKE_CURRENT_SOURCE_DIR}/collected/cil-collected.csproj OPTIONS ${options})
   collected_test(cil-collected-${mode} ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt>
     -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/collected/Program.cs -DPROGRAM=${dir}/collected.sevm -DDIR=${dir}/run/collected
     -DMODULES=${SEVM_MODULES} -P ${run})
@@ -136,27 +155,29 @@ foreach(mode gc gc-stress)
   endforeach()
   if(SEVM_URT_FFI)
     run_collected(ffi ${CMAKE_CURRENT_SOURCE_DIR}/ffi/Program.cs)
-    set_property(TEST cil-ffi-${mode} cil-ffi-${mode}-guest PROPERTY ENVIRONMENT_MODIFICATION
+    set_property(TEST ${added} PROPERTY ENVIRONMENT_MODIFICATION
       "DYLD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:urt_testlib>;LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:urt_testlib>;PATH=path_list_prepend:$<TARGET_FILE_DIR:urt_testlib>")
   endif()
 
   foreach(config Release Debug)
-    sevm_cil_again(differential_${config}_${mode} ${dir}/differential_${config}.sevm differential_${config} OPTIONS --${mode})
+    sevm_cil_again(differential_${config}_${mode} ${dir}/differential_${config}.sevm differential_${config} OPTIONS ${options})
     collected_test(cil-differential-${config}-${mode} ${CMAKE_COMMAND} -DDOTNET=${DOTNET_EXECUTABLE}
       -DNET=${cil_differential_net_DLL} -DURT=$<TARGET_FILE:sevm-urt> -DSEVM=${dir}/differential_${config}.sevm
       -DDIR=${dir}/run/differential_${config} -DMODULES=${SEVM_MODULES} -P ${CMAKE_CURRENT_SOURCE_DIR}/diff.cmake)
   endforeach()
 
-  sevm_cil_again(panics_${mode} ${dir}/panics.sevm panics OPTIONS --${mode})
+  sevm_cil_again(panics_${mode} ${dir}/panics.sevm panics OPTIONS ${options})
   foreach(case "index|IndexOutOfRangeException" "nullvirtual|null" "missing|FileNotFoundException.*does-not-exist"
       "memory|OutOfMemoryException" "recursion|overflow")
     string(REPLACE "|" ";" case "${case}")
     list(GET case 0 argument)
     list(GET case 1 message)
-    collected_test(cil-panic-${argument}-${mode} sevm-urt --lib-path ${SEVM_MODULES} ${dir}/panics.sevm ${argument})
-    set_tests_properties(cil-panic-${argument}-${mode} cil-panic-${argument}-${mode}-guest PROPERTIES PASS_REGULAR_EXPRESSION "${message}")
+    collected_test(cil-panic-${argument}-${mode} sevm-urt ${modules} ${dir}/panics.sevm ${argument})
+    set_tests_properties(${added} PROPERTIES PASS_REGULAR_EXPRESSION "${message}")
   endforeach()
 
-  sevm_cil_again(hosted_${mode} ${dir}/hosted.sevm hosted OPTIONS --${mode})
+  sevm_cil_again(hosted_${mode} ${dir}/hosted.sevm hosted OPTIONS ${options})
   collected_test(cil-hosted-${mode} cil_test_hosted ${dir}/hosted.sevm ${SEVM_MODULES}/sevmgc.sevm)
 endforeach()
+add_test(NAME cil-gc-native-refused COMMAND sevm-urt --no-native-gc ${out}/gc-native/sample_hello.sevm)
+set_tests_properties(cil-gc-native-refused PROPERTIES PASS_REGULAR_EXPRESSION "NotSupportedException.*needs a host with the garbage collector")

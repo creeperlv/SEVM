@@ -312,7 +312,8 @@ sevmciltc <input.dll> -o <output.sevm> [options]
 | `--sign <pfx_path>` | Signs the generated `.sevm` binary with an X.509 certificate and sets `IsCodeSigned = 1`. |
 | `--sign-password <pw>` | Password for the `.pfx` signing certificate. `sevmasm inspect --verify` checks the result. |
 | `--gc` | Uses the garbage collector. The program then needs `sevmgc.sevm` next to it or in `--lib-path`. See [SEVMGC.md](SEVMGC.md). |
-| `--gc-stress` | Like `--gc`, but collects at every allocation, to find errors. |
+| `--gc-native` | The same with the collector inside the VM. Faster, and needs no `sevmgc.sevm`, but only runs in a host that turned that collector on, such as `sevm-urt`. |
+| `--gc-stress` | Like `--gc`, but collects at every allocation, to find errors. Can be combined with `--gc-native`. |
 | `--dump-asm` | Emits human-readable `.sevmasm` disassembly alongside the binary for debugging. It assembles to the same binary, without a signature. |
 
 

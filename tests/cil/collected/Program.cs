@@ -215,23 +215,35 @@ public static class Program
         return result + (mine.Length == s.Length + 1 ? 1 : 0);
     }
 
-    private static void Amounts()
+    /* Methods of their own, because the registers of a method can keep objects until it returns. */
+    private static long Garbage()
     {
-        GC.Collect();
-        before = GC.GetTotalMemory(true);
-        int collections = GC.CollectionCount(0);
         long total = 0;
         for (int i = 0; i < 2000; i++)
         {
             byte[] block = new byte[50000]; /* 100 MB */
             total += block.Length;
         }
-        last = GC.GetTotalMemory(true);
-        Check(total == 100000000 && last == before, "everything is released");
-        Check(GC.CollectionCount(0) > collections, "collections");
+        return total;
+    }
+
+    private static void OneArray()
+    {
         int[] kept = new int[1000];
         Check(GC.GetTotalMemory(true) == before + 4004, "one array");
         Memory.Free(kept);
+    }
+
+    private static void Amounts()
+    {
+        GC.Collect();
+        before = GC.GetTotalMemory(true);
+        int collections = GC.CollectionCount(0);
+        long total = Garbage();
+        last = GC.GetTotalMemory(true);
+        Check(total == 100000000 && last == before, "everything is released");
+        Check(GC.CollectionCount(0) > collections, "collections");
+        OneArray();
         Check(GC.GetTotalMemory(false) == before, "Free");
         Node list = null;
         for (int i = 0; i < 200; i++)

@@ -1,6 +1,6 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 9, native collector · **Next task:** NGC-05
+**Last updated:** 2026-12-21 · **Current phase:** 9, native collector · **Next task:** NGC-06
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
@@ -19,7 +19,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 4 CIL transpiler and limited BCL | Done | 17 / 17 |
 | 5 Bindings | Done | 8 / 8 |
 | 7 `sevmgc`, garbage collector | Done | 7 / 7 |
-| 9 Native collector, before Phase 8 | In progress | 4 / 7 |
+| 9 Native collector, before Phase 8 | In progress | 5 / 7 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Planned | 0 / 14 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
@@ -33,13 +33,14 @@ States: `todo`, `doing`, `blocked`, `done`.
 | NGC-02 | done | `tests/gc/fuzz`. A minute with 6 processes, 1.5 million runs, found nothing |
 | NGC-03 | done | `sevmgc.sevm` forwards to the VM. `sevm-urt` turns the native collector on; `--no-native-gc` is for tests of the other one |
 | NGC-04 | done | Off until a module asks for it with `gc_configure(5, 1)`. A frame costs about 250 ns in a collection |
-| NGC-05 to NGC-07 | todo | |
+| NGC-05 | done | `sevmciltc --gc-native`. With half of the registers ignored on purpose, 17 tests fail |
+| NGC-06, NGC-07 | todo | |
 | GC-01 to GC-07 | done | The package `Sevm.Sdk` with `sevmgc.sevm` is built locally and not published |
 | BND-01 to BND-08 | done | The NuGet package is built locally and not published |
 
 ## Next steps
 
-1. **NGC-05**: code from `sevmciltc` that relies on registers as roots. Design: [SEVMGC.md](docs/Tools/SEVMGC.md#native-collector).
+1. **NGC-06**: threads with the native collector. Design: [SEVMGC.md](docs/Tools/SEVMGC.md#native-collector).
 2. Phase 8, starting with JS-01. Design: [JSCompiler.md](docs/Tools/JSCompiler.md). The owner must decide on the parser (D-37) before JS-04.
 
 Phase 6, the URT with a .NET Standard BCL, needs a plan from the owner first.
@@ -110,7 +111,7 @@ Tools found on the current development machine:
 
 | Operation | MSVC | GCC |
 | :--- | :--- | :--- |
-| Call with a frame | 69 → 109 → 108 | 46 → 76 → 76 |
+| Call with a frame | 69 → 109 → 108, in native code 65 | 46 → 76 → 76, in native code 56 |
 | Small object that is dropped | 144 → 514 → 205 | 106 → 298 → 103 |
 | Collection, for each object in use | 387 → 19 | 239 → 19 |
 

@@ -45,3 +45,4 @@ endif()
 # Prints times; run it by hand.
 sevm_cil(gc_bench ${CMAKE_CURRENT_BINARY_DIR}/gc_bench.sevm ${CMAKE_CURRENT_SOURCE_DIR}/bench/gc-bench.csproj)
 sevm_cil_again(gc_bench_gc ${CMAKE_CURRENT_BINARY_DIR}/gc_bench_gc.sevm gc_bench OPTIONS --gc)
+sevm_cil_again(gc_bench_native ${CMAKE_CURRENT_BINARY_DIR}/gc_bench_native.sevm gc_bench OPTIONS --gc-native)

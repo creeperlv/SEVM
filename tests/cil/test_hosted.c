@@ -289,10 +289,14 @@ static void coroutines(void)
     }
 }
 
+/* SEVM_Call hands on 16 registers of the host. Old addresses in them can be those of new objects. */
 static int64_t objects(void)
 {
+    int i;
     if (!collector)
         return 0;
+    for (i = 0; i < 16; i++)
+        SEVM_SetRegValue_uint64(cpu, (uint8_t)i, 0);
     blocks();
     SEVM_SetRegValue_int64(cpu, 0, 2);
     CHECK_EQ(SEVM_Call(cpu, "sevmgc!gc_info"), SEVM_OK);

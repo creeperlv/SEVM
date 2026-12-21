@@ -317,7 +317,7 @@ public sealed partial class MethodCompiler
                 if (argc > 1)
                     code.Emit(Ins.Mov(1, S1));
                 code.Emit(Ins.Set(1, (ulong)Types.Class(type).Size));
-                code.EmitCall(Ins.CallSym(2, 0, (uint)module.Collector("gc_alloc")), false, overflow);
+                code.EmitCall(module.Collector("gc_alloc", 2, 0), false, overflow);
                 if (argc > 1)
                     code.Emit(Ins.Mov(S1, 1));
             }
@@ -388,7 +388,7 @@ public sealed partial class MethodCompiler
                 byte size = Arg(0);
                 Move(size, 1);
                 code.Emit(Ins.LoadSym(0, (uint)module.Layout([], 0, [], 0)));
-                code.EmitCall(Ins.CallSym(2, home, (uint)module.Collector("gc_alloc")), false);
+                code.EmitCall(module.Collector("gc_alloc", 2, (byte)home), false);
                 break;
             }
             case ("Memory", "AllocData"):
@@ -401,7 +401,7 @@ public sealed partial class MethodCompiler
                 byte size = Arg(0), layout = Arg(1);
                 Move(layout, 0);
                 Move(size, 1);
-                code.EmitCall(Ins.CallSym(2, home, (uint)module.Collector("gc_alloc")), false);
+                code.EmitCall(module.Collector("gc_alloc", 2, (byte)home), false);
                 break;
             }
             case ("Memory", "Realloc") when Collected:
@@ -409,22 +409,22 @@ public sealed partial class MethodCompiler
                 byte block = Arg(0), size = Arg(1);
                 Move(block, 0);
                 Move(size, 1);
-                code.EmitCall(Ins.CallSym(2, home, (uint)module.Collector("gc_realloc")), false, [block]);
+                code.EmitCall(module.Collector("gc_realloc", 2, (byte)home), false, [block]);
                 break;
             }
             case ("Memory", "Free") when Collected:
                 Move(Object(0), 0);
-                code.EmitCall(Ins.CallSym(1, S0, (uint)module.Collector("gc_free")), true);
+                code.EmitCall(module.Collector("gc_free", 1, S0), true);
                 return;
             case ("GC", "Collect"):
                 if (Collected)
-                    code.EmitCall(Ins.CallSym(0, S0, (uint)module.Collector("gc_collect")), true);
+                    code.EmitCall(module.Collector("gc_collect", 0, S0), true);
                 return;
             case ("GC", "Info"):
                 if (Collected)
                 {
                     Move(Arg(0), 0);
-                    code.EmitCall(Ins.CallSym(1, home, (uint)module.Collector("gc_info")), true);
+                    code.EmitCall(module.Collector("gc_info", 1, (byte)home), true);
                 }
                 else
                     code.Emit(Ins.Set(home, 0));

@@ -131,7 +131,7 @@ Only one thread at a time may use the collector, and it must be the same for all
 
 ## C# programs
 
-`sevmciltc --gc`, or `<SevmGarbageCollector>true</SevmGarbageCollector>` in a project, uses the collector. It is **off by default**, so existing programs stay a single file and small hosts pay nothing. Modules that exchange objects must use the same setting.
+`sevmciltc --gc`, or `<SevmGarbageCollector>true</SevmGarbageCollector>` in a project, uses the collector. `--gc-native` makes [native code](#registers), which is faster and needs a host with the native collector. The collector is **off by default**, so existing programs stay a single file and small hosts pay nothing. Modules that exchange objects must use the same setting.
 
 | Construct | With the collector |
 | :--- | :--- |
@@ -149,7 +149,7 @@ Only one thread at a time may use the collector, and it must be the same for all
 
 `sevmciltc` protects references after it has the code of all functions. It finds the functions of the module from which a call can reach the collector; calls into other modules, through a pointer, to native code and to syscalls of the host (`0x0100` and above) always count. A register is stored in the frame where it gets a reference that is used after such a call. All other functions have the same code as without the collector.
 
-`--gc-stress` collects at every allocation. It makes a program slow, and shows errors at once.
+`--gc-stress` collects at every allocation, with `--gc-native` in native code. It makes a program slow, and shows errors at once.
 
 There are no finalizers and weak references. Weak references would need a second pass after marking, and nothing in the design prevents that.
 
@@ -166,6 +166,8 @@ Measured with `tests/gc/bench`, in nanoseconds, with the loop around it. All col
 | Collection, for each object in use | – | 387 | 19 | – | 239 | 19 |
 | Collection, for each object that is released | – | 170 | 64 | – | 98 | 31 |
 
+In [native code](#registers), a call of a function with a frame takes 65 (MSVC) and 56 (GCC) instead of 101 and 86, about the same as without a collector. A dropped object takes 162 and 90 instead of 184 and 112.
+
 A collection stops the program for its whole length: with 100,000 small objects in use, 25 to 40 ms with the guest module, most of it the time of the interpreter, and 2 ms with the native collector. Functions that never allocate stay as they are.
 
 A word in a frame can hold its old value until the function returns, and then keeps an object alive for longer than the source suggests.
@@ -174,7 +176,7 @@ A word in a frame can hold its old value until the function returns, and then ke
 
 Tasks: [Phase 9 of the plan](../IMPLEMENTATION_PLAN.md#15-phase-9-native-collector-before-phase-8), decisions D-38 to D-40.
 
-**Implemented:** the collector with its syscalls and `SEVM_EnableGC`, `sevmgc.sevm` that uses it, and [registers](#registers) as roots. **Planned:** code from `sevmciltc` that relies on them (NGC-05), and [threads](#stopping-threads) (NGC-06). Until then one thread at a time may use it.
+**Implemented:** the collector with its syscalls and `SEVM_EnableGC`, `sevmgc.sevm` that uses it, and [registers](#registers) as roots. Code from `sevmciltc --gc-native` relies on them. **Planned:** [threads](#stopping-threads) (NGC-06). Until then one thread at a time may use it.
 
 It is an optional part of the VM core, in portable C99, that does the work of `sevmgc` natively. A host turns it on with `SEVM_EnableGC(vm)` before the first CPU runs. This registers the syscalls below. The CMake option `SEVM_GC=OFF`, which defines `SEVM_NO_GC`, leaves the part out for small hosts. `SEVM_EnableGC` then fails with `SEVM_ERR_INVALID_ARGUMENT`.
 
@@ -219,7 +221,9 @@ Registers of a frame start as 0, so there are no values of older calls. A frame 
 Compilers can use this in two ways:
 
 - **Portable code** protects registers on the shadow stack, by the rules above. It runs with both collectors.
-- **Native code** does not store registers. The shadow stack remains for variables in memory, such as large structs. Such a program must fail at its start on a host without the native collector.
+- **Native code** does not store registers. The shadow stack remains for variables in memory, such as large structs. It uses the syscalls directly and does not need `sevmgc.sevm`. Such a program must fail at its start on a host without the native collector.
+
+`sevmciltc --gc` makes portable code, `--gc-native` native code. Both kinds can be loaded together and exchange objects. A native module checks the host when it is used first, and otherwise ends with `System.NotSupportedException`.
 
 A reference in a block that the collector does not own still protects nothing. For the block with more than 16 arguments, the caller therefore keeps these references in registers until the call returns, which `sevmciltc` does already.
 

@@ -34,6 +34,8 @@ public sealed class ModuleCompiler
 
     /// <summary>Whether sevmgc releases the objects.</summary>
     public bool Collected { get; init; }
+    /// <summary>The collector is that of the VM, which finds references in registers by itself.</summary>
+    public bool Native { get; init; }
     /// <summary>Collects at every allocation, to find errors.</summary>
     public bool Stress { get; init; }
 
@@ -82,6 +84,8 @@ public sealed class ModuleCompiler
         if (entry == null && diagnostics.Errors.Count == 0 && exports.Count == 0 && fields.Count == 0)
             diagnostics.Add(Codes.Input, "there is nothing to translate: no Main, no [SevmEntry] and no [SevmExport]");
 
+        if (Native)
+            Function(Runtime("NoCollector")); /* for the code that ShadowStack adds */
         while (queue.TryDequeue(out MethodDefinition? m))
         {
             var u = new Uses();
@@ -251,8 +255,14 @@ public sealed class ModuleCompiler
         return named[key] = symbol;
     }
 
-    /// <summary>A function of sevmgc.</summary>
-    public int Collector(string name) => ImportFrom("sevmgc", name, SymbolType.Function);
+    public const ushort NativeCollector = 0x00F0;
+    private static readonly string[] collector = ["", "gc_alloc", "gc_realloc", "gc_free", "gc_collect", "gc_attach", "gc_detach", "gc_reset",
+        "gc_add_roots", "gc_handle_new", "gc_handle_get", "gc_handle_free", "gc_configure", "gc_info"];
+
+    /// <summary>Calls a function of sevmgc, or the same one inside the VM.</summary>
+    public Instruction Collector(string name, byte count, byte result) => Native
+        ? Instruction.Syscall(count, result, NativeCollector, (ushort)Array.IndexOf(collector, name))
+        : Instruction.CallSym(count, result, (uint)ImportFrom("sevmgc", name, SymbolType.Function));
 
     public bool NeverCollects(int symbol) =>
         quiet.Any(name => named.TryGetValue($"{SymbolType.Function} sevmgc {name}", out int s) && s == symbol);
@@ -273,13 +283,24 @@ public sealed class ModuleCompiler
     /// <summary>Tells the collector about the static fields.</summary>
     private void AddRoots(Code code)
     {
-        ImportFrom("sevmgc", "gc_abi_1", SymbolType.Global);
-        if (Stress)
+        void Configure(ulong option)
         {
-            code.Emit(Instruction.Set(0, 4));
+            code.Emit(Instruction.Set(0, option));
             code.Emit(Instruction.Set(1, 1));
-            code.EmitCall(Instruction.CallSym(2, 18, (uint)Collector("gc_configure")), true);
+            code.EmitCall(Collector("gc_configure", 2, 18), true);
         }
+        if (Native)
+        {
+            Configure(5); /* registers are roots */
+            int able = code.NewLabel();
+            code.JumpIf(18, false, able);
+            code.EmitCall(Instruction.CallSym(0, 18, (uint)Function(Runtime("NoCollector"))), true);
+            code.Mark(able);
+        }
+        else
+            ImportFrom("sevmgc", "gc_abi_1", SymbolType.Global);
+        if (Stress)
+            Configure(4);
         var known = fields.Values.Where(f => f.Field.Attribute("ReadOnly") == null && Types.References(f.Field.FieldType).Count > 0)
             .OrderBy(f => file.Symbols[f.Symbol].Offset).ToList();
         if (known.Count == 0)
@@ -288,7 +309,7 @@ public sealed class ModuleCompiler
         List<int> offsets = [.. known.SelectMany(f => Types.References(f.Field.FieldType).Select(o => (int)(file.Symbols[f.Symbol].Offset - start) + o))];
         code.Emit(Instruction.LoadSym(0, (uint)known[0].Symbol));
         code.Emit(Instruction.LoadSym(1, (uint)Layout(offsets, 0, [], 0)));
-        code.EmitCall(Instruction.CallSym(2, 18, (uint)Collector("gc_add_roots")), true);
+        code.EmitCall(Collector("gc_add_roots", 2, 18), true);
     }
 
     /* ---- Data ------------------------------------------------------------- */

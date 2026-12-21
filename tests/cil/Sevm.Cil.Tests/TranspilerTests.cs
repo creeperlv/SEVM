@@ -98,6 +98,17 @@ public class TranspilerTests
     }
 
     [Fact]
+    public void NativeCodeNeedsNoModuleAndStoresNoRegisters()
+    {
+        var diagnostics = new Diagnostics();
+        SefFile portable = Cil.Program.Translate(Program("hosted", "cil-hosted"), diagnostics, collected: true)!;
+        SefFile native = Cil.Program.Translate(Program("hosted", "cil-hosted"), diagnostics, collected: true, native: true)!;
+        Assert.Contains(portable.Symbols, s => s.Type == SymbolType.Library && s.Name == "sevmgc");
+        Assert.DoesNotContain(native.Symbols, s => s.Type == SymbolType.Library);
+        Assert.True(native.Code.Length < portable.Code.Length);
+    }
+
+    [Fact]
     public void WhatNeedsTheRuntimeNamesItsLibrary()
     {
         var diagnostics = new Diagnostics();
@@ -154,6 +165,7 @@ public class TranspilerTests
     [InlineData("hosted", "cil-hosted")]
     [InlineData("differential/sevm", "differential")]
     [InlineData("hosted", "cil-hosted", "--gc")]
+    [InlineData("hosted", "cil-hosted", "--gc-native")]
     public void DumpedAssemblyGivesTheSameFile(string project, string name, string? option = null)
     {
         var (result, errors) = Run(dir => [Program(project, name), "-o", Path.Combine(dir, "a.sevm"), "--dump-asm", "--author", "me", .. option == null ? Array.Empty<string>() : [option]], dir =>
