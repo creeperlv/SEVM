@@ -45,7 +45,7 @@ A layout tells where the references are in an object, a stack frame or the stati
 | 12–15 | `stride` | Size of an element |
 | 16… | `entries` | `uint32` each: first the fixed ones, then those of an element |
 
-An entry is the offset of an 8-byte word, which is a multiple of 4, plus the kind of the word in the lowest bit. Offsets are relative to the start of the object or of the element. Elements repeat to the end of the block.
+An entry is the offset of an 8-byte word, with the kind of the word in the highest bit. Offsets are relative to the start of the object or of the element. Elements repeat to the end of the block.
 
 | Kind | Word | Reference if |
 | :--- | :--- | :--- |
@@ -92,7 +92,7 @@ A call *may collect* if it can reach `gc_alloc`. Calls through pointers, into ot
 1. At every call that may collect, each reference that is used **afterwards** must be in the frame. Objects do not move, so nothing has to be loaded again.
 2. The **callee** protects its arguments, if it still needs them after such a call.
 3. A **syscall** cannot protect anything. The caller keeps the arguments in its frame, because the host may call back into the guest.
-4. Every word of the frame must be written before the first call that may collect. Old frames leave stale values there.
+4. Words that are not written yet may have values of older frames. That is safe, because a word that is not the address of an object has no effect. It may keep an object longer than necessary.
 5. A returned reference is unprotected until the caller stores it.
 6. A function without such references needs no frame.
 7. Every `RET` restores the top.
@@ -109,7 +109,7 @@ The module name is `sevmgc`. All sizes are `uint64`.
 | `gc_realloc(ptr, size) -> ptr` | The memory id stays |
 | `gc_free(ptr)` | Releases a block early. The caller guarantees that nothing uses it |
 | `gc_collect()` | Collects now |
-| `gc_attach()` | Creates the shadow stack of this CPU if it has none |
+| `gc_attach()` | Creates the shadow stack of this CPU if it has none. Never collects |
 | `gc_detach()` | Removes it, before a host destroys the CPU |
 | `gc_reset()` | Empties it. For a host that uses a CPU again after a trap, which leaves the frames in place |
 | `gc_add_roots(address, layout)` | Static data of a module, once for each module |

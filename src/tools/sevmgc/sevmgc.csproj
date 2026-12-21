@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The garbage collector: a module for other modules. Design: docs/Tools/SEVMGC.md -->
+  <Import Project="../sevmciltcore/Sevm.Program.props" />
+  <PropertyGroup>
+    <SevmModule Condition="'$(SevmModule)' == ''">true</SevmModule>
+    <Version>0.1.0</Version>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Condition="'$(SevmLibraries)' == ''" Include="../sevmciltcore/sevmciltcore.csproj" />
+  </ItemGroup>
+</Project>
