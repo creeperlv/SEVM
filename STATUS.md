@@ -1,6 +1,6 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 9, native collector, finished · **Next task:** JS-01
+**Last updated:** 2026-12-21 · **Current phase:** 8, JavaScript · **Next task:** JS-02
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
@@ -20,7 +20,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 5 Bindings | Done | 8 / 8 |
 | 7 Garbage collector, first as a guest module | Done | 7 / 7 |
 | 9 Native collector, before Phase 8 | Done | 9 / 9 |
-| 8 JavaScript: `sevmjsc`, `jsrt` | Planned | 0 / 14 |
+| 8 JavaScript: `sevmjsc`, `jsrt` | In progress | 1 / 14 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
 ## Tasks of the current phase
@@ -29,6 +29,8 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 | Task | State | Notes |
 | :--- | :--- | :--- |
+| JS-01 | done | `sevmciltc`: function pointers, `[SevmTagged]`, `[SevmReinterpret]`, exports without a check for the initialisation |
+| JS-02 to JS-14 | todo | |
 | NGC-01 to NGC-07 | done | The collector in the VM, its fuzzer, registers as roots, threads, sample `palindromes` |
 | NGC-08 | done | `sevmgc.sevm` is removed, and so is the code that needed it. Hosts have functions for handles, collections and shadow stacks |
 | NGC-09 | done | Hosts can allocate objects of the collector |
@@ -37,7 +39,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 ## Next steps
 
-1. Phase 8, starting with JS-01. Design: [JSCompiler.md](docs/Tools/JSCompiler.md). The owner must decide on the parser (D-37) before JS-04.
+1. Phase 8. Design: [JSCompiler.md](docs/Tools/JSCompiler.md).
 
 Phase 6, the URT with a .NET Standard BCL, needs a plan from the owner first.
 
@@ -62,11 +64,10 @@ Full text: [section 2 of the plan](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-sp
 | D-38, D-41 | Before the JavaScript compiler: a native garbage collector in the VM, reached through syscalls. It is the only one; the guest module `sevmgc` is removed. Threads work by stopping all CPUs (D-40) |
 | D-34 | After it, a JavaScript compiler with a limited runtime library `jsrt` |
 | D-35 | JavaScript modules can be bundled or separate |
+| D-37 | `sevmjsc` parses JavaScript with the NuGet package Acornima |
 | D-28 | In the limited BCL, string length and indexing count UTF-8 bytes |
 | D-30 | FFI passing rules: the transpiler, not the runtime, skips length headers; native pointers are mapped explicitly with a length; closures can be freed |
 | – | No GitHub Actions workflow. Windows x64 and Linux x64 (WSL) are verified for every task, Linux arm64 and macOS arm64 from time to time |
-
-**Open, needs the owner:** D-37, the parser for JavaScript.
 
 **Still proposed:** all others. They settle smaller details, and work continues with their defaults.
 

@@ -115,7 +115,7 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 | :--- | :--- |
 | `try`, `catch`, `throw`, `using`, `lock` | Return error codes. `Environment.FailFast` ends a program in `sevm-urt`. Use `Threads.MutexLock` and `MutexUnlock` |
 | Generics, so also `List<T>` and `Dictionary<K, V>` | Arrays and classes of your own |
-| Delegates, lambdas, events, LINQ | Abstract classes with virtual methods |
+| Delegates, lambdas, events, LINQ | Abstract classes with virtual methods, or pointers to static methods (`delegate*<int, int>`) |
 | Calling methods through an interface | Abstract classes |
 | Boxing (`object o = 5`), strings and arrays as `object` | Typed code, `ToString()` before concatenating structs |
 | `is`, `as` and casts to a derived class | A virtual method, or a field with the kind |

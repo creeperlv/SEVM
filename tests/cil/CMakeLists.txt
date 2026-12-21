@@ -117,6 +117,9 @@ foreach(mode gc gc-stress)
   sevm_cil(collected_${mode} ${dir}/collected.sevm ${CMAKE_CURRENT_SOURCE_DIR}/collected/cil-collected.csproj OPTIONS ${options})
   add_test(NAME cil-collected-${mode} COMMAND ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt>
     -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/collected/Program.cs -DPROGRAM=${dir}/collected.sevm -DDIR=${dir}/run/collected -P ${run})
+  sevm_cil(pointers_${mode} ${dir}/pointers.sevm ${CMAKE_CURRENT_SOURCE_DIR}/pointers/cil-pointers.csproj OPTIONS ${options})
+  add_test(NAME cil-pointers-${mode} COMMAND ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt>
+    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/pointers/Program.cs -DPROGRAM=${dir}/pointers.sevm -DDIR=${dir}/run/pointers -P ${run})
   run_collected(threads ${CMAKE_CURRENT_SOURCE_DIR}/threads/Program.cs)
   sevm_cil(sample_palindromes_${mode} ${dir}/sample_palindromes.sevm
     ${CMAKE_SOURCE_DIR}/samples/csharp/palindromes/palindromes.csproj OPTIONS ${options})

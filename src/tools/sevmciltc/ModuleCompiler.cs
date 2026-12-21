@@ -60,7 +60,7 @@ public sealed class ModuleCompiler
             if (entry.Parameters.Count > 0)
                 Guard(() => Function(UrtRuntime("Arguments", "the arguments of Main")), Names.Method(entry));
         }
-        var exports = new List<(string? Name, MethodDefinition Method)>();
+        var exports = new List<(string? Name, MethodDefinition Method, bool Direct)>();
         foreach (MethodDefinition m in all)
         {
             if (m.Attribute("Export") is not { } a)
@@ -69,7 +69,7 @@ public sealed class ModuleCompiler
                 diagnostics.Add(Codes.Interop, "only static methods with a body can have [SevmExport]", m);
             else
             {
-                exports.Add((a.Argument(0), m));
+                exports.Add((a.Argument(0), m, IsDirect(a)));
                 Function(m);
             }
         }
@@ -95,8 +95,8 @@ public sealed class ModuleCompiler
         if (diagnostics.Errors.Count > 0)
             return null;
         int init = ModuleInit();
-        foreach (var (name, m) in exports)
-            ExportMethod(name, m, init);
+        foreach (var (name, m, direct) in exports)
+            ExportMethod(name, m, direct ? -1 : init);
         if (entry != null)
             EntryThunk(entry, init);
         foreach (var (type, symbol) in instantiated)
@@ -211,13 +211,15 @@ public sealed class ModuleCompiler
     /// <summary>The method that stands for all with the same name, see CheckSame.</summary>
     public MethodDefinition Representative(MethodDefinition m) => methods.TryGetValue(m.FullName, out var known) ? known.Method : m;
 
+    private static bool IsDirect(CustomAttribute export) => export.Properties.Any(p => p.Name == "Direct" && p.Argument.Value is true);
+
     public int ExportedFunction(string name)
     {
         foreach (MethodDefinition m in module.GetTypes().SelectMany(t => t.Methods))
             if (m.Attribute("Export") is { } a && (a.Argument(0) ?? Names.Method(m)) == name)
             {
                 int symbol = Function(m);
-                if (!Collected)
+                if (!Collected || IsDirect(a))
                     return symbol;
                 /* A new thread, or one of native code, has no shadow stack yet. The exported function sees to it. */
                 if (!exported.TryGetValue(m.FullName, out int thunk))
@@ -279,12 +281,12 @@ public sealed class ModuleCompiler
             code.Emit(Instruction.Set(1, 1));
             code.Emit(Collector("gc_configure", 2, 18));
         }
-        var known = fields.Values.Where(f => f.Field.Attribute("ReadOnly") == null && Types.References(f.Field.FieldType).Count > 0)
+        var known = fields.Values.Where(f => f.Field.Attribute("ReadOnly") == null && Types.References(f.Field).Count > 0)
             .OrderBy(f => file.Symbols[f.Symbol].Offset).ToList();
         if (known.Count == 0)
             return;
         ulong start = file.Symbols[known[0].Symbol].Offset;
-        List<int> offsets = [.. known.SelectMany(f => Types.References(f.Field.FieldType).Select(o => (int)(file.Symbols[f.Symbol].Offset - start) + o))];
+        List<int> offsets = [.. known.SelectMany(f => Types.References(f.Field).Select(o => (int)(file.Symbols[f.Symbol].Offset - start) + o))];
         code.Emit(Instruction.LoadSym(0, (uint)known[0].Symbol));
         code.Emit(Instruction.LoadSym(1, (uint)Layout(offsets, 0, [], 0)));
         code.Emit(Collector("gc_add_roots", 2, 18));

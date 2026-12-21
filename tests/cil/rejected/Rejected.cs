@@ -19,6 +19,8 @@ public static class Rejected
 {
     private static int x;
     private static volatile int shared;
+    [SevmTagged] private static double badlyTagged;
+    [SevmReinterpret] private static extern ulong Reinterpret(int v);
     private static object something;
     [SevmReadOnly] private static readonly int computed = Once(); //! SCIL015
     private static int Once() => x + 1;
@@ -94,6 +96,11 @@ public static class Rejected
     [SevmExport] public static int NativeResult() => ReturnsString().Length; //! SCIL015
     [SevmExport] public static MemPtr NoLiteral(string s) => Memory.FunctionAddress(s); //! SCIL015
     [SevmExport] public static MemPtr NoExport() => Memory.FunctionAddress("nothing"); //! SCIL015
+
+    [SevmExport] public static ulong WrongTag() => (ulong)badlyTagged; //! SCIL015
+    [SevmExport] public static ulong WrongReinterpret() => Reinterpret(1); //! SCIL015
+    [SevmExport] public static ulong NoBody() { unsafe { return (ulong)(delegate*<int, ulong>)&Reinterpret; } } //! SCIL015
+    [SevmExport] public static unsafe void Unmanaged(ulong f) { ((delegate* unmanaged[Cdecl]<void>)f)(); } //! SCIL005
 
     [SevmExport] public static void Volatile() { shared = 1; } //! SCIL016
 

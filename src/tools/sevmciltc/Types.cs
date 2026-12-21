@@ -32,8 +32,8 @@ public static class Names
     public static string Field(FieldReference f) => $"{f.DeclaringType.FullName.Replace('/', '.')}::{f.Name}";
 }
 
-/// <summary>A primitive inside of a struct.</summary>
-public readonly record struct Leaf(int Offset, DType Type);
+/// <summary>A primitive inside of a struct. A tagged one may be a reference, see [SevmTagged].</summary>
+public readonly record struct Leaf(int Offset, DType Type, bool Tagged = false);
 
 public sealed class StructLayout
 {
@@ -107,8 +107,10 @@ public static class Types
                 return DType.MemPtr;
             case PointerType:
                 throw new CilException(Codes.Pointers, $"the native pointer {t.FullName} is not supported; use MemPtr and ref");
-            case FunctionPointerType:
-                throw new CilException(Codes.Delegates, "function pointers are not supported");
+            case FunctionPointerType f:
+                if (f.CallingConvention != MethodCallingConvention.Default)
+                    throw new CilException(Codes.Delegates, "only managed function pointers are supported");
+                return DType.MemPtr;
             case GenericParameter or GenericInstanceType:
                 throw new CilException(Codes.Generics, $"the generic type {t.FullName} is not supported");
         }
@@ -167,7 +169,7 @@ public static class Types
                 int at = Align(layout.Size, align);
                 layout.Offsets[f.Name] = at;
                 if (Primitive(f.FieldType) is { } p)
-                    layout.Leaves.Add(new Leaf(at, p));
+                    layout.Leaves.Add(new Leaf(at, p, IsTagged(f)));
                 else
                     layout.Leaves.AddRange(Struct(f.FieldType).Leaves.Select(l => l with { Offset = l.Offset + at }));
                 layout.Size = checked(at + size);
@@ -192,12 +194,26 @@ public static class Types
         return (s.Size, s.Align);
     }
 
+    /// <summary>In the layouts of the collector: a word that is a reference only if its high bits say so.</summary>
+    private const int TaggedEntry = int.MinValue;
+
+    private static bool IsTagged(FieldDefinition f)
+    {
+        if (f.Attribute("Tagged") == null)
+            return false;
+        return Primitive(f.FieldType) is DType.UInt64 or DType.Int64 ? true
+            : throw new CilException(Codes.Interop, $"{Names.Field(f)} must be a ulong or long, because it has [SevmTagged]");
+    }
+
+    /// <summary>Offsets of the references in a field, relative to its start.</summary>
+    public static List<int> References(FieldDefinition f) => IsTagged(f) ? [TaggedEntry] : References(f.FieldType);
+
     /// <summary>Offsets of the references in a value.</summary>
     public static List<int> References(TypeReference t)
     {
         if (Primitive(t) is { } p)
             return p == DType.MemPtr ? [0] : [];
-        return [.. Struct(t).Leaves.Where(l => l.Type == DType.MemPtr).Select(l => l.Offset)];
+        return [.. Struct(t).Leaves.Where(l => l.Type == DType.MemPtr || l.Tagged).Select(l => l.Tagged ? l.Offset + TaggedEntry : l.Offset)];
     }
 
     /// <summary>Offsets of the references in an object of a class.</summary>
@@ -205,7 +221,7 @@ public static class Types
     {
         List<int> result = d.BaseType == null ? [] : ObjectReferences(Definition(d.BaseType));
         foreach (FieldDefinition f in d.Fields.Where(f => !f.IsStatic))
-            result.AddRange(References(f.FieldType).Select(o => o + FieldOffset(f)));
+            result.AddRange(References(f).Select(o => o + FieldOffset(f)));
         return result;
     }
 

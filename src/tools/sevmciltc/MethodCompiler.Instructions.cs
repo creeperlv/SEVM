@@ -200,6 +200,8 @@ public sealed partial class MethodCompiler
             case CecilCode.Constrained: constrained = (TypeReference)i.Operand; break;
             case CecilCode.Call: Call(MethodScanner.Method((MethodReference)i.Operand), false); break;
             case CecilCode.Callvirt: Call(MethodScanner.Method((MethodReference)i.Operand), true); break;
+            case CecilCode.Calli: CallPointer((CallSite)i.Operand); break;
+            case CecilCode.Ldftn: LoadFunction(MethodScanner.Method((MethodReference)i.Operand)); break;
             case CecilCode.Newobj: New(MethodScanner.Method((MethodReference)i.Operand)); break;
 
             default:

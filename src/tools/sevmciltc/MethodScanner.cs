@@ -71,8 +71,17 @@ public static class MethodScanner
         {
             case CecilCode.Throw or CecilCode.Rethrow:
                 throw new CilException(Codes.Exceptions, "throw is not supported; use return codes or Environment.FailFast");
-            case CecilCode.Ldftn or CecilCode.Ldvirtftn or CecilCode.Calli:
-                throw new CilException(Codes.Delegates, "delegates, lambdas and function pointers are not supported; use virtual methods");
+            case CecilCode.Ldvirtftn:
+            case CecilCode.Ldftn when !Method((MethodReference)i.Operand).IsStatic || IsDelegateNext(i):
+                throw new CilException(Codes.Delegates, "delegates and lambdas are not supported; use virtual methods or pointers to static methods");
+            case CecilCode.Calli:
+                var site = (CallSite)i.Operand;
+                if (site.CallingConvention != MethodCallingConvention.Default || site.HasThis)
+                    throw new CilException(Codes.Delegates, "only managed function pointers are supported");
+                foreach (ParameterDefinition p in site.Parameters)
+                    Types.Check(p.ParameterType);
+                Types.Check(site.ReturnType);
+                return;
             case CecilCode.Box or CecilCode.Unbox or CecilCode.Unbox_Any:
                 throw new CilException(Codes.Boxing, $"boxing of {((TypeReference)i.Operand).FullName} is not supported");
             case CecilCode.Isinst or CecilCode.Castclass:
@@ -100,11 +109,12 @@ public static class MethodScanner
                 break;
             case FieldReference f:
                 Types.Check(Field(f).FieldType);
+                Types.References(Field(f)); /* a wrong [SevmTagged] */
                 break;
             case MethodReference r:
                 MethodDefinition d = Method(r);
                 if (i.OpCode.Code == CecilCode.Newobj && Types.IsDelegate(d.DeclaringType))
-                    throw new CilException(Codes.Delegates, "delegates, lambdas and function pointers are not supported; use virtual methods");
+                    throw new CilException(Codes.Delegates, "delegates and lambdas are not supported; use virtual methods or pointers to static methods");
                 if (d.DeclaringType.IsInterface && i.Previous?.OpCode.Code != CecilCode.Constrained)
                     throw new CilException(Codes.Interfaces, $"the call of the interface method {Names.Method(d)} is not supported; use an abstract class");
                 if (d.Name == "GetType" && d.DeclaringType.FullName == "System.Object")
@@ -119,6 +129,9 @@ public static class MethodScanner
                 break;
         }
     }
+
+    private static bool IsDelegateNext(Instruction i) =>
+        i.Next is { OpCode.Code: CecilCode.Newobj, Operand: MethodReference r } && Types.IsDelegate(Method(r).DeclaringType);
 
     private static void CheckFinalizer(TypeDefinition t)
     {

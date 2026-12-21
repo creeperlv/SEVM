@@ -658,6 +658,8 @@ public sealed partial class MethodCompiler
         Kind target = KindOf(to);
         if (target == Kind.Ref && type.Is("System.Object") && v.Type is { } t && (t is ArrayType || t.Is("System.String")))
             throw new CilException(Codes.StringAsObject, "strings and arrays cannot be used as object, because they have no virtual methods");
+        if (v.Kind == Kind.I8 && type.Strip() is FunctionPointerType)
+            return from; /* made from a number */
         if (v.Kind is Kind.Ref or Kind.Local ? target is Kind.Ref : v.Kind == target && target is Kind.R4 or Kind.R8 or Kind.I8)
             return from;
         if (v.Kind == Kind.I4 && target == Kind.I4 && (Fits(v.Repr, to) || (v.Const is { } c && Isa.Canonical(to, c) == c)))
@@ -675,6 +677,11 @@ public sealed partial class MethodCompiler
         int from = Use(v), home = NextHome();
         Kind kind = KindOf(to);
         bool wide = kind == Kind.I8;
+        if (wide && v is { Kind: Kind.Ref, Type: FunctionPointerType })
+        {
+            Push(new Val { Kind = kind, Reg = from, Repr = to });
+            return;
+        }
         if (v.Kind is not (Kind.I4 or Kind.I8 or Kind.R4 or Kind.R8))
             throw new CilException(Codes.Pointers, "the conversion of a reference to a number is not supported; use MemPtr");
         bool same = v.Kind switch

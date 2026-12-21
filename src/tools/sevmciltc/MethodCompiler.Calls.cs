@@ -95,6 +95,11 @@ public sealed partial class MethodCompiler
         if (constraint != null)
             (m, isVirtual, self) = Constrain(m, constraint, self!);
 
+        if (m.Attribute("Reinterpret") != null)
+        {
+            Reinterpret(m, values);
+            return;
+        }
         if (m.Attribute("Intrinsic") != null && m.FullName != "System.String System.Object::ToString()")
         {
             Intrinsic(m, self, values);
@@ -163,6 +168,48 @@ public sealed partial class MethodCompiler
             FreeOverflow(operands.Count);
         }
         PushResult(m, returned);
+    }
+
+    /// <summary>The address of a static method, for `delegate*`.</summary>
+    private void LoadFunction(MethodDefinition m)
+    {
+        if (!m.HasCode())
+            throw new CilException(Codes.Interop, $"{Names.Method(m)} is extern, so it has no address");
+        TriggersCall(m.DeclaringType);
+        uses.Calls.Add(m);
+        code.Emit(Ins.LoadSym((byte)NextHome(), (uint)module.Function(m)));
+        PushNew(Kind.Ref, DType.MemPtr, new FunctionPointerType { ReturnType = m.ReturnType });
+    }
+
+    /// <summary>A call through a function pointer.</summary>
+    private void CallPointer(CallSite site)
+    {
+        Val pointer = Pop();
+        var values = new Val[site.Parameters.Count];
+        for (int i = values.Length - 1; i >= 0; i--)
+            values[i] = Pop();
+        var operands = new List<Operand>();
+        bool isStruct = Types.Primitive(site.ReturnType) == null;
+        int returned = -1;
+        if (isStruct)
+            operands.Add(Operand.Address(returned = Temp(site.ReturnType)));
+        for (int i = 0; i < values.Length; i++)
+            operands.Add(new Operand(values[i], site.Parameters[i].ParameterType, -1));
+        int argc = PlaceArguments(operands);
+        code.Emit(Ins.CallPtr((byte)argc, (byte)(isStruct || site.ReturnType.IsVoid() ? S0 : NextHome()), (byte)Use(pointer)));
+        FreeOverflow(operands.Count);
+        if (isStruct)
+            LoadFrom(Frame, returned, site.ReturnType);
+        else if (!site.ReturnType.IsVoid())
+            PushNew(site.ReturnType);
+    }
+
+    private void Reinterpret(MethodDefinition m, List<Val> values)
+    {
+        if (!m.IsStatic || m.HasCode() || values.Count != 1 || Types.Primitive(m.ReturnType) is not { } to || to.Size() != 8
+            || Types.Primitive(m.Parameters[0].ParameterType) is not { } from || from.Size() != 8)
+            throw new CilException(Codes.Interop, $"{Names.Method(m)} must be static extern with one argument and a result of 8 bytes each, because it has [SevmReinterpret]");
+        Push(new Val { Kind = KindOf(to), Reg = Use(values[0]), Repr = to, Type = m.ReturnType.Strip() });
     }
 
     private static Val Untyped(Val v)

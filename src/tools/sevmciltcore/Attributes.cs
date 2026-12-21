@@ -22,6 +22,9 @@ namespace sevmciltcore
     sealed class SevmExportAttribute : Attribute
     {
         public string Name { get; }
+        /// <summary>Callers get to the method without a check that the static constructors of the module have run.
+        /// For modules whose users call another exported method first.</summary>
+        public bool Direct { get; set; }
         public SevmExportAttribute() { }
         public SevmExportAttribute(string name) { Name = name; }
     }
@@ -91,6 +94,26 @@ namespace sevmciltcore
     public
 #endif
     sealed class SevmReadOnlyAttribute : Attribute { }
+
+    /// <summary>For a ulong or long field. The garbage collector looks for a reference in it: a value from
+    /// 0xFFFC_0000_0000_0000 on has the memory id of an object in its low 32 bits.</summary>
+    [AttributeUsage(AttributeTargets.Field, AllowMultiple = false, Inherited = false)]
+#if SEVMCORE
+    internal
+#else
+    public
+#endif
+    sealed class SevmTaggedAttribute : Attribute { }
+
+    /// <summary>An extern method that returns its only argument as another type of the same size, without a check.
+    /// With it, a MemPtr or a ulong becomes a reference to a class.</summary>
+    [AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
+#if SEVMCORE
+    internal
+#else
+    public
+#endif
+    sealed class SevmReinterpretAttribute : Attribute { }
 
     /* The transpiler generates the code of these methods. On .NET they do not exist. */
     /// <summary>The transpiler generates code for this method itself.</summary>

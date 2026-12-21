@@ -20,6 +20,7 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 * **Types & Organization:** Namespaces, `static` classes, `struct` value types, `enum`s, single-inheritance `class`es, fields, constructors, `static` and instance methods, `virtual` / `override` methods.
 * **Arrays & Strings:** 1D zero-indexed arrays (`T[]`), string literals (`ldstr`), and host-backed string/buffer interop (`SEVM_MemMap`).
 * **By-Ref & Pointers:** `ref`, `out`, and `in` parameters (lowered to `MemPtr`).
+* **Function pointers:** `delegate*<int, long>` to static methods, called with `CALL_PTR`. A cast to `ulong` and back stores them in memory; code of other modules is called the same way.
 * **Interop Attributes:** `[SevmEntry]`, `[SevmExport]`, `[SevmImport]`, `[SevmSyscall(nsId, fnId)]`, `[SevmReadOnly]`.
 
 ### Rejected Features (Compile-Time Errors)
@@ -27,7 +28,7 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 * Unresolved `System.*` BCL calls outside the limited BCL in `SevmCore` and `Sevm.Net.Standard`.
 * Runtime reflection (`typeof`, `GetType()`), `dynamic`, `async`/`await` state machines requiring `Task` BCL types, and multi-dimensional arrays (`T[,]`).
 * Interfaces (`interface` dispatch) in v1 (use `abstract` / `virtual` base classes).
-* Generics, delegates and lambdas, boxing, `isinst` / `castclass`, `checked` arithmetic, finalizers, `stackalloc`, function pointers.
+* Generics, delegates and lambdas, boxing, `isinst` / `castclass`, `checked` arithmetic, finalizers, `stackalloc`, unmanaged function pointers.
 * `using` and `lock` statements, because they compile to `try` / `finally`.
 
 ### Semantics
@@ -49,7 +50,7 @@ All errors in reachable code are reported, as `File.cs(line): error SCILnnn: mes
 | `SCIL002` | `try`, `catch`, `finally`, `throw` |
 | `SCIL003` | `using` or `lock` statement |
 | `SCIL004` | Generics |
-| `SCIL005` | Delegates, lambdas, function pointers |
+| `SCIL005` | Delegates, lambdas, function pointers with a native calling convention |
 | `SCIL006` | Boxing |
 | `SCIL007` | `is`, `as` and casts between classes |
 | `SCIL008` | `checked` arithmetic |
@@ -84,10 +85,12 @@ The SDK has these custom metadata attributes:
 | Attribute | Target | SEVM Emission Effect |
 | :--- | :--- | :--- |
 | `[SevmEntry]` | `static` method | The program starts here. Default: the entry point of the assembly, or the only static method `Main`. The generated function `$entry` has `SYM_FLAG_ENTRY` (`0x0008`); it runs `$module_init`, then passes the arguments. |
-| `[SevmExport("alias")]` | Static method / `static` field | Sets `SYM_FLAG_EXPORT` (`0x0002`); uses `"alias"` if provided, else mangled name. If there are static constructors, the export is a small function that runs `$module_init` first. |
+| `[SevmExport("alias")]` | Static method / `static` field | Sets `SYM_FLAG_EXPORT` (`0x0002`); uses `"alias"` if provided, else mangled name. If there are static constructors, the export is a small function that runs `$module_init` first. `Direct = true` leaves this function out, for modules whose users call another export before. |
 | `[SevmImport("libName")]` | `extern` method / field | Also `[SevmImport("libName", "symbol")]`; without a symbol, the plain name of the member. Emits `SYM_LIBRARY` entry for `"libName"` + `SYM_FUNCTION`/`SYM_GLOBAL` with `SYM_FLAG_IMPORT` (`0x0004`). |
 | `[SevmSyscallExists(nsId, fnId)]` | `static extern bool` method without parameters | Call sites emit `SYSCALLT` (`0x27`), which tells whether the host has the syscall. |
 | `[SevmSyscall(nsId, fnId)]` | `static extern` method | Call sites emit `SYSCALL` (`0x26`) directly with `ns_id` and `fn_id` without a Symbol Table entry. |
+| `[SevmTagged]` | `ulong` or `long` field | With `--gc`, the [layouts](GarbageCollector.md#layouts) of the object, array, frame or static data list the word as tagged: it is a reference if its high bits say so. |
+| `[SevmReinterpret]` | `static extern` method with one argument | Call sites use the argument as the result type, without code. Both have 8 bytes. Turns a `MemPtr` or `ulong` into a reference to a class. |
 | `[SevmReadOnly]` | `static` field | Sets `SYM_FLAG_READONLY` (`0x0010`) on the `SYM_GLOBAL` entry. The value must be a constant, because it is stored in the file. |
 
 ---
