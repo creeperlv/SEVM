@@ -20,6 +20,8 @@ This is the working plan for building SEVM. It turns [GOAL.md](../GOAL.md), [DES
 10. [Phase 6: URT with .NET Standard BCL (not planned yet)](#10-phase-6-urt-with-net-standard-bcl-not-planned-yet)
 11. [Test strategy](#11-test-strategy)
 12. [Risks](#12-risks)
+13. [Phase 7: sevmgc](#13-phase-7-sevmgc)
+14. [Phase 8: JavaScript](#14-phase-8-javascript)
 
 ---
 
@@ -30,6 +32,8 @@ Phase 0        Phase 1     Phase 2     Phase 3        Phase 4                 Ph
 Foundations -> VM       -> ASM      -> URT (POSIX) -> CIL transpiler       -> Bindings    -> URT + .NET Standard BCL
 specs, build   libsevm     sevmasm     sevm-urt       sevmciltc + BCL         C++, C#        (outline only)
 ```
+
+By owner decision, two more phases come after Phase 5 and before Phase 6: **Phase 7**, the garbage collector `sevmgc` for C# and JavaScript, then **Phase 8**, the JavaScript compiler `sevmjsc` with the runtime `jsrt`.
 
 | In this stage | Not in this stage |
 | :--- | :--- |
@@ -108,6 +112,12 @@ Entries marked **★** change an on-disk format or a documented API and deserve 
 | D-28 | Strings are UTF-8 with a byte length, but C# `char` is UTF-16. | Keep the documented UTF-8 layout. In the limited BCL, `Length` and the indexer work on **bytes**, so they match .NET only for ASCII. Documented as a deviation; reconsidered at the Phase 6 gate. |
 | D-30 ★ | FFI marshalling has four gaps. (a) "Add 4 for length-prefixed strings" cannot work in the runtime: dtype `0x0B` does not say whether a pointer is a string or a raw buffer. (b) The parameter dtype array has no length. (c) Returned native pointers are to be wrapped with `SEVM_MemMap`, but their size is unknown. (d) Closures can never be freed. | (a) The runtime passes a `MemPtr` exactly as given; the **transpiler** adds 4 for `string` and `T[]` arguments. (b) The dtype array ends with `0x00`. Library and symbol names are NUL-terminated. (c) Native pointers are returned as `uint64`. The guest maps them explicitly with a known length through the new `ffi_map`; return dtype `0x0B` is rejected at bind time. (d) Add `ffi_free_closure`. |
 | D-31 | `SevmCore` contained `Console`, `File`, `Environment` and the FFI binding, which only work in `sevm-urt`. | Decided by the owner: `SevmCore` has only what works in every host that embeds the VM: primitives, `String`, types and `Math`. Everything that needs `sevm-urt` is in a third assembly, **`Sevm.Net.Standard`**. It is part of Phase 4 and not the .NET Standard BCL of Phase 6. That includes the raw syscall declarations, `Posix`, which were in `sevmciltcore`. The only syscall of `SevmCore` is `core.panic`, which a host may leave out. See [section 8.4](#84-sevmciltcore-sevmcore-and-sevmnetstandard). |
+| D-32 | D-27 excludes a garbage collector in this stage, but JavaScript cannot work without one. | Decided by the owner: a guest module `sevmgc` with a **shadow stack**, used by JavaScript and C#. It replaces the row *Object lifetime* of D-27 for programs that turn it on. The VM does not change. See [SEVMGC.md](Tools/SEVMGC.md). |
+| D-33 | How the collector finds references is open: C# strings and arrays have no header, and a host may use several CPUs in turn. | A side table by memory id holds the layout of each block, so object layouts stay as they are. The shadow stack is a block of its own, and slot 1 has its address at offset 0. Collection for C# is **off by default**. One thread at a time. |
+| D-34 | The language level of the JavaScript compiler is open. | Decided by the owner: a compiler with a **limited** `jsrt`. Proposed: real dynamic semantics, compiled ahead of time, ES modules in strict mode only, no `eval`. The library list is in [JSCompiler.md](Tools/JSCompiler.md#language). |
+| D-35 | JavaScript modules could become one file or several. | Decided by the owner: **both**. Relative imports are bundled; plain names are separate `.sevm` modules, named with `-r` when compiling. |
+| D-36 | `jsrt` could be written in C#, assembly or JavaScript. | C#, translated with the collector turned on. Phase 7 therefore includes the support in `sevmciltc`, and `jsrt` tests it thoroughly. |
+| D-37 | `sevmjsc` needs a parser for JavaScript. A dependency needs the owner's approval. | **Open.** Proposed: the NuGet package Acornima, used only by the compiler. The alternative is our own parser, one more task of considerable size. Needed at JS-04. |
 
 ---
 
@@ -561,7 +571,7 @@ Publishing packages anywhere needs the owner's explicit approval.
 
 Per the project owner, .NET features and GUI in the URT are out of scope for now. This section only records what must be settled before planning starts. **Agents must not begin any of it.**
 
-- Garbage collection: the VM currently has no notion of which registers or fields hold references.
+- Garbage collection: Phase 7 covers one thread. Threads need a way to stop all others at known points.
 - Exceptions: `try`/`catch`/`finally` need an unwinding design.
 - Interfaces, generics, delegates, boxing, type checks, and `async` state machines.
 - UTF-16 or UTF-8 strings (D-28).
@@ -594,8 +604,58 @@ A task is done when its "done when" column holds, tests pass on every locally av
 | Concurrent `FREE`/`REALLOC` corrupting host memory | Guest bugs become host vulnerabilities | Immutable descriptors and epochs designed in from VM-03, stressed in VM-13 before the URT has threads |
 | 2 KiB frames zeroed on every call | Slow call-heavy programs | Measure in VM-15. Possible later change: clear lazily by tracking the highest used register, invisible to guests |
 | 256-register limit in generated code | Large C# methods rejected | Clear diagnostic first. Spilling to memory only if real programs need it |
-| No garbage collector | C# programs leak | Documented limit and explicit `Free`; a Phase 6 prerequisite |
+| No garbage collector by default | C# programs leak | Explicit `Free`, or the collector of Phase 7 |
+| A compiler forgets to protect a reference | Objects vanish, rarely and far from the cause | Stress mode collects at every allocation, and all tests run in it. The VM traps on use after free, because it reuses memory ids late |
+| Dynamic JavaScript is slow in an interpreter | Programs are unusable for heavy work | Fast paths and shape caches from the start, number inference, benchmarks in JS-14 |
+| JavaScript is large | The phase never ends | Fixed library list. Each task gives a working compiler for a larger part of the language |
 | Win32 and POSIX semantics differ (`poll`, signals, permissions, rename over open files) | Inconsistent guest behaviour | One ABI document with explicit per-platform notes; the same test programs on both |
 | Only two platforms verified, no CI | Breakage elsewhere goes unnoticed, especially 32-bit and ARM | Run the full suite on both before finishing each phase; never claim an unrun platform; keep OS code inside the PAL; fixed-width types and no pointer-size assumptions in the core |
 | FFI bypasses all memory safety | A wrong signature or length corrupts the process | Off by default; validated handles and dtypes; documented as unsafe |
 | Spec changes after the tools exist | Rework in C, C# and documents at once | F-01 first; shared golden vectors; format version raised on every incompatible change |
+
+---
+
+## 13. Phase 7: sevmgc
+
+Design: [SEVMGC.md](Tools/SEVMGC.md).
+
+| ID | Task | Done when |
+| :--- | :--- | :--- |
+| GC-01 | `sevmgc` core: side table, layouts, `gc_alloc`, `gc_realloc`, `gc_free`, mark and sweep with a mark stack that never grows during a collection | Assembly test programs build lists, trees, arrays and cycles; exactly the unreachable blocks go away. A list of a million objects does not overflow anything |
+| GC-02 | Roots: shadow stacks for each CPU, `gc_attach`, `gc_detach`, `gc_reset`, static data, handles | Two CPUs of one VM take turns, also while one has yielded, and no object of the other is lost. A trap followed by `gc_reset` leaves no roots |
+| GC-03 | Limits: thresholds, `gc_configure`, `gc_info`, stress mode, memory limit of the VM | With a memory limit, a program that allocates many times that amount finishes. Without anything to free, `gc_alloc` gives null |
+| GC-04 | `sevmciltc --gc`: layouts of types, allocation, static fields, frames for references. At first, every call counts as one that may collect | All C# test programs give the same results with and without the collector, and in stress mode |
+| GC-05 | Fewer stores: analysis of calls that may collect, and of values that are used afterwards | A method that cannot reach an allocation has the same code as without the collector. Results in stress mode do not change |
+| GC-06 | `SevmCore` and `Sevm.Net.Standard` with the collector: strings, callbacks from the host, native functions; error for programs with threads | A loop that builds strings runs in constant memory. A callback of FFI that collects does not lose arguments of its caller |
+| GC-07 | Property `SevmGarbageCollector`, the package `Sevm.Sdk` contains `sevmgc.sevm`, sample, guide, benchmark | The sample builds with `dotnet build` and runs. Baseline of allocation and call cost in STATUS.md |
+
+**Exit criteria:** all C# tests pass with the collector, in normal and stress mode, on both verified platforms. Programs without it do not change by a byte.
+
+GC-04 gives correct code first and GC-05 makes it faster, so that both can be compared.
+
+---
+
+## 14. Phase 8: JavaScript
+
+Design: [JSCompiler.md](Tools/JSCompiler.md). Starts when Phase 7 is finished.
+
+| ID | Task | Done when |
+| :--- | :--- | :--- |
+| JS-01 | Additions to `sevmciltc` for `jsrt`: calls through a `MemPtr`, and a struct that marks its field as a tagged word for the collector | C# test calls a function from a table with 16 arguments; tagged fields, arrays and locals survive in stress mode |
+| JS-02 | `jsrt`: values, conversions, strings, number to text and back | The shortest text of a `double` and its way back are exact for the difficult published cases and for random values, compared with .NET |
+| JS-03 | `jsrt`: objects, shapes, prototypes, functions, arrays, operators | Assembly and C# tests for property order, inheritance, accessors, `==` and `+` of all pairs of types |
+| JS-04 | `sevmjsc`: command line, parser (D-37), scopes, diagnostics | Every unsupported construct has a test for code and position |
+| JS-05 | Expressions, control flow, functions, closures, calls | **Milestone:** recursive functions and closures run in `sevm-urt` |
+| JS-06 | Exceptions: `try`, `catch`, `finally`, `throw`, errors of the runtime | `finally` with `return`, `break` and nested errors, compared with Node.js |
+| JS-07 | Classes, destructuring, spread, templates, optional chaining, default and rest parameters | Compared with Node.js |
+| JS-08 | Iterators, `for…of`, generators | An iterator is closed after `break` and after an exception |
+| JS-09 | The rest of the limited library | Compared with Node.js for each function, with unusual arguments |
+| JS-10 | Bundled modules | Order of start, cycles, live bindings and use before initialisation, compared with Node.js |
+| JS-11 | Separate modules, `--module`, `-r` | The tests of JS-10 give the same results if each file is a module of its own; mixed programs share objects |
+| JS-12 | `sevm:host`, and `jsrt-urt` with `console` | The program of `samples/stdio` in JavaScript, in the same C# host; `console.log` in `sevm-urt` |
+| JS-13 | `Promise`, `async`, `await`, timers | Order of the output compared with Node.js |
+| JS-14 | Shape caches, number inference, benchmarks, SDK package, sample, guide | Same results with optimisations turned off. Baseline in STATUS.md |
+
+**Exit criteria:** the comparison tests pass in normal and stress mode on both verified platforms, as one bundle and as separate modules.
+
+Node.js is only the reference for tests. Without it, the tests compare with recorded output that a script creates from the real Node.js.

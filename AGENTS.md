@@ -15,13 +15,14 @@ Rules for every agent (and human) working in this repository. Instructions from 
 | [docs/ASSEMBLY.md](docs/ASSEMBLY.md) | Assembly language |
 | [docs/EMBEDDING.md](docs/EMBEDDING.md) | Use of the C API and the bindings by host programs, and the NuGet package |
 | [docs/Tools/](docs/Tools/) | Runtime and transpiler. `Sevm.Sdk` is the NuGet package for building guest projects, `sevmciltcore` is the transpiler SDK, `SevmCore` the basic `System.*` types for every host, `Sevm.Net.Standard` the part of the limited BCL that needs `sevm-urt` |
+| [docs/Tools/SEVMGC.md](docs/Tools/SEVMGC.md), [docs/Tools/JSCompiler.md](docs/Tools/JSCompiler.md) | The garbage collector, and the JavaScript compiler with its runtime |
 | [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Order of work, and the decisions in its section 2 until task F-01 has moved them into the specs |
 
 If code and spec disagree, or two specs do, do not pick silently. Record the problem as a decision in section 2 of the plan, list it in STATUS.md, and tell the owner.
 
 ## Scope
 
-Work in the order **VM → ASM → URT → CIL transpiler with limited BCL → Bindings**. The last step, the URT with a .NET Standard BCL, is not planned yet.
+Work in the order **VM → ASM → URT → CIL transpiler with limited BCL → Bindings → `sevmgc` → JavaScript compiler with limited `jsrt`**. The last step, the URT with a .NET Standard BCL, is not planned yet.
 
 For the current stage, the URT implements **POSIX-related features, and after them FFI through libffi**. Do not start, scaffold or stub any of the following:
 

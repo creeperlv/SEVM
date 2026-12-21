@@ -1,6 +1,6 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 5, bindings, finished · **Next task:** none planned
+**Last updated:** 2026-12-21 · **Current phase:** 5, bindings, finished · **Next task:** GC-01
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
@@ -18,6 +18,8 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 3 URT (POSIX, then FFI) | Done | 15 / 15 |
 | 4 CIL transpiler and limited BCL | Done | 17 / 17 |
 | 5 Bindings | Done | 8 / 8 |
+| 7 `sevmgc`, garbage collector | Planned | 0 / 7 |
+| 8 JavaScript: `sevmjsc`, `jsrt` | Planned | 0 / 14 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
 ## Tasks of the current phase
@@ -30,7 +32,10 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 ## Next steps
 
-Every phase planned for this stage is done. Phase 6, the URT with a .NET Standard BCL, needs a plan from the owner first.
+1. **GC-01**, then the rest of Phase 7. Design: [SEVMGC.md](docs/Tools/SEVMGC.md).
+2. Phase 8. Design: [JSCompiler.md](docs/Tools/JSCompiler.md). The owner must decide on the parser (D-37) before JS-04.
+
+Phase 6, the URT with a .NET Standard BCL, needs a plan from the owner first.
 
 ## Decisions
 
@@ -48,10 +53,15 @@ Full text: [section 2 of the plan](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-sp
 | D-23 | The runtime is `sevm-urt`. `sevmciltcore` is the transpiler's SDK, separate from `SevmCore` |
 | D-31 | `SevmCore` has only what works in every host. What needs `sevm-urt`, such as `Console`, `File`, `Posix` and FFI, is in `Sevm.Net.Standard` |
 | D-24 | Assembler and linker are written in C# |
-| D-27 | No garbage collector for transpiled C# in this stage |
+| D-27 | No garbage collector for transpiled C# in this stage. Replaced by D-32 for programs that turn it on |
+| D-32 | `sevmgc`: garbage collector as a guest module with a shadow stack, for JavaScript and C# |
+| D-34 | After it, a JavaScript compiler with a limited runtime library `jsrt` |
+| D-35 | JavaScript modules can be bundled or separate |
 | D-28 | In the limited BCL, string length and indexing count UTF-8 bytes |
 | D-30 | FFI passing rules: the transpiler, not the runtime, skips length headers; native pointers are mapped explicitly with a length; closures can be freed |
 | – | No GitHub Actions workflow. Windows x64 and Linux x64 (WSL) are verified for every task, Linux arm64 and macOS arm64 from time to time |
+
+**Open, needs the owner:** D-37, the parser for JavaScript.
 
 **Still proposed:** all others. They settle smaller details, and work continues with their defaults.
 
