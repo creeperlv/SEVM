@@ -257,8 +257,8 @@ public sealed partial class MethodCompiler
         if (ns == 0)
             throw new CilException(Codes.Interop, $"{Names.Method(m)} uses the syscall namespace 0, which is invalid");
         CheckPrimitives(m);
-        if (Collected && ns == 6 && fn == 1)
-            throw new CilException(Codes.Threads, "a program with the garbage collector cannot create threads");
+        if (Collected && !module.Native && ns == 6 && fn == 1)
+            throw new CilException(Codes.Threads, "a program with the garbage collector can only create threads if it is translated with --gc-native");
         int argc = PlaceArguments(operands);
         DType type = Types.Primitive(m.ReturnType)!.Value;
         int target = type == DType.Void ? S0 : NextHome();

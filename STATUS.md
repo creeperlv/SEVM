@@ -1,6 +1,6 @@
 # SEVM Status
 
-**Last updated:** 2026-12-21 · **Current phase:** 9, native collector · **Next task:** NGC-06
+**Last updated:** 2026-12-21 · **Current phase:** 9, native collector · **Next task:** NGC-07
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
@@ -19,7 +19,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 4 CIL transpiler and limited BCL | Done | 17 / 17 |
 | 5 Bindings | Done | 8 / 8 |
 | 7 `sevmgc`, garbage collector | Done | 7 / 7 |
-| 9 Native collector, before Phase 8 | In progress | 5 / 7 |
+| 9 Native collector, before Phase 8 | In progress | 6 / 7 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Planned | 0 / 14 |
 | 6 URT with .NET Standard BCL | Not planned in this stage | – |
 
@@ -34,13 +34,14 @@ States: `todo`, `doing`, `blocked`, `done`.
 | NGC-03 | done | `sevmgc.sevm` forwards to the VM. `sevm-urt` turns the native collector on; `--no-native-gc` is for tests of the other one |
 | NGC-04 | done | Off until a module asks for it with `gc_configure(5, 1)`. A frame costs about 250 ns in a collection |
 | NGC-05 | done | `sevmciltc --gc-native`. With half of the registers ignored on purpose, 17 tests fail |
-| NGC-06, NGC-07 | todo | |
+| NGC-06 | done | All CPUs stop for a collection. Tested with threads in every kind of blocking call of `sevm-urt` |
+| NGC-07 | todo | |
 | GC-01 to GC-07 | done | The package `Sevm.Sdk` with `sevmgc.sevm` is built locally and not published |
 | BND-01 to BND-08 | done | The NuGet package is built locally and not published |
 
 ## Next steps
 
-1. **NGC-06**: threads with the native collector. Design: [SEVMGC.md](docs/Tools/SEVMGC.md#native-collector).
+1. **NGC-07**: guide, project property, package and sample. Design: [SEVMGC.md](docs/Tools/SEVMGC.md#native-collector).
 2. Phase 8, starting with JS-01. Design: [JSCompiler.md](docs/Tools/JSCompiler.md). The owner must decide on the parser (D-37) before JS-04.
 
 Phase 6, the URT with a .NET Standard BCL, needs a plan from the owner first.
@@ -117,7 +118,6 @@ Tools found on the current development machine:
 
 ## Known problems
 
-- C# programs with the garbage collector cannot use threads until NGC-06.
 - The repository has no license file, so the NuGet package names no license.
 - The Linux library in the package needs glibc 2.38, because it is built on the development machine.
 - The `netstandard2.0` build of the C# binding is tested on .NET 10 only, not on .NET Framework.

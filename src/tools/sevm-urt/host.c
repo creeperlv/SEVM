@@ -118,10 +118,36 @@ static char* directory_of(const char* path)
 
 /* ---- Mutex hooks ------------------------------------------------------------------------ */
 
-static void* hook_create(void* user) { (void)user; return pal_mutex_new(); }
-static void hook_destroy(void* user, void* m) { (void)user; pal_mutex_free((pal_mutex*)m); }
-static void hook_lock(void* user, void* m) { (void)user; pal_mutex_lock((pal_mutex*)m); }
-static void hook_unlock(void* user, void* m) { (void)user; pal_mutex_unlock((pal_mutex*)m); }
+typedef struct vm_mutex {
+    pal_mutex* lock;
+    pal_cond* changed;
+} vm_mutex;
+
+static void hook_destroy(void* user, void* mutex)
+{
+    vm_mutex* m = (vm_mutex*)mutex;
+    (void)user;
+    if (m->changed)
+        pal_cond_free(m->changed);
+    if (m->lock)
+        pal_mutex_free(m->lock);
+    free(m);
+}
+
+static void* hook_create(void* user)
+{
+    vm_mutex* m = (vm_mutex*)calloc(1, sizeof *m);
+    if (m && (!(m->lock = pal_mutex_new()) || !(m->changed = pal_cond_new()))) {
+        hook_destroy(user, m);
+        m = NULL;
+    }
+    return m;
+}
+
+static void hook_lock(void* user, void* m) { (void)user; pal_mutex_lock(((vm_mutex*)m)->lock); }
+static void hook_unlock(void* user, void* m) { (void)user; pal_mutex_unlock(((vm_mutex*)m)->lock); }
+static void hook_wait(void* user, void* m) { (void)user; pal_cond_wait(((vm_mutex*)m)->changed, ((vm_mutex*)m)->lock); }
+static void hook_wake(void* user, void* m) { (void)user; pal_cond_broadcast(((vm_mutex*)m)->changed); }
 
 /* ---- Syscalls ----------------------------------------------------------------------------- */
 
@@ -223,6 +249,8 @@ int urt_init(urt* u)
     config.mutex_destroy = hook_destroy;
     config.mutex_lock = hook_lock;
     config.mutex_unlock = hook_unlock;
+    config.mutex_wait = hook_wait;
+    config.mutex_wake = hook_wake;
     s = SEVM_CreateVMEx(&config, &u->vm);
     for (i = 0; i < sizeof tables / sizeof tables[0] && s == SEVM_OK; i++)
         s = add_calls(u, tables[i]);

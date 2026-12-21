@@ -67,6 +67,25 @@ public class ObjectTests
     }
 
     [Fact]
+    public void GarbageCollectorWithThreads()
+    {
+        using SevmVm vm = NewVm(threads: true);
+        vm.EnableGC();
+        var results = new long[4];
+        Array.Fill(results, -1);
+        Thread[] threads = Enumerable.Range(0, results.Length).Select(i => new Thread(() =>
+        {
+            using SevmCpu cpu = vm.CreateCpu();
+            results[i] = cpu.Call<long>("churn", 1000L);
+        })).ToArray();
+        foreach (Thread t in threads)
+            t.Start();
+        foreach (Thread t in threads)
+            t.Join();
+        Assert.All(results, r => Assert.Equal(0, r));
+    }
+
+    [Fact]
     public void MemoryLimit()
     {
         using var vm = new SevmVm(new SevmConfig { MemoryLimit = 10000 });

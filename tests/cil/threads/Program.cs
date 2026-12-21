@@ -1,4 +1,4 @@
-// Threads from C#. They exclude the garbage collector.
+// Threads from C#. With the garbage collector only in native code.
 //; out: ok
 //; expect: exit 0
 using System;

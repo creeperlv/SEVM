@@ -16,7 +16,7 @@ public static class Program
         --sign <file.pfx>, --sign-password <password>       sign the module
         --gc                                                release unused objects; needs sevmgc.sevm to run
         --gc-native                                         the same with the collector of the VM: faster, needs no sevmgc.sevm,
-                                                            but not every host has it
+                                                            and allows threads, but not every host has it
         --gc-stress                                         with one of these: collect at every allocation, to find errors
         --dump-asm                                          also write <output>.sevmasm
         """;

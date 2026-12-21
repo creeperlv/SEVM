@@ -189,6 +189,12 @@ typedef struct SEVM_Config {
     void (*mutex_lock)(void* user, void* mutex);
     void (*mutex_unlock)(void* user, void* mutex);
     size_t memory_limit; /* bytes in blocks of the guest, with their bookkeeping; default unlimited */
+    /* For threads that wait for a garbage collection. Both or none, and only together with the
+     * hooks above. Called with the mutex locked. `mutex_wait` unlocks it until `mutex_wake` is
+     * called for the same mutex, may return early, and locks it again. `mutex_wake` wakes all
+     * threads that wait. Without them, waiting threads use time of the processor. */
+    void (*mutex_wait)(void* user, void* mutex);
+    void (*mutex_wake)(void* user, void* mutex);
 } SEVM_Config;
 
 /* ---- VM ---------------------------------------------------------------- */

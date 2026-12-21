@@ -6,6 +6,7 @@ library helper "helper"
 import func helper .triple
 native func "host" .clock
 readonly constant
+readonly no_references
 export constant
 export counter
 export .add
@@ -13,6 +14,7 @@ export .kinds
 export .sum20
 export .call_syscall
 export .has_gc
+export .churn
 export .call_many
 export .call_clock
 export .call_nested
@@ -29,6 +31,7 @@ entry .add
 data:
 constant int32 42
 counter int64 0
+no_references int64 0 0
 text lstr "gr\xC3\xBC\xC3\x9F"
 code:
 ; int32 add(int32, int32)
@@ -127,6 +130,27 @@ ret $0
 set.int32 $1 0
 math2 div int32 $0 $1 $0
 ret $0
+
+; int64 churn(int64): makes this many objects that only a register knows, with collections. 0 if all is well
+.churn:
+mov $0 $10
+set.int64 $0 5
+set.int64 $1 1
+syscall 2 $2 0x00F0 0x000C
+set.int64 $11 1
+.again:
+sym $0 no_references
+set.int64 $1 16
+syscall 2 $12 0x00F0 0x0001
+store int64 $12 $10 8
+syscall 0 $2 0x00F0 0x0004
+load int64 $12 $13 8
+cmp neq int64 $13 $10 $14
+jnz $14 .wrong
+math2 sub int64 $10 $11 $10
+jnz $10 .again
+.wrong:
+ret $10
 
 ; Adds what 0x0100:4 returns until that is 0. The function may suspend the CPU.
 .coroutine:

@@ -709,7 +709,7 @@ static void misuse(void* arg)
     }
 }
 
-/* Only one thread may use the collector. A guest that ignores this loses objects, but the host is safe. */
+/* A guest that keeps references nowhere loses objects, but the host is safe. */
 static void several_threads(void)
 {
     SEVM_Config c = threaded_config();
@@ -738,6 +738,171 @@ static void several_threads(void)
     collect(&g);
     CHECK(call(g.cpu, "gc_info", 3, 0) > 100);
     SEVM_DestroyVM(g.vm);
+}
+
+/* Waits in a blocking section until the test is over. */
+typedef struct {
+    test_mutex lock;
+    int waiting, over;
+} Pause;
+
+static SEVM_Status host_block(SEVMCpu* cpu, uint16_t ns, uint16_t fn, const uint64_t* args, uint8_t argc,
+                              uint64_t* ret, void* user)
+{
+    Pause* p = (Pause*)user;
+    int over = 0;
+    (void)ns; (void)fn; (void)args; (void)argc; (void)ret;
+    SEVM_EnterBlocking(cpu);
+    mutex_lock(&p->lock);
+    p->waiting = 1;
+    mutex_unlock(&p->lock);
+    while (!over) {
+        thread_yield();
+        mutex_lock(&p->lock);
+        over = p->over;
+        mutex_unlock(&p->lock);
+    }
+    SEVM_ExitBlocking(cpu);
+    return SEVM_OK;
+}
+
+typedef struct {
+    SEVM* vm;
+    const char* function;
+    uint64_t layout, count;
+    int rounds, failed;
+} Job;
+
+/* New CPUs all the time, so that they also start and end during collections. */
+static void work(void* arg)
+{
+    Job* j = (Job*)arg;
+    int i;
+    for (i = 0; i < j->rounds; i++) {
+        SEVMCpu* cpu;
+        if (SEVM_PrepareCall(j->vm, &cpu) != SEVM_OK) {
+            j->failed++;
+            return;
+        }
+        SEVM_SetRegValue_uint64(cpu, 0, j->layout);
+        SEVM_SetRegValue_uint64(cpu, 1, j->count);
+        if (SEVM_Call(cpu, j->function) != SEVM_OK) {
+            fprintf(stderr, "%s\n", SEVM_GetLastErrorCPU(cpu));
+            j->failed++;
+        }
+        SEVM_DestroyVM_CPU(cpu);
+    }
+}
+
+/* Every thread has lists that only its registers know, while all others collect. */
+static void stopping(void)
+{
+    enum { THREADS = 4 };
+    int way;
+    for (way = 0; way < 4; way++) { /* with hooks for waiting or not, stress mode or not */
+        SEVM_Config c = threaded_config();
+        int stress = way & 1, i, waiting = 0;
+        Gc g;
+        Mod m = { 0 };
+        Pause pause;
+        Job jobs[THREADS + 1];
+        test_thread t[THREADS + 1];
+        int loop, walk;
+        if (way & 2)
+            c.mutex_wait = NULL;
+        if (way & 2) {
+            CHECK_EQ(SEVM_CreateVMEx(&c, &g.vm), SEVM_ERR_INVALID_ARGUMENT); /* both or none */
+            c.mutex_wake = NULL;
+        }
+        CHECK_EQ(SEVM_CreateVMEx(&c, &g.vm), SEVM_OK);
+        CHECK_EQ(SEVM_EnableGC(g.vm), SEVM_OK);
+        CHECK_EQ(SEVM_LoadModule(g.vm, module.p, module.n, NULL), SEVM_OK);
+        CHECK_EQ(SEVM_PrepareCall(g.vm, &g.cpu), SEVM_OK);
+        memset(&pause, 0, sizeof pause);
+        mutex_init(&pause.lock);
+        CHECK_EQ(SEVM_SetSyscall(g.vm, 0x100, 1, host_block, &pause), SEVM_OK);
+
+        m.name = "threads";
+        mod_func(&m, "lists"); /* layout, count */
+        op(&m, SEVM_OP_MOV, 0, 20, 0, 0, 0);
+        op(&m, SEVM_OP_MOV, 1, 21, 0, 0, 0);
+        op_set(&m, 22, 0); /* the list */
+        op_set(&m, 23, 0); /* objects so far */
+        op_set(&m, 30, 1);
+        op_set(&m, 31, 15);
+        loop = (int)m.code.n;
+        op(&m, SEVM_OP_MOV, 20, 0, 0, 0, 0);
+        op_set(&m, 1, 16);
+        op_sys(&m, 2, 24, SEVM_GC_NAMESPACE, SEVM_GC_ALLOC);
+        op_mem(&m, SEVM_OP_STORE, SEVM_T_MEMPTR, 24, 22, 0);
+        op_mem(&m, SEVM_OP_STORE, SEVM_T_UINT64, 24, 23, 8);
+        op(&m, SEVM_OP_MOV, 24, 22, 0, 0, 0);
+        op(&m, SEVM_OP_MATH2, SEVM_M2_ADD, SEVM_T_UINT64, 23, 30, 23);
+        op(&m, SEVM_OP_MATH2, SEVM_M2_AND, SEVM_T_UINT64, 23, 31, 25);
+        op_u32(&m, SEVM_OP_JMP_IF, 25, 0, 0, (uint32_t)(loop - (int)m.code.n));
+        /* 16 objects: look at all of them, then forget them */
+        op(&m, SEVM_OP_MOV, 23, 26, 0, 0, 0);
+        walk = (int)m.code.n;
+        op(&m, SEVM_OP_MATH2, SEVM_M2_SUB, SEVM_T_UINT64, 26, 30, 26);
+        op_mem(&m, SEVM_OP_LOAD, SEVM_T_UINT64, 22, 27, 8);
+        op_mem(&m, SEVM_OP_LOAD, SEVM_T_MEMPTR, 22, 22, 0);
+        op(&m, SEVM_OP_CMP, SEVM_CMP_EQ, SEVM_T_UINT64, 26, 27, 28);
+        op_u32(&m, SEVM_OP_JMP_IF, 28, 0, 0, 16);
+        op_mem(&m, SEVM_OP_LOAD, SEVM_T_UINT64, 28, 28, 0); /* wrong: trap */
+        op_u32(&m, SEVM_OP_JMP_IF, 22, 0, 0, (uint32_t)(walk - (int)m.code.n));
+        op(&m, SEVM_OP_CMP, SEVM_CMP_LT, SEVM_T_UINT64, 23, 21, 28);
+        op_u32(&m, SEVM_OP_JMP_IF, 28, 0, 0, (uint32_t)(loop - (int)m.code.n));
+        op_ret(&m, 23);
+        mod_func(&m, "wait"); /* layout */
+        op_set(&m, 1, 16);
+        op_sys(&m, 2, 20, SEVM_GC_NAMESPACE, SEVM_GC_ALLOC);
+        op_sys(&m, 0, 21, 0x100, 1);
+        op_mem(&m, SEVM_OP_LOAD, SEVM_T_UINT64, 20, 22, 8); /* still there */
+        op_ret(&m, 22);
+        CHECK_EQ(mod_load(g.vm, &m, NULL), SEVM_OK);
+
+        CHECK_EQ(call(g.cpu, "gc_configure", 5, 1), 1);
+        CHECK_EQ(call(g.cpu, "gc_configure", 4, (uint64_t)stress), 1);
+        CHECK_EQ(call(g.cpu, "gc_configure", 2, 3000), 1);
+        for (i = 0; i <= THREADS; i++) {
+            Job j = { 0 };
+            j.vm = g.vm;
+            j.layout = layout(&g, 16, 0, zero, none);
+            j.function = i == THREADS ? "wait" : "lists";
+            j.count = stress ? 100 : 1000;
+            j.rounds = i == THREADS ? 1 : 10;
+            jobs[i] = j;
+            if (i < THREADS)
+                continue;
+            t[i] = thread_create(work, &jobs[i]);
+            while (!waiting) { /* from now on it does not hold up anybody */
+                thread_yield();
+                mutex_lock(&pause.lock);
+                waiting = pause.waiting;
+                mutex_unlock(&pause.lock);
+            }
+        }
+        for (i = 0; i < THREADS; i++)
+            t[i] = thread_create(work, &jobs[i]);
+        for (i = 0; i < 20; i++)
+            collect(&g);
+        for (i = 0; i < THREADS; i++)
+            thread_join(t[i]);
+        collect(&g);
+        CHECK_EQ(objects(&g), 1); /* that of the thread which still waits */
+        mutex_lock(&pause.lock);
+        pause.over = 1;
+        mutex_unlock(&pause.lock);
+        thread_join(t[THREADS]);
+        for (i = 0; i <= THREADS; i++)
+            CHECK_EQ(jobs[i].failed, 0);
+        collect(&g);
+        CHECK_EQ(objects(&g), 0);
+        CHECK(call(g.cpu, "gc_info", 3, 0) > 50);
+        mod_free(&m);
+        SEVM_DestroyVM(g.vm);
+        mutex_free(&pause.lock);
+    }
 }
 
 /* A module with the names of sevmgc that has nothing but the syscalls. */
@@ -798,6 +963,7 @@ int main(int argc, char** argv)
         RUN(wrong_calls);
         RUN(registers);
         RUN(several_threads);
+        RUN(stopping);
     }
     buf_free(&module);
     return TEST_RESULT();

@@ -138,7 +138,7 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 
 Objects, arrays and strings then go away on their own, as in the sample [trees](../../samples/csharp/trees/Program.cs). The program needs `sevmgc.sevm`, which the build puts next to it.
 
-- The program cannot create threads (`SCIL020`).
+- The program cannot create threads (`SCIL020`), unless it is translated with `--gc-native`.
 - `Memory.Alloc` is still released only by `Memory.Free`, and an object to which only such a block refers is released. Keep a normal reference as well.
 - A `MemPtr` to an object or into it keeps it alive. A `ulong` does not.
 - `Memory.Free(x)` still works, and is faster than waiting for the collector. Remove it where something may still use `x`.

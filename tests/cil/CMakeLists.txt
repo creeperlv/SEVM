@@ -148,8 +148,18 @@ foreach(mode gc gc-stress gc-native gc-native-stress)
   collected_test(cil-collected-${mode} ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt>
     -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/collected/Program.cs -DPROGRAM=${dir}/collected.sevm -DDIR=${dir}/run/collected
     -DMODULES=${SEVM_MODULES} -P ${run})
+  if(mode MATCHES native)
+    run_collected(threads ${CMAKE_CURRENT_SOURCE_DIR}/threads/Program.cs)
+    sevm_cil(collected_threads_${mode} ${dir}/collected_threads.sevm
+      ${CMAKE_CURRENT_SOURCE_DIR}/collected_threads/cil-collected_threads.csproj OPTIONS ${options})
+    collected_test(cil-collected_threads-${mode} ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt>
+      -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/collected_threads/Program.cs -DPROGRAM=${dir}/collected_threads.sevm
+      -DDIR=${dir}/run/collected_threads -P ${run})
+  endif()
   set(collected_samples ${samples})
-  list(REMOVE_ITEM collected_samples primes) # has threads
+  if(NOT mode MATCHES native)
+    list(REMOVE_ITEM collected_samples primes) # has threads
+  endif()
   foreach(name IN LISTS collected_samples)
     run_collected(sample_${name} ${CMAKE_SOURCE_DIR}/samples/csharp/${name}/Program.cs)
   endforeach()

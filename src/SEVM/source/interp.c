@@ -425,7 +425,7 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
                     TRAP("a syscall yielded outside of a coroutine");
                 return SEVM_YIELDED;
             }
-            if (sevm_load_u32(&vm->stop)) {
+            if (sevm_load_u32(&vm->stop) || SEVM_STOPPING(vm)) {
                 if (limit)
                     remaining += fuel;
                 fuel = 0;
@@ -480,6 +480,7 @@ SEVM_Status SEVM_BeginCall(SEVMCpu* cpu, uint64_t func_ptr)
 {
     const sevm_block* b;
     SEVMModule* module = NULL;
+    SEVM_Status s;
     uint32_t offset = SEVM_PTR_OFFSET(func_ptr);
     if (!cpu)
         return SEVM_ERR_INVALID_ARGUMENT;
@@ -497,7 +498,15 @@ SEVM_Status SEVM_BeginCall(SEVMCpu* cpu, uint64_t func_ptr)
         return sevm_cpu_error(cpu, SEVM_ERR_INVALID_ARGUMENT, "0x%08X:0x%08X is not a function",
                               (unsigned)SEVM_PTR_SLOT(func_ptr), (unsigned)offset);
     cpu->state = SEVM_CPU_ACTIVE;
-    return sevm_push_frame(cpu, module, offset, cpu->host->r, 16, 0, 0);
+    s = sevm_push_frame(cpu, module, offset, cpu->host->r, 16, 0, 0);
+#ifndef SEVM_NO_GC
+    if (s == SEVM_OK) { /* from now on, a collection on another thread looks into the frame */
+        sevm_lock(cpu->vm);
+        cpu->in_call = 1;
+        sevm_unlock(cpu->vm);
+    }
+#endif
+    return s;
 }
 
 SEVM_Status SEVM_CallPtr(SEVMCpu* cpu, uint64_t func_ptr)

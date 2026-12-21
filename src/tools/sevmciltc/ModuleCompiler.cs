@@ -24,6 +24,7 @@ public sealed class ModuleCompiler
     private readonly List<byte> data = [];
     private readonly List<(int Symbol, Code Code)> functions = [];
     private readonly Dictionary<string, (int Symbol, MethodDefinition Method)> methods = [];
+    private readonly Dictionary<string, int> exported = []; /* functions with their address taken, before their code exists */
     private readonly Dictionary<string, (int Symbol, FieldDefinition Field)> fields = [];
     private readonly Dictionary<string, int> literals = [], named = [];
     private readonly Dictionary<TypeDefinition, int> instantiated = [];
@@ -222,7 +223,15 @@ public sealed class ModuleCompiler
     {
         foreach (MethodDefinition m in module.GetTypes().SelectMany(t => t.Methods))
             if (m.Attribute("Export") is { } a && (a.Argument(0) ?? Names.Method(m)) == name)
-                return Function(m);
+            {
+                int symbol = Function(m);
+                if (!Collected)
+                    return symbol;
+                /* A new thread, or one of native code, has no shadow stack yet. The exported function sees to it. */
+                if (!exported.TryGetValue(m.FullName, out int thunk))
+                    exported[m.FullName] = thunk = AddSymbol(name, SymbolType.Function, SymbolFlags.Export);
+                return thunk;
+            }
         throw new CilException(Codes.Interop, $"no method is exported as '{name}'");
     }
 
@@ -530,7 +539,10 @@ public sealed class ModuleCompiler
         code.Emit(Instruction.Ret(0));
         if (name == s.Name)
             s.Name += "$body";
-        AddFunction(name, SymbolFlags.Export, code);
+        if (exported.TryGetValue(m.FullName, out int thunk))
+            functions.Add((thunk, code));
+        else
+            AddFunction(name, SymbolFlags.Export, code);
     }
 
     private void EntryThunk(MethodDefinition entry, int init)

@@ -320,6 +320,24 @@ static void garbage_collector()
     CHECK_EQ(cpu.call<int>("has_gc").value(), 1);
 }
 
+static void garbage_collector_with_threads()
+{
+    Config config;
+    config.threads = true;
+    Vm vm = new_vm(config);
+    CHECK_OK(vm.enable_gc());
+    std::vector<std::thread> all;
+    std::atomic<int> wrong{0};
+    for (int t = 0; t < 4; t++)
+        all.emplace_back([&vm, &wrong] {
+            Cpu cpu = vm.cpu().value();
+            wrong += cpu.call<std::int64_t>("churn", std::int64_t{1000}).value_or(-1) != 0;
+        });
+    for (std::thread& t : all)
+        t.join();
+    CHECK_EQ(wrong.load(), 0);
+}
+
 static void memory_limit()
 {
     Config config;
@@ -381,6 +399,7 @@ int main(int argc, char** argv)
     RUN(lifetimes);
     RUN(stack_size);
     RUN(garbage_collector);
+    RUN(garbage_collector_with_threads);
     RUN(memory_limit);
     RUN(threads);
     return TEST_RESULT();

@@ -11,7 +11,10 @@
  * and the owner of mapped memory can change it at any time.
  *
  * Every operation holds the VM lock while it uses blocks or the state of the
- * collector. A block that can be found under the lock is not released there. */
+ * collector. A block that can be found under the lock is not released there.
+ *
+ * During a collection, no other CPU runs, except for host functions in a
+ * blocking section. See "Stopping threads" there and the functions in memory.c. */
 
 #ifdef SEVM_NO_GC
 
@@ -159,7 +162,7 @@ static void scan_registers(collection* c, const SEVMCpu* cpu)
     const sevm_frame* f;
     uint32_t end = c->vm->next_slot, modules = c->vm->module_slot_floor;
     int i;
-    if (cpu->state != SEVM_CPU_ACTIVE)
+    if (!cpu->in_call)
         return;
     for (f = cpu->frame; f != cpu->host; f = f->prev) {
         for (i = 0; i < 256; i++) {
@@ -219,9 +222,15 @@ static void set_threshold(sevm_gc* gc)
         gc->threshold = 0;
 }
 
+static int is_full(const sevm_gc* gc, uint64_t size)
+{
+    return gc->bytes + size + SEVM_GC_OVERHEAD > gc->threshold;
+}
+
 /* The mark of an object is the number of the last collection that found it, so
- * a collection that stops because of bad data needs no cleaning up. */
-static SEVM_Status collect(SEVMCpu* cpu)
+ * a collection that stops because of bad data needs no cleaning up.
+ * With `size`, only collects if there is no room for an object of this size. */
+static SEVM_Status collect(SEVMCpu* cpu, const uint64_t* size)
 {
     SEVM* vm = cpu->vm;
     sevm_block* released;
@@ -229,6 +238,14 @@ static SEVM_Status collect(SEVMCpu* cpu)
     memset(&c, 0, sizeof c);
     c.vm = vm;
     sevm_lock(vm);
+    if (size) {
+        sevm_await_collection(cpu);
+        if (!is_full(&vm->gc, *size)) { /* another thread has just collected */
+            sevm_unlock(vm);
+            return SEVM_OK;
+        }
+    }
+    sevm_stop_others(cpu);
     vm->gc.collections++;
     if (++vm->gc.mark == 0)
         vm->gc.mark = 1;
@@ -241,12 +258,14 @@ static SEVM_Status collect(SEVMCpu* cpu)
         }
     }
     if (c.problem) {
+        sevm_continue_others(vm);
         sevm_unlock(vm);
         return sevm_trap(cpu, SEVM_ERR_TRAP, "garbage collector: %s (0x%08X:0x%08X)", c.problem,
                          (unsigned)SEVM_PTR_SLOT(c.where), (unsigned)SEVM_PTR_OFFSET(c.where));
     }
     released = sevm_sweep(vm, cpu);
     set_threshold(&vm->gc);
+    sevm_continue_others(vm);
     sevm_unlock(vm);
     sevm_release(vm, released);
     return SEVM_OK;
@@ -275,13 +294,13 @@ static SEVM_Status alloc(SEVMCpu* cpu, uint64_t address, uint64_t size, uint64_t
         return sevm_trap(cpu, SEVM_ERR_TRAP, "garbage collector: invalid layout (0x%08X:0x%08X)",
                          (unsigned)SEVM_PTR_SLOT(address), (unsigned)SEVM_PTR_OFFSET(address));
     }
-    full = vm->gc.bytes + size + SEVM_GC_OVERHEAD > vm->gc.threshold;
+    full = is_full(&vm->gc, size);
     if (!full)
         charged = sevm_charge(vm, size);
     sevm_unlock(vm);
     for (tries = 0; tries < 2; tries++) {
         if (full || tries) {
-            SEVM_Status s = collect(cpu);
+            SEVM_Status s = collect(cpu, tries ? NULL : &size);
             if (s != SEVM_OK)
                 return s;
             sevm_lock(vm);
@@ -306,7 +325,7 @@ static SEVM_Status resize(SEVMCpu* cpu, uint64_t ptr, uint64_t size, uint64_t* r
                              (unsigned)SEVM_PTR_SLOT(ptr), (unsigned)SEVM_PTR_OFFSET(ptr));
         if (*ret || size > UINT32_MAX || tries)
             break;
-        s = collect(cpu);
+        s = collect(cpu, NULL);
         if (s != SEVM_OK)
             return s;
     }
@@ -515,7 +534,7 @@ static SEVM_Status call(SEVMCpu* cpu, uint16_t ns_id, uint16_t fn_id, const uint
     case SEVM_GC_ALLOC: return alloc(cpu, args[0], args[1], ret);
     case SEVM_GC_REALLOC: return resize(cpu, args[0], args[1], ret);
     case SEVM_GC_FREE: return release(cpu, args[0]);
-    case SEVM_GC_COLLECT: return collect(cpu);
+    case SEVM_GC_COLLECT: return collect(cpu, NULL);
     case SEVM_GC_ATTACH: return attach(cpu);
     case SEVM_GC_DETACH: return detach(cpu);
     case SEVM_GC_RESET: return reset(cpu);

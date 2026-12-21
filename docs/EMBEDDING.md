@@ -147,6 +147,8 @@ By default, only one thread at a time may use a VM. Turn on thread support to ru
 
 A host function that blocks should enter a blocking section (`SEVM_EnterBlocking`, `cpu.enter_blocking()`, `cpu.EnterBlocking()`). Otherwise, memory that other CPUs release stays allocated until it returns. Inside the section, use only pinned memory.
 
+With the [native collector](Tools/SEVMGC.md#stopping-threads), a collection also waits for every host function outside of such a section. A host function that runs *another* CPU of the VM on its thread must therefore enter one first. In C, also set `mutex_wait` and `mutex_wake`, a condition variable for the same mutex, so that waiting threads sleep. The bindings do this.
+
 ## Running untrusted modules
 
 A module cannot access memory of the host, and an error in it ends only its call. You still have to limit what it uses:

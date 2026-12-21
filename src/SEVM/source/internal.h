@@ -156,6 +156,7 @@ typedef struct {
     uint32_t mark; /* of objects that the last collection found, and of new ones */
     int stress;
     int registers; /* are roots */
+    uint32_t stopping; /* atomic, written under the lock: all CPUs wait until this is 0 */
     uint64_t bytes, objects, collections; /* bytes: with SEVM_GC_OVERHEAD */
     uint64_t threshold, minimum, growth, stack_size;
     sevm_root* roots;
@@ -197,6 +198,9 @@ struct SEVMCpu {
     void* user;
 #ifndef SEVM_NO_GC
     uint64_t gc_stack; /* MemPtr of the shadow stack; written under the VM lock */
+    /* Guarded by the VM lock. */
+    int parked;  /* waits for a collection, without raw pointers */
+    int in_call; /* its frames are complete, and their registers can have references */
 #endif
     SEVMCpu *prev, *next;
     char error[SEVM_ERROR_SIZE];
@@ -263,6 +267,14 @@ uint64_t sevm_mem_alloc_charged(SEVM* vm, uint64_t size, uint64_t layout);
  * sevm_release after unlocking. */
 sevm_block* sevm_sweep(SEVM* vm, SEVMCpu* cpu);
 void sevm_release(SEVM* vm, sevm_block* list);
+/* Lock held, but free while waiting. The CPU holds no raw guest pointers, and all its references are
+ * in registers or in guest memory. After the first two, no other CPU stops the rest. */
+void sevm_await_collection(SEVMCpu* cpu);
+void sevm_stop_others(SEVMCpu* cpu);
+void sevm_continue_others(SEVM* vm);
+#define SEVM_STOPPING(vm) sevm_load_u32(&(vm)->gc.stopping)
+#else
+#define SEVM_STOPPING(vm) 0
 #endif
 void sevm_safepoint(SEVMCpu* cpu);
 void sevm_set_running(SEVMCpu* cpu, int running);

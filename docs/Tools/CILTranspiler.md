@@ -64,7 +64,7 @@ All errors in reachable code are reported, as `File.cs(line): error SCILnnn: mes
 | `SCIL017` | The method needs too many registers |
 | `SCIL018` | Explicit layout, or a type that is too large |
 | `SCIL019` | A string or array used as `object` |
-| `SCIL020` | A thread in a program with the garbage collector |
+| `SCIL020` | A thread in a program with the garbage collector, without `--gc-native` |
 
 ---
 

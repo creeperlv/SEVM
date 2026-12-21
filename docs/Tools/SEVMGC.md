@@ -11,7 +11,7 @@
 | Object | One VM block each | The VM checks every access and detects use after free |
 | Finding live references | Shadow stack | A guest cannot read the registers of its callers |
 | When | Only inside `gc_alloc` and `gc_collect` | Code between them needs no protection |
-| Threads | One thread at a time | See [Threads](#threads) |
+| Threads | One thread at a time, or any number with the native collector and native code | See [Threads](#threads) |
 
 It knows nothing about C# or JavaScript. Compilers describe their data to it.
 
@@ -125,9 +125,9 @@ A collection must not need memory, because it often runs when there is none. The
 
 ## Threads
 
-Only one thread at a time may use the collector, and it must be the same for all modules. Several CPUs may take turns, also while one of them has yielded or waits in a host function.
+Only one thread at a time may use the guest module and portable code. The collector must be the same for all modules. Several CPUs may take turns, also while one of them has yielded or waits in a host function.
 
-`sevmciltc` rejects a program that uses both the collector and `Posix.Thread`. Threads need the [native collector](#native-collector).
+`sevmciltc` rejects a program with portable code that creates a thread. Threads need [native code](#registers) and the [native collector](#stopping-threads).
 
 ## C# programs
 
@@ -143,7 +143,7 @@ Only one thread at a time may use the collector, and it must be the same for all
 | `Memory.AllocData` | `gc_alloc` without references inside; a plain `ALLOC` without the collector. The strings of the libraries come from here |
 | `Memory.Free`, `Memory.Realloc` | `gc_free`, `gc_realloc`, for any block |
 | `GC.Collect`, `GC.GetTotalMemory`, `GC.CollectionCount` | `gc_collect`, `gc_info`. Without the collector, they do nothing and return 0 |
-| Creating a thread | Error `SCIL020` |
+| Creating a thread | Error `SCIL020` in portable code |
 
 `MemPtr` counts as a reference because the string functions of `SevmCore` work with it while a string is not complete. A `ulong` does not count.
 
@@ -176,7 +176,7 @@ A word in a frame can hold its old value until the function returns, and then ke
 
 Tasks: [Phase 9 of the plan](../IMPLEMENTATION_PLAN.md#15-phase-9-native-collector-before-phase-8), decisions D-38 to D-40.
 
-**Implemented:** the collector with its syscalls and `SEVM_EnableGC`, `sevmgc.sevm` that uses it, and [registers](#registers) as roots. Code from `sevmciltc --gc-native` relies on them. **Planned:** [threads](#stopping-threads) (NGC-06). Until then one thread at a time may use it.
+**Implemented:** the collector with its syscalls and `SEVM_EnableGC`, `sevmgc.sevm` that uses it, [registers](#registers) as roots, on which code from `sevmciltc --gc-native` relies, and [threads](#stopping-threads).
 
 It is an optional part of the VM core, in portable C99, that does the work of `sevmgc` natively. A host turns it on with `SEVM_EnableGC(vm)` before the first CPU runs. This registers the syscalls below. The CMake option `SEVM_GC=OFF`, which defines `SEVM_NO_GC`, leaves the part out for small hosts. `SEVM_EnableGC` then fails with `SEVM_ERR_INVALID_ARGUMENT`.
 
@@ -210,7 +210,7 @@ Correct programs see these differences from the guest module:
 | Static data, handles, shadow stacks | Roots | Roots, in the same format |
 | Mark stack | Has room for all objects | A link in the same record, so a collection needs no memory |
 | Registers | Cannot be read | Roots, after `gc_configure(5, 1)` |
-| Threads | One at a time | Yes, for native code (planned) |
+| Threads | One at a time | Any number, for native code |
 
 ### Registers
 
@@ -245,17 +245,23 @@ Layouts, shadow stacks and static data are guest memory and can have any content
 
 A violation traps the CPU that called the collector. A collection that stops this way releases nothing, and the next one starts from the beginning.
 
-Every operation holds the lock of the VM. Several threads that use the collector at the same time can therefore lose objects, but cannot harm the host.
+Every operation holds the lock of the VM. A guest that breaks the rules can lose objects, but cannot harm the host.
 
 ### Stopping threads
 
-**Planned.**
-
 1. The CPU that wants to collect asks all others to stop.
 2. A running CPU stops at its next safepoint, which it reaches after at most 1024 instructions, or when its host function returns. No host function holds raw pointers at that moment.
-3. A CPU in a blocking section counts as stopped. When the section ends, it waits until the collection is over.
-4. The collector runs, then all continue. If two CPUs ask at the same time, one collects and the other counts as stopped.
+3. A CPU in a blocking section counts as stopped. When the section ends, it waits until the collection is over. The same goes for a CPU that starts to run.
+4. The collector runs, then all continue. If two CPUs ask at the same time, one collects and the other counts as stopped. After that, an allocation of the other one collects only if there is still no room.
+
+A thread can stop anywhere, with references that only its registers know. Threads therefore need registers as roots, and all modules that they use must be native code. A new thread starts in an exported function, which gives its CPU a shadow stack. In a program with the collector, `Memory.FunctionAddress` always gives such a function.
+
+Without the mutex hooks, only one CPU runs at a time and nobody waits. With them, `mutex_wait` and `mutex_wake` let threads sleep during a collection. If the host gives none, they try the lock again and again.
+
+This concerns hosts with threads:
+
+- A host function that waits for anything must be in a blocking section, or it holds up all threads at the next collection.
+- **A host function that runs another CPU of the same VM on its own thread must do so in a blocking section.** The collector would otherwise wait for the first CPU, which waits for the second one, forever. Calls into the guest on the same CPU need nothing.
+- A host must not hold a lock while a blocking section ends, if a guest thread can wait for this lock outside of one.
 
 A lock alone would protect the data of the collector, but not the objects: another thread could move a reference to an object that was already scanned. A global lock that only one thread can hold would be safe, but would leave one core for guest code.
-
-The VM has hooks for a mutex, but none for waiting. NGC-06 adds one to `SEVM_Config`, or waits in a loop if the host gives none.

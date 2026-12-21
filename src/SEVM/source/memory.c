@@ -135,6 +135,16 @@ static int charge(SEVM* vm, uint64_t size)
     return 1;
 }
 
+/* Lock held. Whether a CPU can hold raw guest pointers and change guest memory. */
+static int is_active(const SEVMCpu* cpu)
+{
+#ifndef SEVM_NO_GC
+    if (cpu->parked)
+        return 0;
+#endif
+    return cpu->running && !cpu->blocking;
+}
+
 /* ---- Retirement ------------------------------------------------------------ */
 
 /* Lock held. Unlinks every retired block that can be released now. */
@@ -147,7 +157,7 @@ static sevm_block* collect(SEVM* vm)
     if (vm->mutex) {
         const SEVMCpu* cpu;
         for (cpu = vm->cpus; cpu; cpu = cpu->next)
-            if (cpu->running && !cpu->blocking && (int32_t)(cpu->observed_epoch - safe) < 0)
+            if (is_active(cpu) && (int32_t)(cpu->observed_epoch - safe) < 0)
                 safe = cpu->observed_epoch;
     }
     while (*link) {
@@ -196,13 +206,87 @@ static void retire(SEVM* vm, SEVMCpu* cpu, sevm_block* block, int release_slot)
         cpu->observed_epoch = epoch;
 }
 
+/* ---- Stopping all CPUs ---------------------------------------------------------- */
+
+#ifndef SEVM_NO_GC
+
+/* Lock held, but free for a while. */
+static void wait_a_moment(SEVM* vm)
+{
+    int i;
+    if (vm->config.mutex_wait) {
+        vm->config.mutex_wait(vm->config.user, vm->mutex);
+        return;
+    }
+    sevm_unlock(vm);
+    for (i = 0; i < 100; i++) /* others need the lock too */
+        sevm_load_u32(&vm->gc.stopping);
+    sevm_lock(vm);
+}
+
+/* Lock held. After a CPU has stopped, or at the end of a collection. */
+static void wake(SEVM* vm)
+{
+    if (vm->config.mutex_wake)
+        vm->config.mutex_wake(vm->config.user, vm->mutex);
+}
+
+void sevm_await_collection(SEVMCpu* cpu)
+{
+    SEVM* vm = cpu->vm;
+    if (!vm->gc.stopping)
+        return;
+    cpu->parked = 1;
+    wake(vm);
+    while (vm->gc.stopping)
+        wait_a_moment(vm);
+    cpu->parked = 0;
+    cpu->observed_epoch = vm->epoch;
+}
+
+static int others_active(const SEVMCpu* self)
+{
+    const SEVMCpu* cpu;
+    for (cpu = self->vm->cpus; cpu; cpu = cpu->next)
+        if (cpu != self && is_active(cpu))
+            return 1;
+    return 0;
+}
+
+void sevm_stop_others(SEVMCpu* cpu)
+{
+    SEVM* vm = cpu->vm;
+    if (!vm->mutex)
+        return; /* only one CPU runs, but others can wait for it in a host function */
+    sevm_await_collection(cpu);
+    sevm_store_u32(&vm->gc.stopping, 1);
+    while (others_active(cpu))
+        wait_a_moment(vm);
+}
+
+void sevm_continue_others(SEVM* vm)
+{
+    if (!vm->mutex)
+        return;
+    sevm_store_u32(&vm->gc.stopping, 0);
+    wake(vm);
+}
+
+#define AWAIT_COLLECTION(cpu) sevm_await_collection(cpu)
+#define WAKE(vm) wake(vm)
+#else
+#define AWAIT_COLLECTION(cpu) ((void)0)
+#define WAKE(vm) ((void)0)
+#endif
+
 void sevm_safepoint(SEVMCpu* cpu)
 {
     SEVM* vm = cpu->vm;
     sevm_block* list;
-    if (sevm_load_u32(&vm->epoch) == cpu->observed_epoch)
+    if (sevm_load_u32(&vm->epoch) == cpu->observed_epoch && !SEVM_STOPPING(vm))
         return;
     sevm_lock(vm);
+    AWAIT_COLLECTION(cpu);
     cpu->observed_epoch = vm->epoch;
     list = collect(vm);
     sevm_unlock(vm);
@@ -214,6 +298,14 @@ void sevm_set_running(SEVMCpu* cpu, int running)
     SEVM* vm = cpu->vm;
     sevm_block* list;
     sevm_lock(vm);
+#ifndef SEVM_NO_GC
+    if (running) {
+        sevm_await_collection(cpu);
+    } else {
+        cpu->in_call = cpu->state == SEVM_CPU_ACTIVE;
+        wake(vm);
+    }
+#endif
     cpu->running = running;
     cpu->observed_epoch = vm->epoch;
     list = collect(vm);
@@ -227,6 +319,7 @@ void SEVM_EnterBlocking(SEVMCpu* cpu)
     sevm_block* list;
     sevm_lock(vm);
     cpu->blocking = 1;
+    WAKE(vm);
     list = collect(vm);
     sevm_unlock(vm);
     release(vm, list);
@@ -235,6 +328,7 @@ void SEVM_EnterBlocking(SEVMCpu* cpu)
 void SEVM_ExitBlocking(SEVMCpu* cpu)
 {
     sevm_lock(cpu->vm);
+    AWAIT_COLLECTION(cpu);
     cpu->blocking = 0;
     cpu->observed_epoch = cpu->vm->epoch;
     sevm_unlock(cpu->vm);

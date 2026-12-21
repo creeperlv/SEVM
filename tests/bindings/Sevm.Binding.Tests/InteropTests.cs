@@ -84,13 +84,13 @@ public class InteropTests
     {
         /* The offsets that test_abi.c checks in SEVM_Config. sizeof and & need an unmanaged type. */
         SevmConfig c = default;
-        Assert.Equal(16 + 8 * sizeof(IntPtr), sizeof(SevmConfig));
+        Assert.Equal(16 + 10 * sizeof(IntPtr), sizeof(SevmConfig));
         Assert.Equal(4, (byte*)&c.StackSize - (byte*)&c);
         Assert.Equal(8, (byte*)&c.MaxCallDepth - (byte*)&c);
         Assert.Equal(16 + 7 * sizeof(IntPtr), (byte*)&c.MemoryLimit - (byte*)&c);
         c.MultiThreaded = true;
-        for (int i = 0; i < 8; i++) /* user, alloc, free, four hooks for the mutexes, memory_limit */
-            Assert.Equal(i is >= 3 and <= 6, ((IntPtr*)((byte*)&c + 16))[i] != IntPtr.Zero);
+        for (int i = 0; i < 10; i++) /* user, alloc, free, four hooks for the mutexes, memory_limit, two more hooks */
+            Assert.Equal(i is >= 3 and not 7, ((IntPtr*)((byte*)&c + 16))[i] != IntPtr.Zero);
         c.MultiThreaded = false;
         Assert.False(c.MultiThreaded);
     }

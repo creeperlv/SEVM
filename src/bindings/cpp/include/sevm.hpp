@@ -14,6 +14,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <condition_variable>
 #include <mutex>
 #include <new>
 #include <optional>
@@ -740,6 +741,13 @@ struct State {
 };
 } // namespace detail
 
+namespace detail {
+struct Mutex {
+    std::mutex mutex;
+    std::condition_variable changed;
+};
+} // namespace detail
+
 /* ---- The VM ------------------------------------------------------------ */
 
 struct Config {
@@ -786,10 +794,17 @@ public:
         c.alloc = config.alloc;
         c.free = config.free;
         if (config.threads) {
-            c.mutex_create = [](void*) -> void* { return new (std::nothrow) std::mutex; };
-            c.mutex_destroy = [](void*, void* m) { delete static_cast<std::mutex*>(m); };
-            c.mutex_lock = [](void*, void* m) { static_cast<std::mutex*>(m)->lock(); };
-            c.mutex_unlock = [](void*, void* m) { static_cast<std::mutex*>(m)->unlock(); };
+            c.mutex_create = [](void*) -> void* { return new (std::nothrow) detail::Mutex; };
+            c.mutex_destroy = [](void*, void* m) { delete static_cast<detail::Mutex*>(m); };
+            c.mutex_lock = [](void*, void* m) { static_cast<detail::Mutex*>(m)->mutex.lock(); };
+            c.mutex_unlock = [](void*, void* m) { static_cast<detail::Mutex*>(m)->mutex.unlock(); };
+            c.mutex_wait = [](void*, void* m) {
+                auto* self = static_cast<detail::Mutex*>(m);
+                std::unique_lock<std::mutex> lock(self->mutex, std::adopt_lock);
+                self->changed.wait(lock);
+                lock.release(); /* stays locked */
+            };
+            c.mutex_wake = [](void*, void* m) { static_cast<detail::Mutex*>(m)->changed.notify_all(); };
         }
         auto state = std::make_shared<detail::State>();
         SEVM_Status s = SEVM_CreateVMEx(&c, &state->vm);

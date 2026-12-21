@@ -70,9 +70,10 @@ public class TranspilerTests
     }
 
     [Fact]
-    public void TheCollectorExcludesThreads()
+    public void OnlyNativeCodeCanUseThreadsWithTheCollector()
     {
         var diagnostics = new Diagnostics();
+        Assert.NotNull(Cil.Program.Translate(Program("threads", "cil-threads"), diagnostics, collected: true, native: true));
         Assert.Null(Cil.Program.Translate(Program("threads", "cil-threads"), diagnostics, collected: true));
         Diagnostic error = Assert.Single(diagnostics.Errors);
         Assert.Equal(Codes.Threads, error.Code);

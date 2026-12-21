@@ -32,6 +32,8 @@ public struct SevmConfig
     /// </summary>
     public nuint MemoryLimit;
 
+    private IntPtr mutexWait, mutexWake;
+
     /// <summary>Allows several CPUs of the VM to run at the same time, each on its own thread.</summary>
     public bool MultiThreaded
     {
@@ -42,6 +44,8 @@ public struct SevmConfig
             mutexDestroy = value ? Marshal.GetFunctionPointerForDelegate(destroy) : IntPtr.Zero;
             mutexLock = value ? Marshal.GetFunctionPointerForDelegate(enter) : IntPtr.Zero;
             mutexUnlock = value ? Marshal.GetFunctionPointerForDelegate(exit) : IntPtr.Zero;
+            mutexWait = value ? Marshal.GetFunctionPointerForDelegate(wait) : IntPtr.Zero;
+            mutexWake = value ? Marshal.GetFunctionPointerForDelegate(wake) : IntPtr.Zero;
         }
     }
 
@@ -50,4 +54,6 @@ public struct SevmConfig
     private static readonly MutexAction destroy = (_, m) => GCHandle.FromIntPtr(m).Free();
     private static readonly MutexAction enter = (_, m) => Monitor.Enter(GCHandle.FromIntPtr(m).Target!);
     private static readonly MutexAction exit = (_, m) => Monitor.Exit(GCHandle.FromIntPtr(m).Target!);
+    private static readonly MutexAction wait = (_, m) => Monitor.Wait(GCHandle.FromIntPtr(m).Target!);
+    private static readonly MutexAction wake = (_, m) => Monitor.PulseAll(GCHandle.FromIntPtr(m).Target!);
 }

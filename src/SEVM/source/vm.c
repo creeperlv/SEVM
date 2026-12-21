@@ -131,6 +131,8 @@ SEVM_Status SEVM_CreateVMEx(const SEVM_Config* config, SEVM** out)
     hooks = !!c.mutex_create + !!c.mutex_destroy + !!c.mutex_lock + !!c.mutex_unlock;
     if (hooks != 0 && hooks != 4)
         return SEVM_ERR_INVALID_ARGUMENT;
+    if (!c.mutex_wait != !c.mutex_wake || (c.mutex_wait && !hooks))
+        return SEVM_ERR_INVALID_ARGUMENT;
 #ifdef SEVM_NO_THREADS
     if (hooks)
         return SEVM_ERR_INVALID_ARGUMENT;
