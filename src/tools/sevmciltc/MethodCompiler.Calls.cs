@@ -148,6 +148,14 @@ public sealed partial class MethodCompiler
             Syscall(m, syscall, operands);
             return;
         }
+        if (m.Attribute("SyscallExists") is { } wanted)
+        {
+            if (!m.IsStatic || m.HasCode() || m.HasParameters || !m.ReturnType.Is("System.Boolean"))
+                throw new CilException(Codes.Interop, $"{Names.Method(m)} must be static extern bool without parameters, because it has [SevmSyscallExists]");
+            code.Emit(Ins.SyscallT((byte)NextHome(), (ushort)wanted.ConstructorArguments[0].Value, (ushort)wanted.ConstructorArguments[1].Value));
+            PushNew(m.ReturnType);
+            return;
+        }
         if (direct)
             CallDirect(m, operands);
         else

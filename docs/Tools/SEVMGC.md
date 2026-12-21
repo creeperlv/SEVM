@@ -1,6 +1,6 @@
 # DESIGN: Garbage collector (`sevmgc`)
 
-**Status:** the guest module is implemented, [Phase 7 of the plan](../IMPLEMENTATION_PLAN.md#13-phase-7-sevmgc). The [native collector](#native-collector) in the VM works, but programs cannot use it yet, [Phase 9](../IMPLEMENTATION_PLAN.md#15-phase-9-native-collector-before-phase-8).
+**Status:** the guest module is implemented, [Phase 7 of the plan](../IMPLEMENTATION_PLAN.md#13-phase-7-sevmgc). The [native collector](#native-collector) in the VM does its work where the host turned it on. Registers as roots and threads are still missing, [Phase 9](../IMPLEMENTATION_PLAN.md#15-phase-9-native-collector-before-phase-8).
 
 `sevmgc.sevm` is a guest module with a garbage collector. Compiled JavaScript needs it, and C# programs can use it. It is written in C# with raw memory access, translated by `sevmciltc`, and needs no host function except the optional `core.panic`.
 
@@ -155,18 +155,18 @@ There are no finalizers and weak references. Weak references would need a second
 
 ## Cost
 
-Measured with `tests/gc/bench`, in nanoseconds, with the loop around it. The first number of each pair is without the collector.
+Measured with `tests/gc/bench`, in nanoseconds, with the loop around it. All columns with a collector run the same `.sevm` file.
 
-| | MSVC | GCC |
-| :--- | :--- | :--- |
-| Call of a function without a frame | 115 → 135 | 45 → 52 |
-| Call of a function with a frame | 135 → 200 | 55 → 80 |
-| Small object that is dropped, with its share of the collections | 260 → 930 | 128 → 308 |
-| Small object that is kept, with its share of the collections | 306 → 1920 | 170 → 690 |
-| Collection, for each object in use | 810 | 243 |
-| Collection, for each object that is released | 364 | 107 |
+| | MSVC: none | `sevmgc.sevm` | in the VM | GCC: none | `sevmgc.sevm` | in the VM |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Call of a function without a frame | 64 | 65 | 65 | 41 | 47 | 47 |
+| Call of a function with a frame | 69 | 109 | 108 | 46 | 76 | 76 |
+| Small object that is dropped, with its share of the collections | 144 | 514 | 205 | 106 | 298 | 103 |
+| Small object that is kept, with its share of the collections | 173 | 991 | 239 | 131 | 683 | 197 |
+| Collection, for each object in use | – | 387 | 19 | – | 239 | 19 |
+| Collection, for each object that is released | – | 170 | 64 | – | 98 | 31 |
 
-A collection stops the program for its whole length: with 100,000 small objects in use, 25 to 80 ms. The collector is itself guest code, so most of this is the time of the interpreter. Functions that never allocate stay as they are.
+A collection stops the program for its whole length: with 100,000 small objects in use, 25 to 40 ms with the guest module, most of it the time of the interpreter, and 2 ms with the native collector. Functions that never allocate stay as they are.
 
 A word in a frame can hold its old value until the function returns, and then keeps an object alive for longer than the source suggests.
 
@@ -174,7 +174,7 @@ A word in a frame can hold its old value until the function returns, and then ke
 
 Tasks: [Phase 9 of the plan](../IMPLEMENTATION_PLAN.md#15-phase-9-native-collector-before-phase-8), decisions D-38 to D-40.
 
-**Implemented:** the collector with its syscalls and `SEVM_EnableGC`. **Planned:** `sevmgc.sevm` that uses it (NGC-03), [registers](#registers) as roots (NGC-04, NGC-05), and [threads](#stopping-threads) (NGC-06). Until then the rules above hold for it too, and one thread at a time may use it.
+**Implemented:** the collector with its syscalls and `SEVM_EnableGC`, and `sevmgc.sevm` that uses it. **Planned:** [registers](#registers) as roots (NGC-04, NGC-05), and [threads](#stopping-threads) (NGC-06). Until then the rules above hold for it too, and one thread at a time may use it.
 
 It is an optional part of the VM core, in portable C99, that does the work of `sevmgc` natively. A host turns it on with `SEVM_EnableGC(vm)` before the first CPU runs. This registers the syscalls below. The CMake option `SEVM_GC=OFF`, which defines `SEVM_NO_GC`, leaves the part out for small hosts. `SEVM_EnableGC` then fails with `SEVM_ERR_INVALID_ARGUMENT`.
 
@@ -192,7 +192,9 @@ Namespace `0x00F0`. Arguments and results are those of the [functions](#function
 | `0x06` | `gc_detach` | `0x0D` | `gc_info` |
 | `0x07` | `gc_reset` | | |
 
-Programs do not use these numbers. They import `sevmgc`, which will ask with `SYSCALLT` for the native functions when it is used first, and keep to the answer for the life of the VM (NGC-03). With them, each function only forwards its call. Without them, it works as today.
+Programs do not use these numbers. They import `sevmgc`. Each of its functions first asks with `SYSCALLT` for the native collector. If the host has turned it on, the function only forwards its call, otherwise it does the work itself. The answer never changes, because a host turns the collector on before the first CPU runs.
+
+`sevm-urt` turns it on, except with the option `--no-native-gc`. Other hosts call `SEVM_EnableGC`, `enable_gc()` in C++ or `EnableGC()` in C#.
 
 Correct programs see these differences from the guest module:
 

@@ -193,6 +193,12 @@ public static class Hosted
         return Element(100 + s.Length) + s.Length;
     }
 
+    [SevmSyscallExists(0x100, 5)] private static extern bool HasVoid();
+    [SevmSyscallExists(0x100, 99)] private static extern bool HasOther();
+
+    [SevmExport("exists")]
+    public static int Exists() => (HasVoid() ? 1 : 0) + (HasOther() ? 2 : 0);
+
     [SevmExport("syscalls")]
     public static int Syscalls(int v)
     {

@@ -9,6 +9,7 @@ static SEVMCpu* cpu;
 static int void_calls;
 static void* collector; /* sevmgc, for a program that was translated with it */
 static size_t collector_length;
+static int native; /* the VM collects, and sevmgc only forwards */
 
 static uint64_t argument(SEVMCpu* c, const uint64_t* args, int i, int total)
 {
@@ -198,6 +199,7 @@ static void leaks(void)
 static void syscalls(void)
 {
     uint32_t before = blocks();
+    CHECK_EQ(call1("exists", 0), 1);
     CHECK_EQ(call1("syscalls", 1), 0);
     CHECK_EQ(void_calls, 1);
     CHECK_EQ(blocks() - before, collector ? 0 : 1); /* the array */
@@ -223,6 +225,8 @@ static void core(const void* bytes, size_t length, int with_panic, int stripped)
     SEVMCpu* c;
     char trace[512];
     CHECK_EQ(SEVM_CreateVM(&v), SEVM_OK);
+    if (native)
+        CHECK_EQ(SEVM_EnableGC(v), SEVM_OK);
     if (with_panic)
         CHECK_EQ(SEVM_SetSyscall(v, 1, 2, panic, NULL), SEVM_OK);
     if (collector)
@@ -332,12 +336,15 @@ int main(int argc, char** argv)
     size_t length;
     void* bytes;
     int i;
-    if (argc != 2 && argc != 3)
+    if (argc < 2 || argc > 4)
         return 2;
-    if (argc == 3)
+    native = argc == 4;
+    if (argc >= 3)
         collector = read_file(argv[2], &collector_length);
     bytes = read_file(argv[1], &length);
     CHECK_EQ(SEVM_CreateVM(&vm), SEVM_OK);
+    if (native)
+        CHECK_EQ(SEVM_EnableGC(vm), SEVM_OK);
     if (collector)
         CHECK_EQ(SEVM_LoadModule(vm, collector, collector_length, NULL), SEVM_OK);
     CHECK_EQ(SEVM_LoadModule(vm, bytes, length, &module), SEVM_OK);

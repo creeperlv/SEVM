@@ -55,6 +55,20 @@ namespace sevmciltcore
         public SevmSyscallAttribute(ushort nsId, ushort fnId) { NamespaceId = nsId; FunctionId = fnId; }
     }
 
+    /// <summary>An extern method without parameters that returns whether the host has this syscall, as a bool.</summary>
+    [AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
+#if SEVMCORE
+    internal
+#else
+    public
+#endif
+    sealed class SevmSyscallExistsAttribute : Attribute
+    {
+        public ushort NamespaceId { get; }
+        public ushort FunctionId { get; }
+        public SevmSyscallExistsAttribute(ushort nsId, ushort fnId) { NamespaceId = nsId; FunctionId = fnId; }
+    }
+
     /// <summary>An extern method in a native library. Needs a host with FFI.</summary>
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
 #if SEVMCORE

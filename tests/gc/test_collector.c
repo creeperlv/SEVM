@@ -1,5 +1,6 @@
 /* Uses the functions of sevmgc as a host. Objects, layouts and frames are written into guest memory.
- * With the argument "native", the module only forwards to the collector inside the VM. */
+ * With "native" as the last argument, they are those of the collector inside the VM: through sevmgc.sevm,
+ * or through a module that has nothing but the syscalls. */
 #include "sevm_build.h"
 #include "sevm_test.h"
 #include "sevm_threads.h"
@@ -679,10 +680,10 @@ int main(int argc, char** argv)
     char chunk[4096];
     size_t n;
     FILE* f;
-    if (argc != 2)
+    if (argc != 2 && argc != 3)
         return 2;
-    native = !strcmp(argv[1], "native");
-    if (native) {
+    native = !strcmp(argv[argc - 1], "native");
+    if (argc == 2 && native) {
         forwarding_module();
     } else {
         if (!(f = fopen(argv[1], "rb")))

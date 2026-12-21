@@ -53,6 +53,8 @@ public static class Collector
     [SevmExport("gc_alloc")]
     public static MemPtr Alloc(MemPtr layout, ulong size)
     {
+        if (Native.Exists())
+            return Native.Alloc(layout, size);
         if (size > 0xFFFFFFFF)
             return default(MemPtr);
         ulong used = bytes + size + Overhead;
@@ -125,6 +127,8 @@ public static class Collector
     [SevmExport("gc_realloc")]
     public static MemPtr Realloc(MemPtr p, ulong size)
     {
+        if (Native.Exists())
+            return Native.Realloc(p, size);
         MemPtr result = Memory.Realloc(p, size);
         if (Memory.IsNull(result) && size <= 0xFFFFFFFF)
         {
@@ -143,6 +147,11 @@ public static class Collector
     [SevmExport("gc_free")]
     public static void Free(MemPtr p)
     {
+        if (Native.Exists())
+        {
+            Native.Free(p);
+            return;
+        }
         MemPtr e = Find(p);
         Memory.Free(p); /* first, because it traps for an address inside of a block */
         if (Memory.IsNull(e))
@@ -158,6 +167,11 @@ public static class Collector
     [SevmExport("gc_collect")]
     public static void Collect()
     {
+        if (Native.Exists())
+        {
+            Native.Collect();
+            return;
+        }
         collections++;
         for (ulong i = 0; i < Roots.StackCount; i++)
             ScanStack(Memory.LoadMemPtr(Roots.Stacks + (long)i * 8));
@@ -324,6 +338,8 @@ public static class Collector
     [SevmExport("gc_configure")]
     public static long Configure(long option, ulong value)
     {
+        if (Native.Exists())
+            return Native.Configure(option, value);
         switch (option)
         {
             case 1: stackSize = value != 0 && value < 64 ? 64 : value; return 1;
@@ -348,6 +364,8 @@ public static class Collector
     [SevmExport("gc_info")]
     public static ulong Info(long what)
     {
+        if (Native.Exists())
+            return Native.Info(what);
         switch (what)
         {
             case 1: return bytes - Objects() * Overhead;

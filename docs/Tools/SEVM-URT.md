@@ -53,11 +53,13 @@ sevm-urt [options] <program.sevm> [arguments...]
   --max-depth <n>                nested calls, default 4096
   --allow-unverified-signature   run signed modules without checking the signature
   --allow-ffi                    let programs load and call native libraries
+  --no-native-gc                 leave garbage collection to sevmgc.sevm
   --trace                        print every syscall to stderr
   --version
   --help
 ```
 
+- `sevm-urt` turns on the [garbage collector inside the VM](SEVMGC.md#native-collector). `sevmgc.sevm` then uses it.
 - A library module `name` is the file `name.sevm` in the program's directory, then in each `--lib-path`, then in the directories of the variable `SEVM_PATH`. Names with path separators or `..` are rejected.
 - The exit code is the value that the entry function returns, as far as the system can represent it. Load and usage errors give 126. A trap prints its message and the stack trace to standard error and gives 134.
 - Syscalls: [URT-SYSCALLS.md](URT-SYSCALLS.md). `std.sevmasm` in `src/tools/sevm-urt/guest` wraps each of them as a function, for example `.io_write`, and adds helpers such as `.print_line`.

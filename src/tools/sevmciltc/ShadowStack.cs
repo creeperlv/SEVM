@@ -108,7 +108,7 @@ internal sealed class ShadowStack(ModuleCompiler module, IReadOnlyList<(int Symb
             case Opcode.Math2 or Opcode.Cmp: return Uses(i[5], 3, 4);
             case Opcode.Math1 or Opcode.Cvt: return Uses(i[4], 3);
             case Opcode.Mov or Opcode.Alloc: return Uses(i[2], 1);
-            case Opcode.Set or Opcode.LoadSym: return Uses(i[1]);
+            case Opcode.Set or Opcode.LoadSym or Opcode.SyscallT: return Uses(i[1]);
             case Opcode.Load: return Uses(i[3], 2);
             case Opcode.Store: return Uses(-1, 2, 3);
             case Opcode.Realloc: return Uses(i[3], 1, 2);

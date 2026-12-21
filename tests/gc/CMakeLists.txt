@@ -38,6 +38,9 @@ file(MAKE_DIRECTORY ${SEVM_MODULES})
 set(sevmgc ${SEVM_MODULES}/sevmgc.sevm)
 sevm_cil(sevmgc ${sevmgc} ${CMAKE_SOURCE_DIR}/src/tools/sevmgc/sevmgc.csproj)
 add_test(NAME gc-collector COMMAND gc_test_collector ${sevmgc})
+if(SEVM_GC)
+  add_test(NAME gc-forwarding COMMAND gc_test_collector ${sevmgc} native)
+endif()
 
 # Prints times; run it by hand.
 sevm_cil(gc_bench ${CMAKE_CURRENT_BINARY_DIR}/gc_bench.sevm ${CMAKE_CURRENT_SOURCE_DIR}/bench/gc-bench.csproj)

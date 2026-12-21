@@ -1,5 +1,5 @@
 # cmake -DURT= -DSOURCE= -DPROGRAM= -DDIR= -P run.cmake
-# Another directory with modules can be given as -DMODULES=.
+# Another directory with modules can be given as -DMODULES=, another option of sevm-urt as -DEXTRA=.
 # Runs a program in an empty directory and compares it with the comments at the
 # top of its source:
 #   ; only: windows | linux     ; args: a|b|c      ; options: --x|--y
@@ -54,6 +54,9 @@ string(REPLACE "@BIN@" "${bin}" options "${options}")
 set(command "execute_process(COMMAND \"${URT}\"")
 if(MODULES)
   string(APPEND command " --lib-path \"${MODULES}\"")
+endif()
+if(EXTRA)
+  string(APPEND command " ${EXTRA}")
 endif()
 foreach(a IN LISTS options)
   string(APPEND command " [==[${a}]==]")

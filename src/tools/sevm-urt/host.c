@@ -226,6 +226,8 @@ int urt_init(urt* u)
     s = SEVM_CreateVMEx(&config, &u->vm);
     for (i = 0; i < sizeof tables / sizeof tables[0] && s == SEVM_OK; i++)
         s = add_calls(u, tables[i]);
+    if (s == SEVM_OK && !u->options.no_native_gc && SEVM_EnableGC(u->vm) == SEVM_ERR_OUT_OF_MEMORY)
+        return 0; /* a VM without the collector is fine: sevmgc.sevm does its work */
     if (s != SEVM_OK)
         return 0;
     SEVM_SetPanicHandler(u->vm, on_panic, u);

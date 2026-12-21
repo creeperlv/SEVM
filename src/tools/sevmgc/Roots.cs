@@ -32,6 +32,11 @@ public static class Roots
     [SevmExport("gc_attach")]
     public static void Attach()
     {
+        if (Native.Exists())
+        {
+            Native.Attach();
+            return;
+        }
         if (!Memory.IsNull(Memory.LoadMemPtr(Cell)))
             return;
         if (StackCount == stackCapacity)
@@ -49,6 +54,11 @@ public static class Roots
     [SevmExport("gc_detach")]
     public static void Detach()
     {
+        if (Native.Exists())
+        {
+            Native.Detach();
+            return;
+        }
         MemPtr stack = Memory.LoadMemPtr(Cell);
         if (Memory.IsNull(stack))
             return;
@@ -67,6 +77,11 @@ public static class Roots
     [SevmExport("gc_reset")]
     public static void Reset()
     {
+        if (Native.Exists())
+        {
+            Native.Reset();
+            return;
+        }
         MemPtr stack = Memory.LoadMemPtr(Cell);
         if (!Memory.IsNull(stack))
             Memory.Store(stack, stack + 8);
@@ -75,6 +90,11 @@ public static class Roots
     [SevmExport("gc_add_roots")]
     public static void AddRoots(MemPtr address, MemPtr layout)
     {
+        if (Native.Exists())
+        {
+            Native.AddRoots(address, layout);
+            return;
+        }
         if (StaticCount == staticCapacity)
             Statics = Grow(Statics, ref staticCapacity, 16);
         MemPtr at = Statics + (long)StaticCount * 16;
@@ -88,6 +108,8 @@ public static class Roots
     [SevmExport("gc_handle_new")]
     public static ulong NewHandle(MemPtr p)
     {
+        if (Native.Exists())
+            return Native.NewHandle(p);
         ulong handle = freeHandle;
         if (handle != 0)
             freeHandle = Memory.LoadUInt64(Handles + (long)(handle - 1) * 8);
@@ -102,11 +124,17 @@ public static class Roots
     }
 
     [SevmExport("gc_handle_get")]
-    public static MemPtr GetHandle(ulong handle) => Memory.LoadMemPtr(Handles + (long)(handle - 1) * 8);
+    public static MemPtr GetHandle(ulong handle) =>
+        Native.Exists() ? Native.GetHandle(handle) : Memory.LoadMemPtr(Handles + (long)(handle - 1) * 8);
 
     [SevmExport("gc_handle_free")]
     public static void FreeHandle(ulong handle)
     {
+        if (Native.Exists())
+        {
+            Native.FreeHandle(handle);
+            return;
+        }
         Memory.Store(Handles + (long)(handle - 1) * 8, freeHandle);
         freeHandle = handle;
     }
