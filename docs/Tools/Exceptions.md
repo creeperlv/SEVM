@@ -150,7 +150,18 @@ The index check, casts, `newarr` and unboxing call functions of `SevmRuntime` th
 
 ### `lock`
 
-**Decision D-48 (proposed):** `Monitor.Enter`, `TryEnter` and `Exit` are in `Sevm.Net.Standard`, for any object, and the same thread can enter again. The state is in a table next to the objects, because objects have no space for it, and exists only while a lock is held. It needs the thread and atomic syscalls. A host without them, such as `sevmbcl` before BCL-15, ends the program with a `NotSupportedException` at the first `lock`, instead of pretending to lock. `Wait` and `Pulse` are part of BCL-15.
+**Decision D-48 (proposed):** `Monitor.Enter`, `TryEnter` and `Exit` are in `Sevm.Net.Standard`, for any object, and the same thread can enter again. The state is in a table next to the objects, because objects have no space for it, and exists only while a lock is held. It needs the thread and atomic syscalls. `Wait` and `Pulse` are part of BCL-15.
+
+Not every host has these syscalls. Most hosts can get them with one call, see [emulated threads](../DESIGN.md#emulated-threads). For all others, an option of the compiler, wanted by the owner, says what `lock` does there:
+
+| `sevmciltc` | In a project | `lock` in a host without threads |
+| :--- | :--- | :--- |
+| `--lock-without-threads fail` | default | Ends the program with a `NotSupportedException` at the first `lock` |
+| `--lock-without-threads ignore` | `<SevmLockWithoutThreads>ignore</SevmLockWithoutThreads>` | Does nothing, and the program goes on. `TryEnter` gives `true` |
+
+- `ignore` is right where only one thread exists, which a program without the thread syscalls can rely on. It is wrong if the host itself runs several CPUs on the same data, so the default does not hide it.
+- In a host that has the syscalls, both settings lock.
+- `Monitor` is compiled into every module, so each module has its own setting. No call checks an option at run time: `Monitor` asks once with `[SevmSyscallExists]`.
 
 A string or array as the object of a `lock` uses its own address, not that of its box.
 
@@ -171,7 +182,7 @@ Each step builds, passes all tests on Windows and Linux, and is at least one com
 | BCL-11.3 | `finally`, `using`, `foreach` over `IEnumerable` | The same, with `return`, `break` and `goto` out of nested `finally` blocks, and exceptions inside of them |
 | BCL-11.4 | `SevmCore` and `Sevm.Net.Standard` throw | Every message of the panic tests can also be caught. Hosts in C, C++ and C# get the text of an exception that nothing catches |
 | BCL-11.5 | Stack traces | `StackTrace` names the methods from the `throw` outwards, also after `throw;` |
-| BCL-11.6 | `lock` and `Monitor` | A test with threads that fails without the lock, normal and with the collector |
+| BCL-11.6 | `lock` and `Monitor`, `--lock-without-threads` | A test with threads that fails without the lock, normal and with the collector, with threads of the system and emulated ones. In a host without threads, both settings of the option |
 
 BCL-11.1 comes first, because all others need it. Until 11.3 is done, `SCIL002` and `SCIL003` stay for what is missing, so no stub is needed.
 
