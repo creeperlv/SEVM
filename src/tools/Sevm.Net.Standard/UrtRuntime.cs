@@ -13,6 +13,7 @@ namespace System
         }
 
         internal static void ArgumentNull(string name) => FailFast("System.ArgumentNullException: Value cannot be null. (Parameter '" + name + "')");
+        internal static void ArgumentOutOfRange(string name) => FailFast("System.ArgumentOutOfRangeException: Specified argument was out of the range of valid values. (Parameter '" + name + "')");
         internal static void OutOfMemory() => FailFast("System.OutOfMemoryException: Insufficient memory to continue the execution of the program.");
 
         /// <summary>A string with room for this many bytes. Its text starts at offset 4.</summary>

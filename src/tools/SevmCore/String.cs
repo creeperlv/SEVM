@@ -85,6 +85,8 @@ namespace System
 
         public static bool IsNullOrEmpty(string value) => value == null || value.Length == 0;
 
+        public static bool IsNullOrWhiteSpace(string value) => value == null || value.Trim().Length == 0;
+
         public static string Concat(string a, string b)
         {
             if (IsNullOrEmpty(a))
@@ -251,6 +253,55 @@ namespace System
                 if (Matches(this, i, value))
                     return i;
             return -1;
+        }
+
+        public int LastIndexOf(char value)
+        {
+            int i = value < 0x80 ? Length - 1 : -1;
+            while (i >= 0 && this[i] != value)
+                i--;
+            return i;
+        }
+
+        public bool Contains(char value) => IndexOf(value) >= 0;
+        public bool StartsWith(char value) => Length != 0 && value < 0x80 && this[0] == value;
+        public bool EndsWith(char value) => Length != 0 && value < 0x80 && this[Length - 1] == value;
+
+        /// <summary>The separator must be below 0x80. The parts can be empty.</summary>
+        public string[] Split(char separator)
+        {
+            int count = 1, start = 0, at = 0;
+            for (int i = IndexOf(separator); i >= 0; i = IndexOf(separator, i + 1))
+                count++;
+            string[] result = new string[count];
+            for (; at < count - 1; at++)
+            {
+                int end = IndexOf(separator, start);
+                result[at] = Substring(start, end - start);
+                start = end + 1;
+            }
+            result[at] = Substring(start);
+            return result;
+        }
+
+        public string Replace(char oldChar, char newChar) => Replace(oldChar.ToString(), newChar.ToString());
+
+        public string Replace(string oldValue, string newValue)
+        {
+            if (oldValue == null)
+                SevmRuntime.ArgumentNull("oldValue");
+            if (oldValue.Length == 0)
+                SevmRuntime.FailFast("System.ArgumentException: String cannot be of zero length. (Parameter 'oldValue')");
+            int at = IndexOf(oldValue), start = 0;
+            if (at < 0)
+                return this;
+            Text.StringBuilder b = new Text.StringBuilder(Length + 16);
+            for (; at >= 0; at = IndexOf(oldValue, start))
+            {
+                b.Append(this, start, at - start).Append(newValue);
+                start = at + oldValue.Length;
+            }
+            return b.Append(this, start, Length - start).ToString();
         }
 
         public bool Contains(string value) => IndexOf(value) >= 0;

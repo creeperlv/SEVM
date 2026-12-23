@@ -12,6 +12,7 @@ public static class Program
         Structs.Run();
         Calls.Run();
         Strings.Run();
+        Io.Run();
         Library.Run(args);
         return 42;
     }

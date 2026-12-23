@@ -1,0 +1,53 @@
+; With --mount, there are no other files, and no other programs can run.
+; options: --mount|/data=.|--memory|/data/new
+; file: f|content
+; expect: exit 0
+; out: -2
+; out: 7
+; out: -2
+; out: -1
+; out: -1
+symbols:
+extern func .fs_open
+extern func .fs_opendir
+extern func .io_read
+extern func .process_spawn
+extern func .process_kill
+extern func .process_getpid
+extern func .print_int
+data:
+root "/"
+inside "/data/f"
+outside "/f"
+align 8
+buffer zero 64
+code:
+.main:
+sym $0 root
+set.int64 $1 1
+call 2 $0 .fs_opendir
+call 1 $0 .print_int
+sym $0 inside
+set.int64 $1 7
+set.int64 $2 0
+set.int64 $3 0
+call 4 $0 .fs_open
+sym $1 buffer
+set.int64 $2 7
+call 3 $0 .io_read
+call 1 $0 .print_int
+sym $0 outside
+set.int64 $1 2
+set.int64 $2 0
+set.int64 $3 0
+call 4 $0 .fs_open
+call 1 $0 .print_int
+sym $0 buffer
+call 1 $0 .process_spawn
+call 1 $0 .print_int
+call 0 $0 .process_getpid
+set.int64 $1 0
+call 2 $0 .process_kill
+call 1 $0 .print_int
+set.int64 $0 0
+ret $0

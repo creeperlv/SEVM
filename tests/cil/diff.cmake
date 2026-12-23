@@ -4,6 +4,7 @@ file(REMOVE_RECURSE ${DIR})
 file(MAKE_DIRECTORY ${DIR}/net ${DIR}/sevm)
 file(WRITE ${DIR}/input.txt "first\r\n\nxyz\nlast")
 set(ENV{SEVM_TEST} "a value")
+set(ENV{DOTNET_SYSTEM_GLOBALIZATION_INVARIANT} 1) # SEVM has only the invariant culture
 foreach(side net sevm)
   if(side STREQUAL net)
     set(command ${DOTNET} ${NET})

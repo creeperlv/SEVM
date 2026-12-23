@@ -25,6 +25,26 @@ namespace System
             return Memory.AsString(s);
         }
 
+        /// <summary>null or an empty value removes the variable.</summary>
+        public static void SetEnvironmentVariable(string variable, string value)
+        {
+            if (variable == null)
+                UrtRuntime.ArgumentNull("variable");
+            long result = String.IsNullOrEmpty(value) ? Process.Unsetenv(variable) : Process.Setenv(variable, value);
+            if (result < 0)
+                FailFast("System.ArgumentException: The name of the variable is not valid. (Parameter 'variable')");
+        }
+
+        public static string CurrentDirectory
+        {
+            get => IO.Directory.GetCurrentDirectory();
+            set => IO.Directory.SetCurrentDirectory(value);
+        }
+
+        /// <summary>Milliseconds of a clock that never goes back.</summary>
+        public static long TickCount64 => Diagnostics.Stopwatch.GetTimestamp() / 1000000;
+        public static int TickCount => (int)TickCount64;
+
         /// <summary>The first one is empty, where .NET has the path of the program.</summary>
         public static string[] GetCommandLineArgs()
         {

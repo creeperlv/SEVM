@@ -94,9 +94,9 @@ Inside a copy of the repository, as in the samples, a project can use the source
 
 | Library | Content | A module for your own host | A program for `sevm-urt` |
 | :--- | :--- | :--- | :--- |
-| `SevmCore` | Primitives, `String`, `Math`, `BitConverter`, arrays | Always there | Always there |
+| `SevmCore` | Primitives, `String`, `StringBuilder`, `Math`, `BitConverter`, `TimeSpan`, `Random` with a seed, arrays | Always there | Always there |
 | `sevmciltcore` | Attributes, `Memory` | In the package. Without it, reference the project | The same, or through `Sevm.Net.Standard` |
-| `Sevm.Net.Standard` | `Console`, `File`, `Environment`, `Posix`, `DllImport`, the arguments of `Main` | Leave it out | Set `UseSevmNetStandard` |
+| `Sevm.Net.Standard` | `Console`, `System.IO`, `Environment`, `DateTime`, `Stopwatch`, `Posix`, `DllImport`, the arguments of `Main` | Leave it out, or use it with [SEVM.Bcl](BCL.md) in the host | Set `UseSevmNetStandard` |
 
 Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and the others, so a module for your own host cannot depend on the runtime by accident.
 
@@ -106,14 +106,14 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 - Structs, enums, `ref`, `out` and `in`
 - Arrays, arrays of arrays, `foreach`, `switch`, pattern matching on values
 - Strings, `Math`, `BitConverter`, and `Parse`, `TryParse` and `ToString` of integers
-- With `Sevm.Net.Standard`: `Console`, `File` and `Environment`
+- With `Sevm.Net.Standard`: `Console`, `Environment`, files, directories, streams and dates, see the [list](BCL.md#guest-library)
 - Files, processes, threads, atomic operations and sockets through `Sevm.Net.Standard.Posix`
 
 ## What does not
 
 | Not available | Instead |
 | :--- | :--- |
-| `try`, `catch`, `throw`, `using`, `lock` | Return error codes. `Environment.FailFast` ends a program in `sevm-urt`. Use `Threads.MutexLock` and `MutexUnlock` |
+| `try`, `catch`, `throw`, `using`, `lock` | Return error codes. Call `Close` or `Dispose` yourself. `Environment.FailFast` ends a program in `sevm-urt`. Use `Threads.MutexLock` and `MutexUnlock` |
 | Generics, so also `List<T>` and `Dictionary<K, V>` | Arrays and classes of your own |
 | Delegates, lambdas, events, LINQ | Abstract classes with virtual methods, or pointers to static methods (`delegate*<int, int>`) |
 | Calling methods through an interface | Abstract classes |

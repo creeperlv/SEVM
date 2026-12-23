@@ -1,131 +1,65 @@
+using System.IO;
 using sevmciltcore;
 using Sevm.Net.Standard.Posix;
 
-namespace System.IO
+namespace System
 {
-    /// <summary>Writes text to a descriptor, without a buffer.</summary>
-    public class TextWriter
+    /* Without a buffer. A closed output is ignored, like in .NET. */
+    internal sealed class ConsoleWriter : TextWriter
     {
         private readonly int fd;
 
-        internal TextWriter(int fd) { this.fd = fd; }
+        internal ConsoleWriter(int fd) { this.fd = fd; }
 
-        private void WriteBytes(MemPtr p, long length)
+        public override void Write(string value)
         {
+            if (value == null)
+                return;
+            MemPtr p = Memory.DataOf(value);
+            long length = value.Length;
             while (length > 0)
             {
                 long n = Io.Write(fd, p, length);
                 if (n == -Errno.EINTR || n == -Errno.EAGAIN)
                     continue;
                 if (n < 0)
-                    return; /* like .NET, which ignores a closed output */
+                    return;
                 p = p + n;
                 length -= n;
             }
         }
+    }
 
-        public void Write(string value)
+    /* The input ends at an error, for example if the host gave none. */
+    internal sealed class ConsoleStream : FileStream
+    {
+        internal ConsoleStream() : base(0, FileAccess.Read, "standard input") { }
+
+        internal override int ReadInto(byte[] target, int offset, int count)
         {
-            if (value != null)
-                WriteBytes(Memory.DataOf(value), value.Length);
-        }
-
-        /* One call for text and line break, so that lines of several threads do not mix. */
-        public void WriteLine(string value)
-        {
-            int length = value == null ? 0 : value.Length;
-            MemPtr line = Memory.Alloc((ulong)length + 1);
-            if (length != 0)
-                Memory.Copy(Memory.DataOf(value), line, (ulong)length);
-            Memory.Store(line + length, (byte)'\n');
-            WriteBytes(line, length + 1);
-            Memory.Free(line);
-        }
-
-        public void WriteLine() => WriteLine((string)null);
-        public void Write(object value) { if (value != null) Write(value.ToString()); }
-        public void WriteLine(object value) => WriteLine(value == null ? null : value.ToString());
-        public void Write(bool value) => Write(value ? "True" : "False");
-        public void WriteLine(bool value) => WriteLine(value ? "True" : "False");
-
-        public void Write(char value)
-        {
-            string s = value.ToString();
-            Write(s);
-            Memory.Free(s);
-        }
-
-        public void WriteLine(char value)
-        {
-            string s = value.ToString();
-            WriteLine(s);
-            Memory.Free(s);
-        }
-
-        public void Write(int value)
-        {
-            string s = value.ToString();
-            Write(s);
-            Memory.Free(s);
-        }
-
-        public void WriteLine(int value)
-        {
-            string s = value.ToString();
-            WriteLine(s);
-            Memory.Free(s);
-        }
-
-        public void Write(uint value)
-        {
-            string s = value.ToString();
-            Write(s);
-            Memory.Free(s);
-        }
-
-        public void WriteLine(uint value)
-        {
-            string s = value.ToString();
-            WriteLine(s);
-            Memory.Free(s);
-        }
-
-        public void Write(long value)
-        {
-            string s = value.ToString();
-            Write(s);
-            Memory.Free(s);
-        }
-
-        public void WriteLine(long value)
-        {
-            string s = value.ToString();
-            WriteLine(s);
-            Memory.Free(s);
-        }
-
-        public void Write(ulong value)
-        {
-            string s = value.ToString();
-            Write(s);
-            Memory.Free(s);
-        }
-
-        public void WriteLine(ulong value)
-        {
-            string s = value.ToString();
-            WriteLine(s);
-            Memory.Free(s);
+            long n;
+            do
+                n = Io.Read(0, Memory.DataOf(target) + offset, count);
+            while (n == -Errno.EINTR);
+            return n > 0 ? (int)n : 0;
         }
     }
-}
 
-namespace System
-{
     public static class Console
     {
-        public static IO.TextWriter Out { get; } = new IO.TextWriter(1);
-        public static IO.TextWriter Error { get; } = new IO.TextWriter(2);
+        public static TextWriter Out { get; private set; } = new ConsoleWriter(1);
+        public static TextWriter Error { get; private set; } = new ConsoleWriter(2);
+
+        /* Made when it is needed, because of its buffer. */
+        private static TextReader input;
+        public static TextReader In => input ?? (input = new StreamReader(new ConsoleStream()));
+
+        public static void SetOut(TextWriter newOut) => Out = newOut;
+        public static void SetError(TextWriter newError) => Error = newError;
+        public static void SetIn(TextReader newIn) => input = newIn;
+        public static Stream OpenStandardInput() => new ConsoleStream();
+        public static Stream OpenStandardOutput() => new FileStream(1, FileAccess.Write, "standard output");
+        public static Stream OpenStandardError() => new FileStream(2, FileAccess.Write, "standard error");
 
         public static void Write(string value) => Out.Write(value);
         public static void WriteLine(string value) => Out.WriteLine(value);
@@ -145,62 +79,9 @@ namespace System
         public static void WriteLine(ulong value) => Out.WriteLine(value);
         public static void WriteLine() => Out.WriteLine();
 
-        private static MemPtr buffer;
-        private static int position, available;
-        private static bool afterReturn;
-
-        /// <summary>The next byte of standard input, or -1 at the end.</summary>
-        public static int Read()
-        {
-            int c = Next();
-            if (afterReturn)
-            {
-                /* The rest of a line end that ReadLine found. */
-                afterReturn = false;
-                if (c == '\n')
-                    c = Next();
-            }
-            return c;
-        }
-
-        private static int Next()
-        {
-            if (position == available)
-            {
-                if (Memory.IsNull(buffer))
-                    buffer = Memory.Alloc(4096);
-                long n;
-                do
-                    n = Io.Read(0, buffer, 4096);
-                while (n == -Errno.EINTR);
-                position = 0;
-                available = n > 0 ? (int)n : 0;
-                if (available == 0)
-                    return -1;
-            }
-            return Memory.LoadByte(buffer + position++);
-        }
-
+        /// <summary>The next byte of the input, or -1 at the end.</summary>
+        public static int Read() => In.Read();
         /// <summary>A line without its end (CR, LF or both), or null at the end of the input.</summary>
-        public static string ReadLine()
-        {
-            int capacity = 64, length = 0, c = Read();
-            if (c < 0)
-                return null;
-            MemPtr line = Memory.Alloc((ulong)capacity);
-            for (; c >= 0 && c != '\n' && c != '\r'; c = Read())
-            {
-                if (length == capacity)
-                {
-                    capacity *= 2;
-                    line = Memory.Realloc(line, (ulong)capacity);
-                }
-                Memory.Store(line + length++, (byte)c);
-            }
-            afterReturn = c == '\r';
-            string result = SevmString.FromBytes(line, length);
-            Memory.Free(line);
-            return result;
-        }
+        public static string ReadLine() => In.ReadLine();
     }
 }

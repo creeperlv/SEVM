@@ -1,0 +1,152 @@
+using System.Text;
+using sevmciltcore;
+
+namespace System.IO
+{
+    /// <summary>A class for another target overrides Write(string), and everything else uses it.</summary>
+    public abstract class TextWriter : IDisposable
+    {
+        /// <summary>"\n" on every platform, because a module does not know its platform.</summary>
+        public virtual string NewLine { get; set; } = "\n";
+
+        public virtual void Write(string value) { }
+
+        /* One call for text and line break, so that lines of several threads do not mix. */
+        public virtual void WriteLine(string value)
+        {
+            string line = String.IsNullOrEmpty(value) ? NewLine : value + NewLine;
+            Write(line);
+            if (!String.IsNullOrEmpty(value) && !String.IsNullOrEmpty(NewLine))
+                Memory.Free(line);
+        }
+
+        private void WriteTemporary(string s)
+        {
+            Write(s);
+            Memory.Free(s);
+        }
+
+        private void WriteLineTemporary(string s)
+        {
+            WriteLine(s);
+            Memory.Free(s);
+        }
+
+        public void WriteLine() => WriteLine((string)null);
+        public void Write(object value) { if (value != null) Write(value.ToString()); }
+        public void WriteLine(object value) => WriteLine(value == null ? null : value.ToString());
+        public void Write(bool value) => Write(value ? "True" : "False");
+        public void WriteLine(bool value) => WriteLine(value ? "True" : "False");
+        public void Write(char value) => WriteTemporary(value.ToString());
+        public void WriteLine(char value) => WriteLineTemporary(value.ToString());
+        public void Write(int value) => WriteTemporary(value.ToString());
+        public void WriteLine(int value) => WriteLineTemporary(value.ToString());
+        public void Write(uint value) => WriteTemporary(value.ToString());
+        public void WriteLine(uint value) => WriteLineTemporary(value.ToString());
+        public void Write(long value) => WriteTemporary(value.ToString());
+        public void WriteLine(long value) => WriteLineTemporary(value.ToString());
+        public void Write(ulong value) => WriteTemporary(value.ToString());
+        public void WriteLine(ulong value) => WriteLineTemporary(value.ToString());
+
+        public virtual void Flush() { }
+        public virtual void Close() => Dispose(true);
+        public void Dispose() => Close();
+        protected virtual void Dispose(bool disposing) { }
+    }
+
+    public class StringWriter : TextWriter
+    {
+        private readonly StringBuilder text;
+
+        public StringWriter() : this(new StringBuilder()) { }
+
+        public StringWriter(StringBuilder sb)
+        {
+            if (sb == null)
+                UrtRuntime.ArgumentNull("sb");
+            text = sb;
+        }
+
+        public override void Write(string value) => text.Append(value);
+        public virtual StringBuilder GetStringBuilder() => text;
+        public override string ToString() => text.ToString();
+    }
+
+    /// <summary>Writes UTF-8 without a byte order mark. What is in the buffer reaches the stream with
+    /// Flush or Close, and is lost without them.</summary>
+    public class StreamWriter : TextWriter
+    {
+        private readonly byte[] buffer = new byte[4096];
+        private int length;
+        private bool autoFlush, closed;
+
+        public Stream BaseStream { get; }
+
+        public StreamWriter(Stream stream)
+        {
+            if (stream == null)
+                UrtRuntime.ArgumentNull("stream");
+            BaseStream = stream;
+        }
+
+        public StreamWriter(string path) : this(path, false) { }
+
+        public StreamWriter(string path, bool append)
+            : this(new FileStream(path, append ? FileMode.Append : FileMode.Create, FileAccess.Write)) { }
+
+        public virtual bool AutoFlush
+        {
+            get => autoFlush;
+            set
+            {
+                autoFlush = value;
+                if (value)
+                    Flush();
+            }
+        }
+
+        private void FlushBuffer()
+        {
+            int n = length;
+            length = 0;
+            if (n != 0)
+                BaseStream.Write(buffer, 0, n);
+        }
+
+        public override void Write(string value)
+        {
+            if (closed)
+                IOError.Closed();
+            int rest = value == null ? 0 : value.Length, at = 0;
+            while (rest > 0)
+            {
+                if (length == buffer.Length)
+                    FlushBuffer();
+                int n = rest < buffer.Length - length ? rest : buffer.Length - length;
+                Memory.Copy(Memory.DataOf(value) + at, Memory.DataOf(buffer) + length, (ulong)n);
+                length += n;
+                at += n;
+                rest -= n;
+            }
+            if (autoFlush)
+                Flush();
+        }
+
+        public override void Flush()
+        {
+            if (closed)
+                IOError.Closed();
+            FlushBuffer();
+            BaseStream.Flush();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (closed)
+                return;
+            Flush();
+            closed = true;
+            BaseStream.Close();
+        }
+    }
+}

@@ -31,6 +31,14 @@ if(DOTNET_EXECUTABLE)
   add_test(NAME urt-no-program COMMAND sevm-urt does-not-exist.sevm)
   add_test(NAME urt-bad-option COMMAND sevm-urt --what)
   set_tests_properties(urt-no-program urt-bad-option PROPERTIES PASS_REGULAR_EXPRESSION "sevm-urt: ")
+  # Restrictions of files that cannot be meant.
+  foreach(case "ffi|--allow-ffi|--memory|/tmp" "mount|--mount|/data" "twice|--memory|/a|--memory|/a" "relative|--memory|a"
+      "directory|--root|does-not-exist" "value|--root")
+    string(REPLACE "|" ";" case "${case}")
+    list(POP_FRONT case test)
+    add_test(NAME urt-bad-files-${test} COMMAND sevm-urt ${case} program.sevm)
+    set_tests_properties(urt-bad-files-${test} PROPERTIES PASS_REGULAR_EXPRESSION "sevm-urt: [^\n]*--")
+  endforeach()
   add_test(NAME urt-sevm-path COMMAND ${CMAKE_COMMAND} -E env SEVM_PATH=${CMAKE_CURRENT_BINARY_DIR}/libs
     ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt> -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/programs/library.sevmasm
     -DPROGRAM=${CMAKE_CURRENT_BINARY_DIR}/library.sevm -DDIR=${CMAKE_CURRENT_BINARY_DIR}/run/sevm_path -DNO_OPTIONS=1

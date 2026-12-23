@@ -84,6 +84,26 @@ Syscalls that are not offered do not exist: they trap, and `[SevmSyscallExists]`
 
 `SEVMBCL_NET` and `SEVMBCL_PROCESS` give the guest the rights of the host process. A program that the guest starts sees the real files of the system. On POSIX systems, `SEVMBcl_Attach` with any flag makes the process ignore `SIGPIPE`, unless it already handles it, because otherwise a guest could end the process by writing to a closed pipe.
 
+# Guest library
+
+A program sets `UseSevmNetStandard` in its project, see the [guide](CSHARP-GUIDE.md).
+
+| Library | Types |
+| :--- | :--- |
+| `SevmCore`, for every host | `String`, `StringBuilder`, `TimeSpan`, `Random` with a seed, `Math`, `BitConverter` and the primitive types |
+| `Sevm.Net.Standard`, for hosts with `sevmbcl` | `Console` with `In`, `Out`, `Error` and `SetOut`; `Environment` |
+| | `System.IO`: `File`, `Directory`, `Path`, `Stream`, `FileStream`, `MemoryStream`, `TextReader`, `StreamReader`, `StringReader`, `TextWriter`, `StreamWriter`, `StringWriter` |
+| | `DateTime` with `ToString(format)`, `System.Diagnostics.Stopwatch` |
+
+A test runs the same source on .NET and in SEVM and compares the output. These differences are intended:
+
+- **There are no exceptions yet.** A failure ends the program with the name of the exception of .NET, for example `System.IO.FileNotFoundException`. Check with `File.Exists`, or call `Sevm.Net.Standard.Posix.Fs`, which returns error numbers.
+- `using` is not supported yet. Call `Close` or `Dispose`. A `StreamWriter` that is not closed loses what is in its buffer.
+- Text is UTF-8. `Length`, `Read` and `Peek` count bytes.
+- `Environment.NewLine` and `TextWriter.NewLine` are `"\n"`. `Path` uses `/`; with the files of Windows, in `sevm-urt` without `--root`, it also accepts `\` and drives.
+- `Directory.CreateDirectory` returns nothing. Dates use the invariant culture.
+- Collections, `Task`, regular expressions and HTTP need generic types, delegates and exceptions, which `sevmciltc` does not translate yet. They are tasks BCL-10 to BCL-17 of the [plan](../IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs).
+
 # sevm-urt
 
 ```text
