@@ -1,4 +1,7 @@
 #include "sevm.hpp"
+#if __has_include("sevm_bcl.h")
+#  include "sevm_bcl.hpp"
+#endif
 #if SEVM_HPP_EXCEPTIONS
 #  error "compiled with exceptions"
 #endif

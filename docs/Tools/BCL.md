@@ -55,6 +55,32 @@ Rules for the functions:
 
 **Mounts.** Each file system has a path, and the longest match wins. A directory lists the mounts in it. A file cannot be renamed from one file system to another (`EXDEV`), and a mount cannot be removed or renamed (`EBUSY`). Without a mount for `/`, paths outside of the mounts do not exist.
 
+## In C++
+
+`sevm_bcl.hpp` has classes on top of `sevm.hpp`. The host derives from `FileSystem` and `File`. Decorators call the functions of another `FileSystem`, such as the built-in ones:
+
+```cpp
+#include "sevm_bcl.hpp"
+
+/* Names in lower case, whatever the program writes. */
+class LowerCase : public sevm::bcl::FileSystem {
+public:
+    explicit LowerCase(std::shared_ptr<FileSystem> inner) : inner_(std::move(inner)) {}
+    std::int64_t open(const std::string& path, std::uint32_t flags, std::uint32_t mode, std::unique_ptr<sevm::bcl::File>& out) override
+    {
+        return inner_->open(lower(path), flags, mode, out);
+    }
+    /* stat, list and so on in the same way; those that are left out give ENOSYS */
+};
+
+sevm::bcl::Options options;
+options.mounts = {{"/", std::make_shared<LowerCase>(sevm::bcl::directory("instance").value())}};
+options.inherit_stdio = true;
+sevm::bcl::attach(vm, std::move(options)).value();
+```
+
+The VM keeps the file systems until it is destroyed. `std::bad_alloc` gives the guest `ENOMEM`. Any other exception ends the program, and `sevm::bcl::last_exception()` has its text.
+
 ## Built-in file systems
 
 **`SEVMBcl_NewDirectoryFileSystem`**: the files below a directory of the host. The guest cannot leave it:

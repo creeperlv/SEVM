@@ -689,6 +689,7 @@ struct State {
     std::function<bool(const std::uint8_t*, std::size_t, const std::uint8_t*, std::size_t)> verifier;
     std::function<void(CpuView, const Error&)> panic;
     std::string callback_error; /* of an exception while loading a module */
+    std::vector<std::shared_ptr<void>> kept; /* released after the VM */
 
     State() = default;
     State(const State&) = delete;
@@ -829,6 +830,8 @@ public:
 
     SEVM* handle() const noexcept { return state_->vm; }
     std::string last_error() const { return SEVM_GetLastError(state_->vm); }
+    /* Keeps something that host functions use until the VM is destroyed, and releases it then. */
+    void keep(std::shared_ptr<void> object) { state_->kept.push_back(std::move(object)); }
 
     /* ---- Host functions. Set them before any CPU runs. ---- */
 

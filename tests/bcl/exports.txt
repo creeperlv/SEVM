@@ -1,0 +1,9 @@
+SEVMBcl_Attach
+SEVMBcl_Free
+SEVMBcl_FreeBytes
+SEVMBcl_FreeFileSystem
+SEVMBcl_GetAbiVersion
+SEVMBcl_NewDirectoryFileSystem
+SEVMBcl_NewMemoryFileSystem
+SEVMBcl_ReadFile
+SEVMBcl_WriteFile

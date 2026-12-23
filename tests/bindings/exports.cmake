@@ -1,5 +1,5 @@
-# cmake -DLIBRARY= -DTOOL= -DWINDOWS= -P exports.cmake
-# The shared library exports the functions in exports.txt and nothing else.
+# cmake -DLIBRARY= -DTOOL= -DWINDOWS= [-DLIST=] -P exports.cmake
+# The shared library exports the functions in LIST, or exports.txt, and nothing else.
 if(WINDOWS)
   execute_process(COMMAND ${TOOL} /dump /nologo /exports ${LIBRARY} OUTPUT_VARIABLE text COMMAND_ERROR_IS_FATAL ANY)
   # ordinal, hint, address, name
@@ -14,7 +14,10 @@ else()
   string(REGEX MATCHALL "[0-9a-f]+ [A-Za-z] [^\n]+" lines "${text}")
 endif()
 list(TRANSFORM lines REPLACE ".* " "")
-file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/exports.txt wanted)
+if(NOT LIST)
+  set(LIST ${CMAKE_CURRENT_LIST_DIR}/exports.txt)
+endif()
+file(STRINGS ${LIST} wanted)
 set(missing ${wanted})
 list(REMOVE_ITEM missing ${lines})
 list(REMOVE_ITEM lines ${wanted})
