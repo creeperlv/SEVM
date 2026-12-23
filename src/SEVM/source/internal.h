@@ -172,6 +172,8 @@ struct sevm_frame {
     uint32_t pc;
     uint8_t ret_reg;
     uint8_t barrier; /* RET leaves the current interpreter loop */
+    uint8_t handler_reg;
+    uint32_t handler; /* where an exception continues, plus 1; 0: nowhere */
     uint32_t depth;
     sevm_frame* prev;
     sevm_frame* next; /* cached frame, reused by the next call */
@@ -344,6 +346,11 @@ SEVM_Status sevm_push_frame(SEVMCpu* cpu, SEVMModule* module, uint32_t pc, const
                             uint32_t arg_count, uint8_t ret_reg, uint8_t barrier);
 SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit);
 void sevm_unwind(SEVMCpu* cpu);
+/* exceptions.c. SEVM_OK: go on with the current frame and its pc, otherwise the CPU trapped. */
+SEVM_Status sevm_exception(SEVMCpu* cpu, const uint8_t* ip);
+SEVM_Status sevm_access_failed(SEVMCpu* cpu, SEVM_Status s, const char* what, uint64_t ptr, uint64_t length);
+SEVM_Status sevm_call_failed(SEVMCpu* cpu, uint64_t ptr);
+SEVM_Status sevm_math2_failed(SEVMCpu* cpu, const uint8_t* ip, int result);
 SEVM_Status sevm_finish(SEVMCpu* cpu, uint64_t value); /* SEVM_HALTED */
 /* Runs the loop with the CPU marked as running. 0: no limit. */
 SEVM_Status sevm_run(SEVMCpu* cpu, uint64_t limit, int no_yield);

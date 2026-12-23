@@ -1,0 +1,40 @@
+; expect: exit 42
+; Nested handlers, an exception from a called function, and a null pointer.
+code:
+.main:
+exc handler $20 .outer
+exc handler $20 .inner
+set.int64 $0 0
+call 1 $1 .fail             ; the null pointer gives 1
+set.int64 $0 90
+ret $0
+.inner:                     ; $20 = 1
+exc handler $21 .outer
+math2 add int64 $20 $20 $0
+call 1 $1 .fail             ; throws 2 + 38
+set.int64 $0 91
+ret $0
+.outer:
+jnz $21 .second
+set.int64 $0 92
+ret $0
+.second:                    ; $20 = 1, $21 = 40
+math2 add int64 $21 $20 $0
+math2 add int64 $0 $20 $0
+exc throw $0                ; without a handler, this does nothing
+ret $0
+
+; Loads from null for 0, otherwise throws its argument + 38.
+.fail:
+exc handler $30 .rethrow
+exc handler none
+jz $0 .null
+set.int64 $1 38
+math2 add int64 $0 $1 $0
+exc throw $0
+.rethrow:
+set.int64 $0 93
+halt
+.null:
+load int32 $0 $1
+halt

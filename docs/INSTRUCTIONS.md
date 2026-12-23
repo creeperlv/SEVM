@@ -346,6 +346,32 @@ opcode: 2
 | `3` | `fn_reg` | Register holding `fn_id` |
 | `4..7` | `padding` | `0x00` |
 
+## Exceptions (`EXC`)
+`opcode: 0x2A` (64-bit) : Sets the exception handler of the current call frame, or throws an exception. Byte 1 selects the operation. Any other value traps.
+
+| Byte | Name | Desc |
+| :--- | :--- | :--- |
+| `0` | `opcode` | `0x2A` |
+| `1` | `op` | `0x01`=handler, `0x02`=throw |
+| `2` | `reg` | Handler: register that receives the exception. Throw: register that holds it |
+| `3` | `padding` | `0x00` |
+| `4..7` | `rel_offset` | Handler: `int32` byte offset of the handler relative to the start of this instruction. `0` removes the handler, and `reg` is then `0`. Throw: `0` |
+
+An exception is any 64-bit value. The VM does not look at it.
+
+- **Handler:** from now on, an exception in this frame, or in the functions that it calls, continues at the target. Each frame has at most one handler, and a new frame has none. The target is checked when the instruction runs: outside of the code section or not a multiple of 8 traps.
+- **Throw:** looks for the innermost frame with a handler, starting with the current one. It drops all frames inside of it, removes its handler, writes the value into `reg` of the handler, and continues at the target. All other registers of this frame keep their values. Without any handler, execution continues after `EXC`, and nothing has changed.
+- **Host functions are a border.** The search ends at the first function of a `SEVM_CallNested`.
+
+Two kinds of traps are thrown instead if there is a handler. The value is then a number, and the panic handler of the host is not called:
+
+| Value | Trap |
+| :--- | :--- |
+| `1` | `LOAD`, `STORE`, `MEMCPY` or `CALL_PTR` with a pointer into the null slot |
+| `2` | Integer division by zero in `MATH2` |
+
+A pointer into the null slot is below 2³², so `1` and `2` are never the address of an object. All other traps, those of host functions, `HALT`, and `SEVM_RequestStop` end the call without asking a handler.
+
 ## Calling Convention
 
 All function invocations (`CALL_SYM`, `CALL_PTR`, `SYSCALL`, and `SYSCALLR`) follow a unified 16-register direct argument convention with memory-backed overflow for calls exceeding 16 arguments:

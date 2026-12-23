@@ -13,6 +13,8 @@ public readonly record struct Instruction(ulong Word, ulong Payload = 0)
     public ushort Namespace => (ushort)(Word >> 32);
     public ushort Function => (ushort)(Word >> 48);
     public int Size => Op == Opcode.Set ? 16 : 8;
+    /// <summary>Whether <see cref="Imm32"/> is the distance to another instruction.</summary>
+    public bool HasTarget => Op is Opcode.Jmp or Opcode.JmpIf || Op == Opcode.Exc && this[1] == (byte)ExcOp.Handler && Imm32 != 0;
     public bool HasSymbol => Op is Opcode.LoadSym or Opcode.CallSym;
 
     private static Instruction Make(Opcode op, byte a = 0, byte b = 0, byte c = 0, byte d = 0, byte e = 0) =>
@@ -45,6 +47,11 @@ public readonly record struct Instruction(ulong Word, ulong Payload = 0)
     public static Instruction SyscallT(byte dst, ushort ns, ushort fn) => Make(Opcode.SyscallT, dst, 0, 0, ns | (uint)fn << 16);
     public static Instruction SyscallR(byte argc, byte ret, byte ns, byte fn) => Make(Opcode.SyscallR, argc, ret, ns, fn);
     public static Instruction SyscallRT(byte dst, byte ns, byte fn) => Make(Opcode.SyscallRT, dst, ns, fn);
+
+    /// <summary>Exceptions of this frame continue at the offset, with the exception in the register.</summary>
+    public static Instruction Handler(byte register, int offset) => Make(Opcode.Exc, (byte)ExcOp.Handler, register, 0, (uint)offset);
+    public static Instruction NoHandler() => Handler(0, 0);
+    public static Instruction Throw(byte register) => Make(Opcode.Exc, (byte)ExcOp.Throw, register, 0, 0u);
 
     public Instruction WithImm32(int value) => this with { Word = (uint)Word | (ulong)(uint)value << 32 };
 
@@ -104,6 +111,13 @@ public readonly record struct Instruction(ulong Word, ulong Payload = 0)
             case Opcode.SyscallT: return Padding(2, 3);
             case Opcode.SyscallR: return this[1] > 16 ? "more than 16 direct arguments" : Padding(5, 6, 7);
             case Opcode.SyscallRT: return Padding(4, 5, 6, 7);
+            case Opcode.Exc:
+                return (ExcOp)this[1] switch
+                {
+                    ExcOp.Handler => Imm32 != 0 ? Padding(3) : Padding(2, 3),
+                    ExcOp.Throw => Padding(3, 4, 5, 6, 7),
+                    _ => "unknown exception operation"
+                };
             default: return $"unknown opcode 0x{(byte)Op:X2}";
         }
     }

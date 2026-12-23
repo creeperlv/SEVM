@@ -47,6 +47,7 @@ SEVM_Status sevm_push_frame(SEVMCpu* cpu, SEVMModule* module, uint32_t pc, const
     f->pc = pc;
     f->ret_reg = ret_reg;
     f->barrier = barrier;
+    f->handler = 0;
     cpu->frame = f;
     return SEVM_OK;
 }
@@ -95,17 +96,6 @@ static int32_t sign16(const uint8_t* p)
 {
     uint32_t v = sevm_rd16(p);
     return v & 0x8000u ? (int32_t)v - 0x10000 : (int32_t)v;
-}
-
-static SEVM_Status access_trap(SEVMCpu* cpu, SEVM_Status s, const char* what, uint64_t ptr,
-                               uint64_t length)
-{
-    const char* why = s == SEVM_ERR_READONLY_WRITE       ? "read-only memory"
-                      : SEVM_PTR_SLOT(ptr) == SEVM_SLOT_NULL ? "null pointer"
-                                                             : "out of bounds";
-    return sevm_trap(cpu, s, "%s of %llu bytes at 0x%08X:0x%08X: %s", what,
-                     (unsigned long long)length, (unsigned)SEVM_PTR_SLOT(ptr),
-                     (unsigned)SEVM_PTR_OFFSET(ptr), why);
 }
 
 /* ---- Interpreter -------------------------------------------------------------------- */
@@ -172,9 +162,9 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
         case SEVM_OP_MATH2: {
             int ok = sevm_math2(ip[1], ip[2], r[ip[3]], r[ip[4]], &r[ip[5]]);
             if (ok != 1) {
-                if (ok == 2)
-                    TRAP("integer division by zero");
-                TRAP("illegal math2 operation %u for data type %u", ip[1], ip[2]);
+                if (sevm_math2_failed(cpu, ip, ok) != SEVM_OK)
+                    return cpu->status;
+                goto caught;
             }
             pc += 8;
             break;
@@ -235,8 +225,12 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
                 TRAP("invalid data type %u", ip[1]);
             if (at >= 0 && at <= UINT32_MAX)
                 p = sevm_access(cpu, SEVM_MAKE_PTR(SEVM_PTR_SLOT(ptr), at), size, 0, &s);
-            if (!p)
-                return access_trap(cpu, s, "load", SEVM_MAKE_PTR(SEVM_PTR_SLOT(ptr), at), size);
+            if (!p) {
+                s = sevm_access_failed(cpu, s, "load", SEVM_MAKE_PTR(SEVM_PTR_SLOT(ptr), at), size);
+                if (s != SEVM_OK)
+                    return s;
+                goto caught;
+            }
             r[ip[3]] = load_value(ip[1], p);
             pc += 8;
             break;
@@ -251,8 +245,12 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
                 TRAP("invalid data type %u", ip[1]);
             if (at >= 0 && at <= UINT32_MAX)
                 p = sevm_access(cpu, SEVM_MAKE_PTR(SEVM_PTR_SLOT(ptr), at), size, 1, &s);
-            if (!p)
-                return access_trap(cpu, s, "store", SEVM_MAKE_PTR(SEVM_PTR_SLOT(ptr), at), size);
+            if (!p) {
+                s = sevm_access_failed(cpu, s, "store", SEVM_MAKE_PTR(SEVM_PTR_SLOT(ptr), at), size);
+                if (s != SEVM_OK)
+                    return s;
+                goto caught;
+            }
             store_value(size, p, r[ip[3]]);
             pc += 8;
             break;
@@ -287,11 +285,13 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
                 SEVM_Status s = SEVM_OK;
                 uint8_t* to;
                 const uint8_t* from = sevm_access(cpu, src, n, 0, &s);
-                if (!from)
-                    return access_trap(cpu, s, "memcpy read", src, n);
-                to = sevm_access(cpu, dst, n, 1, &s);
-                if (!to)
-                    return access_trap(cpu, s, "memcpy write", dst, n);
+                to = from ? sevm_access(cpu, dst, n, 1, &s) : NULL;
+                if (!to) {
+                    s = sevm_access_failed(cpu, s, from ? "memcpy write" : "memcpy read", from ? dst : src, n);
+                    if (s != SEVM_OK)
+                        return s;
+                    goto caught;
+                }
                 memmove(to, from, (size_t)n);
             }
             pc += 8;
@@ -363,8 +363,11 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
             const sevm_block* b = slot == SEVM_SLOT_STACK ? NULL : sevm_lookup(vm, slot);
             if (ip[1] > 16)
                 TRAP("more than 16 direct arguments");
-            if (!b || b->kind != SEVM_KIND_CODE || offset >= b->size || (offset & 7))
-                TRAP("0x%08X:0x%08X is not a function", (unsigned)slot, (unsigned)offset);
+            if (!b || b->kind != SEVM_KIND_CODE || offset >= b->size || (offset & 7)) {
+                if (sevm_call_failed(cpu, ptr) != SEVM_OK)
+                    return cpu->status;
+                goto caught;
+            }
             f->pc = pc + 8;
             if (sevm_push_frame(cpu, b->module, offset, r, ip[1], ip[2], 0) != SEVM_OK)
                 return cpu->status;
@@ -441,6 +444,13 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
         case SEVM_OP_SYSCALLRT:
             r[ip[1]] = find_syscall(vm, r[ip[2]], r[ip[3]]) != NULL;
             pc += 8;
+            break;
+
+        case SEVM_OP_EXC:
+            if (sevm_exception(cpu, ip) != SEVM_OK)
+                return cpu->status;
+        caught: /* exceptions.c chose the frame and its pc */
+            ENTER_FRAME();
             break;
 
         default:

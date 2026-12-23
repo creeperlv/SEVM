@@ -64,7 +64,7 @@ public static class Inspector
             bool ok = type == SymbolType.Function || type == (i.Op == Opcode.CallSym ? SymbolType.Native : SymbolType.Global);
             return ok ? null : "invalid symbol index";
         }
-        if (i.Op is not (Opcode.Jmp or Opcode.JmpIf))
+        if (!i.HasTarget)
             return null;
         long target = (long)at + i.Imm32;
         return target < 0 || target >= f.Code.Length || target % 8 != 0 ? "jump target outside of the code section" : null;

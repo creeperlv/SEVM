@@ -12,7 +12,7 @@ public enum Opcode : byte
     Mov = 0x10, Set = 0x11, LoadSym = 0x12, Load = 0x13, Store = 0x14, Alloc = 0x15, Free = 0x16,
     MemCpy = 0x17, Realloc = 0x18,
     Cmp = 0x20, Jmp = 0x21, JmpIf = 0x22, CallSym = 0x23, CallPtr = 0x24, Ret = 0x25, Syscall = 0x26,
-    SyscallT = 0x27, SyscallR = 0x28, SyscallRT = 0x29
+    SyscallT = 0x27, SyscallR = 0x28, SyscallRT = 0x29, Exc = 0x2A
 }
 
 public enum Math2Op : byte
@@ -28,6 +28,11 @@ public enum Math1Op : byte
 public enum CmpOp : byte
 {
     Eq = 1, Neq, Lt, Lte, Gt, Gte
+}
+
+public enum ExcOp : byte
+{
+    Handler = 1, Throw
 }
 
 /// <summary>Names, sizes and legal combinations of the instruction set.</summary>

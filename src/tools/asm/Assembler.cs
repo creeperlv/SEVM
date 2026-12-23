@@ -707,6 +707,16 @@ public sealed class Assembler
             case "syscallrt":
                 Count(t, 3);
                 return Instruction.SyscallRT(Register(t[1]), Register(t[2]), Register(t[3]));
+            case "exc" when t.Count > 1 && Operation<ExcOp>(t[1]) == ExcOp.Throw:
+                Count(t, 2);
+                return Instruction.Throw(Register(t[2]));
+            case "exc" when t.Count == 3 && t[2].Text == "none":
+                return Instruction.NoHandler();
+            case "exc":
+                Count(t, 3);
+                int distance = Target(t[3], at);
+                return distance != 0 ? Instruction.Handler(Register(t[2]), distance)
+                    : throw new AsmException("ASM012", t[3].Column, "a handler cannot start at the instruction that sets it");
             default:
                 throw new AsmException("ASM002", t[0].Column, $"unknown instruction {mnemonic}");
         }

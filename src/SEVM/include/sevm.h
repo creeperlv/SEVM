@@ -89,7 +89,18 @@ enum {
     SEVM_OP_SYSCALL = 0x26,
     SEVM_OP_SYSCALLT = 0x27,
     SEVM_OP_SYSCALLR = 0x28,
-    SEVM_OP_SYSCALLRT = 0x29
+    SEVM_OP_SYSCALLRT = 0x29,
+    SEVM_OP_EXC = 0x2A
+};
+
+/* Operations of SEVM_OP_EXC, and the numbers that a handler gets for traps of the VM. */
+enum {
+    SEVM_EXC_HANDLER = 1,
+    SEVM_EXC_THROW = 2
+};
+enum {
+    SEVM_EXC_NULL_POINTER = 1,
+    SEVM_EXC_DIVIDE_BY_ZERO = 2
 };
 
 enum {

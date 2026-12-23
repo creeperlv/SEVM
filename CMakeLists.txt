@@ -56,6 +56,7 @@ set(SEVM_SOURCES
   src/SEVM/source/loader.c
   src/SEVM/source/ops_math.c
   src/SEVM/source/interp.c
+  src/SEVM/source/exceptions.c
   src/SEVM/source/gc.c
   src/SEVM/source/sched.c
   src/SEVM/source/api.c)

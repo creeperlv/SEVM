@@ -102,6 +102,8 @@ Labels are written `.name:`. They are jump targets. A label becomes a function s
 | `syscallt $dst <ns> <fn>` | `0x27`; 1 if the syscall exists, otherwise 0 |
 | `syscallr <argc> $ret $ns $fn` | `0x28` |
 | `syscallrt $dst $ns $fn` | `0x29` |
+| `exc handler $reg .label`, `exc handler none` | `0x2A`; sets or removes the exception handler of this frame |
+| `exc throw $reg` | `0x2A` |
 | `bytes x"00 …"` | Raw code, a multiple of 8 bytes |
 
 # Example
@@ -199,7 +201,7 @@ Printed as `file:line:column: error ASM004: message`.
 | `ASM009` | Name of the wrong kind |
 | `ASM010` | File cannot be read |
 | `ASM011` | Statement outside of a section |
-| `ASM012` | Illegal combination of operation and data type, or namespace 0 |
+| `ASM012` | Illegal combination of operation and data type, namespace 0, or an exception handler that starts at its own `exc` |
 | `LNK001` | No object defines an external name |
 | `LNK002` | Two objects export the same name |
 | `LNK003` | Several local definitions and no exported one |

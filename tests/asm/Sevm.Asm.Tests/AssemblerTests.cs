@@ -53,6 +53,10 @@ public class AssemblerTests
     [InlineData("syscallt $7 0 1", "2707000000000100")]
     [InlineData("syscallr 3 $7 $8 $9", "2803070809000000")]
     [InlineData("syscallrt $7 $8 $9", "2907080900000000")]
+    [InlineData("exc handler $20 .end\n.end:\nnop", "2A011400080000000000000000000000")]
+    [InlineData("nop\nexc handler $4 .main", "00000000000000002A010400F8FFFFFF")]
+    [InlineData("exc handler none", "2A01000000000000")]
+    [InlineData("exc throw $255", "2A02FF0000000000")]
     [InlineData("bytes x\"77 00 00 00 00 00 00 01\"", "7700000000000001")]
     public void EncodesEveryMnemonic(string source, string expected) => Assert.Equal(expected, CodeHex(source));
 
@@ -166,6 +170,11 @@ public class AssemblerTests
     [InlineData("nop", 1, 1, "ASM011")]
     [InlineData("code:\nmath2 and double $1 $1 $1", 2, 1, "ASM012")]
     [InlineData("code:\nsyscall 0 $1 0 1", 2, 1, "ASM012")]
+    [InlineData("code:\n.a:\nexc handler $1 .a", 3, 16, "ASM012")]
+    [InlineData("code:\nexc handler $1 .x", 2, 16, "ASM008")]
+    [InlineData("code:\nexc catch $1", 2, 5, "ASM005")]
+    [InlineData("code:\nexc throw none", 2, 11, "ASM004")]
+    [InlineData("code:\nexc handler $1", 2, 15, "ASM003")]
     public void ReportsErrorsWithPosition(string source, int line, int column, string code)
     {
         Assert.Null(Assembler.Assemble("t.sevmasm", source, out var diagnostics));

@@ -209,7 +209,7 @@ public sealed class Disassembler
         for (int at = 0; Instruction.TryRead(file.Code, at, out Instruction i); at += i.Size)
         {
             long target = (long)at + i.Imm32;
-            if (i.Op is Opcode.Jmp or Opcode.JmpIf && target >= 0 && target <= file.Code.Length
+            if (i.HasTarget && target >= 0 && target <= file.Code.Length
                 && starts.Contains((int)target) && !labels.ContainsKey((int)target))
             {
                 string label = $".L{target:X}";
@@ -274,6 +274,9 @@ public sealed class Disassembler
             case Opcode.SyscallT: return $"syscallt {R(1)} 0x{i.Namespace:X4} 0x{i.Function:X4}";
             case Opcode.SyscallR: return $"syscallr {i[1]} {R(2)} {R(3)} {R(4)}";
             case Opcode.SyscallRT: return $"syscallrt {R(1)} {R(2)} {R(3)}";
+            case Opcode.Exc when i[1] == (byte)ExcOp.Throw: return $"exc throw {R(2)}";
+            case Opcode.Exc when !i.HasTarget: return "exc handler none";
+            case Opcode.Exc: return Target() is { } h ? $"exc handler {R(2)} {h}" : null;
             default: return null;
         }
     }
