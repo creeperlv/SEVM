@@ -26,17 +26,6 @@ public static class Rejected
     private static int Once() => x + 1;
     [SevmExport] public static int Fine() => x; /* The static constructor runs only for code without errors */
 
-    [SevmExport] public static void TryFinally() { try { x++; } finally { x--; } } //! SCIL002
-
-    [SevmExport]
-    public static void Using()
-    {
-        using (var t = new Thing())
-        { //! SCIL003
-            x += t.Do();
-        }
-    }
-
     [SevmExport]
     public static void Lock()
     {

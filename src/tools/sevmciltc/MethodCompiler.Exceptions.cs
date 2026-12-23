@@ -6,23 +6,30 @@ using Ins = Sevm.Format.Instruction;
 namespace Sevm.Cil;
 
 /// <summary>
-/// `try`, `catch`, `when` and `throw`, see docs/Tools/Exceptions.md. The VM knows one handler for each frame, so the
+/// `try`, `catch`, `when`, `finally` and `throw`, see docs/Tools/Exceptions.md. The VM knows one handler for each frame, so the
 /// code changes it at the borders of every `try`. A handler continues at code behind the method, which looks for the
 /// `catch` that wants the exception.
 /// </summary>
 public sealed partial class MethodCompiler
 {
-    /// <summary>A `try` with all its `catch` blocks.</summary>
+    /// <summary>A `try` with all its `catch` blocks, or with its `finally` or `fault` block.</summary>
     private sealed class Try
     {
         public required List<ExceptionHandler> Clauses { get; init; }
         /// <summary>Where the VM continues.</summary>
         public int Landing { get; set; }
-        /// <summary>Keeps the exception for `throw;` and after a filter. -1: nothing needs it.</summary>
+        /// <summary>Keeps the exception for `throw;` and after a filter. -1: nothing needs it.
+        /// With `finally`: where to go on after the block, either a number for one of the targets, or the exception.</summary>
         public int Register { get; set; }
         /// <summary>For each clause: where the search goes on if its filter says no or throws.</summary>
         public int[] No { get; set; } = [];
         public int[] Failed { get; set; } = [];
+        public ExceptionHandlerType Kind => Clauses[0].HandlerType;
+        public bool Catches => Kind is ExceptionHandlerType.Catch or ExceptionHandlerType.Filter;
+        /// <summary>Where `leave` instructions go through this `finally`. Their numbers begin with 1.</summary>
+        public List<Mono.Cecil.Cil.Instruction> Targets { get; } = [];
+        /// <summary>The code that `endfinally` jumps to.</summary>
+        public int End { get; init; }
     }
 
     /// <summary>Instructions with the same handler.</summary>
@@ -46,7 +53,9 @@ public sealed partial class MethodCompiler
                 positions[method.Body.Instructions[i]] = i;
         foreach (var group in method.Body.ExceptionHandlers.GroupBy(h => (h.TryStart, h.TryEnd)))
         {
-            var t = new Try { Clauses = [.. group], Landing = code.NewLabel(), Register = -1 };
+            var t = new Try { Clauses = [.. group], Landing = code.NewLabel(), End = code.NewLabel(), Register = -1 };
+            if (!t.Catches && t.Clauses.Count > 1)
+                throw new CilException(Codes.Unsupported, "a finally block shares its try block with another handler");
             tries.Add(t);
             regions.Add(new Region(Position(group.Key.TryStart), Position(group.Key.TryEnd), t.Landing));
             tryStarts.Add(Position(group.Key.TryStart));
@@ -70,20 +79,22 @@ public sealed partial class MethodCompiler
     {
         foreach (Try t in tries)
         {
-            if (t.Clauses.Any(h => h.FilterStart != null || method.Body.Instructions.Skip(Position(h.HandlerStart))
+            if (!t.Catches || t.Clauses.Any(h => h.FilterStart != null || method.Body.Instructions.Skip(Position(h.HandlerStart))
                     .Take(Position(h.HandlerEnd) - Position(h.HandlerStart)).Any(i => i.OpCode.Code == Mono.Cecil.Cil.Code.Rethrow)))
                 t.Register = place(1);
         }
     }
 
-    /// <summary>The evaluation stack at a handler has the exception and nothing else.</summary>
+    /// <summary>The evaluation stack at a handler has the exception and nothing else. In `finally`, it is empty.</summary>
     private void PrepareHandlers()
     {
         if (tries.Count == 0)
             return;
         if (stackBase >= Limit)
             throw TooManyRegisters();
-        foreach (ExceptionHandler h in tries.SelectMany(t => t.Clauses))
+        foreach (Try t in tries.Where(t => !t.Catches))
+            states[t.Clauses[0].HandlerStart] = [];
+        foreach (ExceptionHandler h in tries.Where(t => t.Catches).SelectMany(t => t.Clauses))
         {
             states[h.HandlerStart] = [Exception(h.CatchType ?? module.Core("System.Object"))];
             if (h.FilterStart != null)
@@ -121,10 +132,54 @@ public sealed partial class MethodCompiler
     {
         var target = (Mono.Cecil.Cil.Instruction)from.Operand;
         stack.Clear();
-        int handler = HandlerAt(Position(target));
-        if (handler != HandlerAt(Position(from)))
+        Record(target);
+        Go(Position(from), target);
+    }
+
+    /// <summary>Jumps to `target`, through the next `finally` block on the way there. EmitLandings continues after it.</summary>
+    private void Go(int from, Mono.Cecil.Cil.Instruction target)
+    {
+        int to = Position(target), size = int.MaxValue;
+        Try? next = null;
+        foreach (Try t in tries.Where(t => t.Kind == ExceptionHandlerType.Finally))
+        {
+            int start = Position(t.Clauses[0].TryStart), end = Position(t.Clauses[0].TryEnd);
+            if (start <= from && from < end && !(start <= to && to < end) && end - start < size)
+                (next, size) = (t, end - start);
+        }
+        Mono.Cecil.Cil.Instruction first = next == null ? target : next.Clauses[0].HandlerStart;
+        if (next != null)
+        {
+            if (!next.Targets.Contains(target))
+                next.Targets.Add(target);
+            code.Emit(Ins.Set((byte)next.Register, (ulong)next.Targets.IndexOf(target) + 1));
+        }
+        int handler = HandlerAt(Position(first));
+        if (handler != HandlerAt(from))
             SetHandler(handler);
-        JumpTo(target);
+        code.Jump(labels[first]);
+    }
+
+    /// <summary>The end of a `finally` or `fault` block.</summary>
+    private void EndFinally(Mono.Cecil.Cil.Instruction i)
+    {
+        stack.Clear();
+        code.Jump((FindHandler(i, false) ?? throw new CilException(Codes.Unsupported, "endfinally is used outside of a finally block")).End);
+    }
+
+    /// <summary>The `try` whose handler contains an instruction.</summary>
+    private Try? FindHandler(Mono.Cecil.Cil.Instruction i, bool catches)
+    {
+        int at = Position(i), size = int.MaxValue;
+        Try? inner = null;
+        foreach (Try t in tries.Where(t => t.Catches == catches))
+            foreach (ExceptionHandler h in t.Clauses)
+            {
+                int start = Position(h.HandlerStart), end = Position(h.HandlerEnd);
+                if (start <= at && at < end && end - start < size)
+                    (inner, size) = (t, end - start);
+            }
+        return inner;
     }
 
     /* ---- throw --------------------------------------------------------------- */
@@ -152,18 +207,7 @@ public sealed partial class MethodCompiler
     /// <summary>`throw;`</summary>
     private void Rethrow(Mono.Cecil.Cil.Instruction i)
     {
-        int at = Position(i);
-        Try? inner = null;
-        int size = int.MaxValue;
-        foreach (Try t in tries)
-            foreach (ExceptionHandler h in t.Clauses)
-            {
-                int start = Position(h.HandlerStart), end = Position(h.HandlerEnd);
-                if (start <= at && at < end && end - start < size)
-                    (inner, size) = (t, end - start);
-            }
-        if (inner == null)
-            throw new CilException(Codes.Unsupported, "rethrow is used outside of a catch block");
+        Try inner = FindHandler(i, true) ?? throw new CilException(Codes.Unsupported, "rethrow is used outside of a catch block");
         CallWithException("Rethrow", inner.Register, S0);
     }
 
@@ -201,6 +245,12 @@ public sealed partial class MethodCompiler
             CallWithException("Caught", stackBase, stackBase);
             if (t.Register >= 0)
                 Move(stackBase, t.Register);
+            if (!t.Catches)
+            {
+                code.Jump(labels[t.Clauses[0].HandlerStart]);
+                EmitEnd(t);
+                continue;
+            }
             bool open = true;
             for (int k = 0; k < t.Clauses.Count && open; k++)
             {
@@ -228,6 +278,26 @@ public sealed partial class MethodCompiler
             }
             if (open)
                 CallWithException("Rethrow", stackBase, S0);
+        }
+    }
+
+    /// <summary>Goes on after a `finally` block. The `try` blocks inside of others come first, so all targets are known.</summary>
+    private void EmitEnd(Try t)
+    {
+        code.Mark(t.End);
+        int from = Position(t.Clauses[0].HandlerStart);
+        List<int> found = [.. t.Targets.Select(_ => code.NewLabel())];
+        for (int k = 0; k < found.Count; k++)
+        {
+            code.Emit(Ins.Set(S1, (ulong)k + 1));
+            code.Emit(Ins.Cmp(CmpOp.Eq, DType.UInt64, (byte)t.Register, S1, S0));
+            code.JumpIf(S0, false, found[k]);
+        }
+        CallWithException("Rethrow", t.Register, S0);
+        for (int k = 0; k < found.Count; k++)
+        {
+            code.Mark(found[k]);
+            Go(from, t.Targets[k]);
         }
     }
 

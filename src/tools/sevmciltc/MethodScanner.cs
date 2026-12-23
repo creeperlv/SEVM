@@ -42,7 +42,7 @@ public static class MethodScanner
         return diagnostics.Errors.Count == before;
     }
 
-    /* Adds the hidden code of statements to `known`. */
+    /* Adds the hidden code of `lock` to `known`. */
     private static void ScanHandlers(MethodDefinition m, HashSet<Instruction> known, Diagnostics diagnostics)
     {
         var starts = new HashSet<Instruction>();
@@ -63,18 +63,13 @@ public static class MethodScanner
                 }
                 continue;
             }
-            string? statement = null;
-            if (h.HandlerType == ExceptionHandlerType.Finally)
-                for (Instruction? i = h.HandlerStart; i != null && i != h.HandlerEnd; i = i.Next)
-                    if (i.Operand is MethodReference r)
-                        statement = r.Name == "Dispose" && r.Parameters.Count == 0 ? "using"
-                            : r.FullName.Contains("System.Threading.Monitor::Exit") ? "lock" : statement;
-            for (Instruction? i = h.HandlerStart; statement != null && i != null && i != h.HandlerEnd; i = i.Next)
-                known.Add(i);
-            if (statement != null)
-                diagnostics.Add(Codes.UsingLock, $"the {statement} statement is not supported, because it needs try/finally", m, h.TryStart);
-            else
-                diagnostics.Add(Codes.Exceptions, $"try/{h.HandlerType.ToString().ToLowerInvariant()} is not supported", m, h.TryStart);
+            List<Instruction> body = [];
+            for (Instruction? i = h.HandlerStart; i != null && i != h.HandlerEnd; i = i.Next)
+                body.Add(i);
+            if (!body.Any(i => i.Operand is MethodReference r && r.FullName.Contains("System.Threading.Monitor::Exit")))
+                continue;
+            known.UnionWith(body);
+            diagnostics.Add(Codes.Lock, "the lock statement is not supported", m, h.TryStart);
         }
     }
 

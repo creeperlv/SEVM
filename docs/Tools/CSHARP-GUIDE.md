@@ -105,8 +105,8 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 - Classes with inheritance, virtual and abstract methods, static constructors, properties, indexers, operators
 - Interfaces, `is`, `as`, casts, pattern matching on types, and `object` for values of every type
 - Structs, enums, `ref`, `out` and `in`
-- Arrays, arrays of arrays, `foreach`, `switch`, pattern matching on values
-- `try`, `catch`, `when`, `throw` and exception classes of your own
+- Arrays, arrays of arrays, `foreach`, also over an `IEnumerable` of your own, `switch`, pattern matching on values
+- `try`, `catch`, `when`, `finally`, `throw`, `using`, and exception classes of your own
 - Strings, `Math`, `BitConverter`, and `Parse`, `TryParse` and `ToString` of integers
 - With `Sevm.Net.Standard`: `Console`, `Environment`, files, directories, streams and dates, see the [list](BCL.md#guest-library)
 - Files, processes, threads, atomic operations and sockets through `Sevm.Net.Standard.Posix`
@@ -115,10 +115,10 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 
 | Not available | Instead |
 | :--- | :--- |
-| `finally`, `using`, `lock` | Call `Close` or `Dispose` yourself, also in a `catch` with `throw;`. Use `Threads.MutexLock` and `MutexUnlock` |
+| `lock` | Use `Threads.MutexLock` and `MutexUnlock` |
 | Generics, so also `List<T>` and `Dictionary<K, V>` | Arrays and classes of your own |
 | Delegates, lambdas, events, LINQ | Abstract classes with virtual methods, or pointers to static methods (`delegate*<int, int>`) |
-| `foreach` over an `IEnumerable`, because it contains `finally` | `GetEnumerator`, `MoveNext` and `Current` in a loop |
+| An array as an `IEnumerable`, `yield` | `foreach` over the array itself, an `IEnumerator` of your own |
 | Casts from one array type to another, `string[]` as `object[]` | Copy the elements |
 | `checked`, multi-dimensional arrays, `stackalloc`, `volatile`, reflection, `async` | – |
 | Formatting floating-point numbers | Convert to an integer |

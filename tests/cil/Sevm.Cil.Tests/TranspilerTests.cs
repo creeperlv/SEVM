@@ -57,7 +57,6 @@ public class TranspilerTests
         Assert.True(expected.SequenceEqual(actual), string.Join("\n", ["missing:", .. expected.Except(actual), "unexpected:",
             .. diagnostics.Errors.Where(d => !expected.Contains($"{d.Line}: {d.Code}")).Select(d => d.ToString())]));
         Assert.All(diagnostics.Errors, d => Assert.EndsWith("Rejected.cs", d.File));
-        Assert.Contains(diagnostics.Errors, d => d.Message.Contains("the using statement"));
         Assert.Contains(diagnostics.Errors, d => d.Message.Contains("the lock statement"));
     }
 

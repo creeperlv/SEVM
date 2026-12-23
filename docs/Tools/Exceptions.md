@@ -1,6 +1,6 @@
 # Exceptions
 
-**Status:** design for task BCL-11 of the [plan](../IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs), accepted by the owner with decisions D-45 to D-48. Implemented so far: steps BCL-11.1, the VM and the assembler tools, and BCL-11.2, `try`, `catch`, `when` and `throw` in C#. When a step is done, its spec is in `INSTRUCTIONS.md`, `ASSEMBLY.md` or `CILTranspiler.md`.
+**Status:** design for task BCL-11 of the [plan](../IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs), accepted by the owner with decisions D-45 to D-48. Implemented so far: steps BCL-11.1, the VM and the assembler tools, and BCL-11.2 and BCL-11.3, `try`, `catch`, `when`, `finally` and `throw` in C#. When a step is done, its spec is in `INSTRUCTIONS.md`, `ASSEMBLY.md` or `CILTranspiler.md`.
 
 **Goal:** `try`, `catch`, `finally`, `throw`, `using`, `lock` and `foreach` over an `IEnumerable` in C# guests, and a library that throws where it now ends the program. Programs without them stay as fast as they are.
 
@@ -115,7 +115,7 @@ A jump out of several levels runs the `finally` blocks from the inside out, each
 ### Rules
 
 - **Variables:** every assignment is complete before the next instruction that can throw. Values of an expression that are not stored yet are lost, as in .NET, where the evaluation stack is empty at a handler.
-- **`finally`** exists once in the code. A register says where to go on after it: to the target of one of the `leave` instructions, or outwards with the exception. The same code runs `fault` blocks.
+- **`finally`** exists once in the code. A register says where to go on after it: to the target of one of the `leave` instructions, or outwards with the exception. The same code runs `fault` blocks. The C# compiler makes these only for `yield`, which needs generic types, so BCL-12 has to test them.
 - **`throw;`** throws the same object again. Its stack trace stays that of the first `throw`.
 - **`when`** is evaluated after the `finally` blocks of the methods inside have run, because the VM searches only once. .NET evaluates it before. This is the one planned difference in order.
 - **Shadow stack (`--gc`):** a handler sets the top of the shadow stack back to the end of its own frame, which removes the frames of the calls that did not return. A method with a `try` therefore always has a frame.
@@ -187,12 +187,12 @@ Each step builds, passes all tests on Windows and Linux, and is at least one com
 | :--- | :--- | :--- |
 | BCL-11.1, done | `EXC` with its two operations, traps 1 and 2 in the VM. Specs, golden files, assembler, disassembler, C and C# constants, fuzzers | C and assembly tests: nested handlers, a handler that throws, borders of host calls, coroutines, fuel, wrong targets. No loop of `bench_vm` is slower than the noise |
 | BCL-11.2, done | `try`, `catch`, `throw`, `throw;`, `when` in the transpiler, exception types of `SevmCore`, exceptions of generated code | A program prints the same as with .NET: normal, Debug, `--gc`, and with a collection at every allocation |
-| BCL-11.3 | `finally`, `using`, `foreach` over `IEnumerable` | The same, with `return`, `break` and `goto` out of nested `finally` blocks, and exceptions inside of them |
+| BCL-11.3, done | `finally`, `using`, `foreach` over `IEnumerable` | The same, with `return`, `break` and `goto` out of nested `finally` blocks, and exceptions inside of them |
 | BCL-11.4 | `SevmCore` and `Sevm.Net.Standard` throw | Every message of the panic tests can also be caught. Hosts in C, C++ and C# get the text of an exception that nothing catches |
 | BCL-11.5 | Stack traces | `StackTrace` names the methods from the `throw` outwards, also after `throw;` |
 | BCL-11.6 | `lock` and `Monitor`, `--lock-without-threads` | A test with threads that fails without the lock, normal and with the collector, with threads of the system and emulated ones. In a host without threads, both settings of the option |
 
-BCL-11.1 comes first, because all others need it. Until 11.3 and 11.6 are done, `SCIL002` and `SCIL003` stay for what is missing, so no stub is needed.
+BCL-11.1 comes first, because all others need it. Until 11.6 is done, `SCIL003` stays for `lock`, so no stub is needed.
 
 ## 6. Risks
 

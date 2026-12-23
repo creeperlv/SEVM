@@ -10,7 +10,7 @@ namespace System.IO
 
     public enum SeekOrigin { Begin = 0, Current = 1, End = 2 }
 
-    /// <summary>Close it when it is no longer needed. The transpiler has no `using` yet.</summary>
+    /// <summary>Close it when it is no longer needed, for example with `using`.</summary>
     public abstract class Stream : IDisposable
     {
         public abstract bool CanRead { get; }

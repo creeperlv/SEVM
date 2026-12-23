@@ -15,6 +15,7 @@ public static class Program
         Io.Run();
         TypeTests.ObjectTypes.Run();
         Exceptions.Run();
+        Finally.Run();
         Library.Run(args);
         return 42;
     }

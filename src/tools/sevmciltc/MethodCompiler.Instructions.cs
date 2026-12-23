@@ -158,6 +158,9 @@ public sealed partial class MethodCompiler
             case CecilCode.Leave or CecilCode.Leave_S:
                 Leave(i);
                 return false;
+            case CecilCode.Endfinally:
+                EndFinally(i);
+                return false;
             case CecilCode.Endfilter:
                 EndFilter(i);
                 return false;

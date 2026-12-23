@@ -10,6 +10,7 @@
 //; out: returned 0
 //; out: caught library 2
 //; out: foreign: An exception of another module
+//; out: 2
 //; expect: exit 0
 using System;
 using sevmciltcore;
@@ -27,6 +28,7 @@ public static class Program
     [SevmImport("library", "attempt")] private static extern string Attempt(ulong function, int v);
 
     /* The types of the library are not the ones of this module, but the exception goes through it. */
+    private static int passed;
     private static int Pass(int v)
     {
         if (v == 3)
@@ -34,6 +36,7 @@ public static class Program
         try { return Fail(v); }
         catch (InvalidOperationException) { return -1; }
         catch (Exception) { throw; }
+        finally { passed++; }
     }
 
     private static unsafe void Exceptions()
@@ -51,6 +54,7 @@ public static class Program
         Console.WriteLine(Attempt(pass, 0));
         Console.WriteLine(Attempt(pass, 2));
         Console.WriteLine(Attempt(pass, 3));
+        Console.WriteLine(passed);
     }
 
     public static void Main()

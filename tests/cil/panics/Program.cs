@@ -60,6 +60,7 @@ public static class Program
             case "thrown": throw new OwnException(1);
             case "notcaught": try { throw new OwnException(2); } catch (FormatException) { return 0; }
             case "again": try { throw new OwnException(3); } catch (OwnException) { throw; }
+            case "finally": try { throw new OwnException(5); } finally { Console.WriteLine("the block runs"); }
             case "replaced": try { return none.Legs; } catch (NullReferenceException e) { throw new InvalidOperationException("outer", e); }
             case "thread": return (int)Threads.Join((int)Threads.Create(Memory.FunctionAddress("worker"), 4, 0), Memory.Alloc(8));
             case "failfast": Environment.FailFast("own message"); break;

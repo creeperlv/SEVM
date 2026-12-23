@@ -21,15 +21,14 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 * **Arrays & Strings:** 1D zero-indexed arrays (`T[]`), string literals (`ldstr`), and host-backed string/buffer interop (`SEVM_MemMap`).
 * **By-Ref & Pointers:** `ref`, `out`, and `in` parameters (lowered to `MemPtr`).
 * **Function pointers:** `delegate*<int, long>` to static methods, called with `CALL_PTR`. A cast to `ulong` and back stores them in memory; code of other modules is called the same way.
-* **Exceptions:** `try`, `catch`, `when`, `throw` (section 5.5).
+* **Exceptions:** `try`, `catch`, `when`, `finally`, `throw`, and so `using` and `foreach` over an `IEnumerable` (section 5.5).
 * **Interop Attributes:** `[SevmEntry]`, `[SevmExport]`, `[SevmImport]`, `[SevmSyscall(nsId, fnId)]`, `[SevmReadOnly]`.
 
 ### Rejected Features (Compile-Time Errors)
-* `finally` blocks.
 * Unresolved `System.*` BCL calls outside the limited BCL in `SevmCore` and `Sevm.Net.Standard`.
 * Runtime reflection (`typeof`, `GetType()`), `dynamic`, `async`/`await` state machines requiring `Task` BCL types, and multi-dimensional arrays (`T[,]`).
 * Generics, delegates and lambdas, `checked` arithmetic, finalizers, `stackalloc`, unmanaged function pointers.
-* `using` and `lock` statements, because they compile to `try` / `finally`.
+* `lock` statements.
 
 ### Semantics
 * **Static constructors:** All reachable ones run once, dependencies first, from a generated `$module_init`. The generated `$entry` calls it before `Main`. Exported methods call it first, and it returns at once if it has run. This check is not atomic: a host that uses several threads makes its first call alone.
@@ -50,8 +49,8 @@ All errors in reachable code are reported, as `File.cs(line): error SCILnnn: mes
 | Code | Meaning |
 | :--- | :--- |
 | `SCIL001` | Input file, entry point, an assembly that does not use `SevmCore`, or a feature that needs a reference to `Sevm.Net.Standard` |
-| `SCIL002` | `finally` |
-| `SCIL003` | `using` or `lock` statement |
+| `SCIL002` | No longer used |
+| `SCIL003` | `lock` statement |
 | `SCIL004` | Generics |
 | `SCIL005` | Delegates, lambdas, function pointers with a native calling convention |
 | `SCIL006` | No longer used |
@@ -194,6 +193,8 @@ Design and reasons: [Exceptions.md](Exceptions.md). The VM has one [handler](../
 | `throw;` | Calls `SevmRuntime.Rethrow` with the object of the `catch` block, which has a register for it |
 
 * **The handler** is code behind the method. It sets the handler of the `try` around this one, and with `--gc` the top of the shadow stack. `SevmRuntime.Caught` makes objects of null references and divisions by zero. Then the code compares the type with that of each `catch`, runs the filters, and throws the exception again if nothing wants it.
+* **`finally`** exists once in the code, and has a register that says where to go on. A `leave` through it writes the number of its target there and jumps to the block. A handler writes the exception. At the end of the block, the code compares the number with those of all targets, and otherwise throws the exception again. A jump out of several blocks runs them from the inside out.
+* **An exception that nothing catches** still runs the `finally` blocks on its way, then ends the program. A trap that no handler can catch, such as a stack overflow, does not run them, and neither does `Environment.Exit`.
 * **Filters** (`when`) run after the search has left the methods inside, unlike in .NET. An exception in a filter means `false`, as in .NET.
 * **Exceptions of other modules** have other types. `catch (Exception)` gets a `RuntimeWrappedException` for them, and `throw;` throws the original one.
 * **No memory** for the `OutOfMemoryException` itself ends the program.
@@ -275,7 +276,7 @@ When encountering `call <Method>` where `<Method>` carries `[SevmSyscall(nsId, f
         ▼
 ┌───────────────────┐
 │ 1. Loader &       │  Read assembly via Mono.Cecil; reject unsupported
-│    Validator      │  opcodes, finally blocks, and external BCL refs.
+│    Validator      │  opcodes, and external BCL refs.
 └───────┬───────────┘
         ▼
 ┌───────────────────┐

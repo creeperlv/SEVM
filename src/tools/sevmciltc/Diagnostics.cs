@@ -3,10 +3,10 @@ using Mono.Cecil.Cil;
 
 namespace Sevm.Cil;
 
-/// <summary>Stable codes, listed in docs/Tools/CILTranspiler.md. SCIL006 and SCIL011 are no longer used.</summary>
+/// <summary>Stable codes, listed in docs/Tools/CILTranspiler.md. SCIL002, SCIL006 and SCIL011 are no longer used.</summary>
 public static class Codes
 {
-    public const string Input = "SCIL001", Exceptions = "SCIL002", UsingLock = "SCIL003", Generics = "SCIL004",
+    public const string Input = "SCIL001", Lock = "SCIL003", Generics = "SCIL004",
         Delegates = "SCIL005", Casts = "SCIL007", Checked = "SCIL008", Finalizer = "SCIL009",
         Pointers = "SCIL010", Reflection = "SCIL012", MultiDimensional = "SCIL013",
         Unresolved = "SCIL014", Interop = "SCIL015", Unsupported = "SCIL016", Registers = "SCIL017",

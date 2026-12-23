@@ -71,7 +71,7 @@ foreach(case
     "compare|System.ArgumentException" "float|S-005"
     "thrown|Unhandled exception. OwnException: own 1" "notcaught|Unhandled exception. OwnException: own 2" "again|Unhandled exception. OwnException: own 3"
     "replaced|InvalidOperationException: outer.* ---> System.NullReferenceException: Object" "thread|Unhandled exception. OwnException: own 4"
-    "failfast|own message" "recursion|stack overflow")
+    "finally|the block runs.*Unhandled exception. OwnException: own 5" "failfast|own message" "recursion|stack overflow")
   string(REPLACE "|" ";" case "${case}")
   list(GET case 0 argument)
   list(GET case 1 message)
