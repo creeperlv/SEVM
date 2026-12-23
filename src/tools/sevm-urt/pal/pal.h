@@ -31,6 +31,8 @@ int pal_map_error(int os_error);
 /* ---- Process-wide setup --------------------------------------------------------- */
 
 int pal_init(void);
+/* For a library in the process of somebody else: only what pipes and, with `net`, sockets need. */
+int pal_init_shared(int net);
 /* Returns argv in UTF-8. */
 char** pal_arguments(int* argc, char** argv);
 int pal_exit_code(int64_t code); /* what the system can pass on */

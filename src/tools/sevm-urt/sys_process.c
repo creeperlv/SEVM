@@ -23,6 +23,86 @@ static int64_t sys_getppid(urt_call* c)
     return pal_getppid();
 }
 
+/* ---- Variables --------------------------------------------------------------------- */
+
+char** urt_copy_list(const char* const* from)
+{
+    size_t n = 0, i;
+    char** list;
+    while (from && from[n])
+        n++;
+    list = (char**)calloc(n + 1, sizeof *list);
+    for (i = 0; list && i < n; i++) {
+        size_t size = strlen(from[i]) + 1;
+        list[i] = (char*)malloc(size);
+        if (!list[i]) {
+            pal_free_list(list);
+            return NULL;
+        }
+        memcpy(list[i], from[i], size);
+    }
+    return list;
+}
+
+/* Those of an embedded program. env_lock is held. */
+static char** env_find(urt* u, const char* name)
+{
+    size_t n = strlen(name);
+    char** at = u->env;
+    while (*at && (strncmp(*at, name, n) || (*at)[n] != '='))
+        at++;
+    return at;
+}
+
+static int env_get(urt* u, const char* name, pal_text* out)
+{
+    const char* v = *env_find(u, name);
+    if (!v)
+        return -U_ENOENT;
+    v += strlen(name) + 1;
+    out->n = strlen(v);
+    out->p = (char*)malloc(out->n + 1);
+    if (!out->p)
+        return -U_ENOMEM;
+    memcpy(out->p, v, out->n + 1);
+    return 0;
+}
+
+static int env_set(urt* u, const char* name, const char* value)
+{
+    char **at = env_find(u, name), *text;
+    size_t i = (size_t)(at - u->env), n = strlen(name), size;
+    if (!value) {
+        if (*at) {
+            free(*at);
+            do
+                at[0] = at[1];
+            while (*at++);
+        }
+        return 0;
+    }
+    size = n + strlen(value) + 2;
+    text = (char*)malloc(size);
+    if (!text)
+        return -U_ENOMEM;
+    memcpy(text, name, n);
+    text[n] = '=';
+    memcpy(text + n + 1, value, size - n - 1);
+    if (*at)
+        free(*at);
+    else {
+        char** bigger = (char**)realloc(u->env, (i + 2) * sizeof *bigger);
+        if (!bigger) {
+            free(text);
+            return -U_ENOMEM;
+        }
+        u->env = bigger;
+        u->env[i + 1] = NULL;
+    }
+    u->env[i] = text;
+    return 0;
+}
+
 /* NULL if the name cannot be a variable name. */
 static const char* variable_name(urt_call* c)
 {
@@ -42,7 +122,7 @@ static int64_t sys_getenv(urt_call* c)
     if (!name)
         return c->err;
     pal_mutex_lock(c->u->env_lock);
-    r = pal_getenv(name, &t);
+    r = c->u->env ? env_get(c->u, name, &t) : pal_getenv(name, &t);
     pal_mutex_unlock(c->u->env_lock);
     return urt_out_text(c, 2, r, &t);
 }
@@ -57,7 +137,7 @@ static int64_t set_variable(urt_call* c, int remove)
     if (!remove && !value)
         return c->err;
     pal_mutex_lock(c->u->env_lock);
-    r = pal_setenv(name, value);
+    r = c->u->env ? env_set(c->u, name, value) : pal_setenv(name, value);
     pal_mutex_unlock(c->u->env_lock);
     return r;
 }
@@ -71,7 +151,7 @@ static int64_t environment(urt_call* c, int get)
     uint64_t n = 0;
     int64_t r;
     pal_mutex_lock(c->u->env_lock);
-    list = pal_environ();
+    list = c->u->env ? urt_copy_list((const char* const*)c->u->env) : pal_environ();
     pal_mutex_unlock(c->u->env_lock);
     if (!list)
         return -U_ENOMEM;
@@ -93,13 +173,13 @@ static int64_t sys_env_get(urt_call* c) { return environment(c, 1); }
 static int64_t sys_getcwd(urt_call* c)
 {
     pal_text t = { NULL, 0 };
-    return urt_out_text(c, 0, pal_getcwd(&t), &t);
+    return urt_out_text(c, 0, urt_getcwd(c, &t), &t);
 }
 
 static int64_t sys_chdir(urt_call* c)
 {
     const char* path = urt_string(c, 0);
-    return path ? pal_chdir(path) : c->err;
+    return path ? urt_chdir(c, path) : c->err;
 }
 
 /* Splits NUL-terminated strings into a list. */
@@ -141,6 +221,8 @@ static int64_t sys_spawn(urt_call* c)
     int i;
     if (!d)
         return c->err;
+    if (c->u->options.no_processes)
+        return -U_EPERM;
     memcpy(desc, d, sizeof desc);
     memset(&a, 0, sizeof a);
     flags = urt_rd32(desc + 12);
@@ -159,8 +241,8 @@ static int64_t sys_spawn(urt_call* c)
         if (fd < -1)
             return -U_EBADF;
         a.std[i] = urt_file_of(c, fd == -1 ? (uint64_t)i : (uint64_t)fd);
-        if (!a.std[i] && fd != -1)
-            return c->err;
+        if (!a.std[i] && (fd != -1 || c->err == -U_ENOTSOCK))
+            return c->err == -U_ENOTSOCK ? -U_EINVAL : c->err; /* not a file of the system */
         if (!a.std[i])
             continue;
         kind = pal_file_kind(a.std[i]);
@@ -253,6 +335,8 @@ void urt_children_free(urt* u)
 static int64_t sys_kill(urt_call* c)
 {
     int64_t pid = (int64_t)c->a[0];
+    if (c->u->options.no_processes)
+        return -U_EPERM;
     return pid <= 0 || pid > INT32_MAX * INT64_C(2) || c->a[1] > 31 ? -U_EINVAL
                                                                     : pal_kill(pid, (int)c->a[1]);
 }

@@ -4,6 +4,7 @@
 
 #include "pal/pal.h"
 #include "sevm.h"
+#include "sevm_bcl.h"
 
 #define URT_EXIT_TRAP 134
 #define URT_EXIT_USAGE 126
@@ -29,13 +30,23 @@ typedef struct urt_options {
     size_t lib_path_count;
     uint32_t stack_size, max_depth;
     int trace, allow_ffi, allow_unverified;
+    int no_processes; /* spawn and kill give EPERM */
+    const SEVMBcl_Mount* mounts; /* none: the files of the system */
+    uint32_t mount_count;
 } urt_options;
 
 /* ---- Descriptors ------------------------------------------------------------ */
 
 typedef struct urt_file {
     int refs; /* protected by urt.files_lock */
+    /* One of these three is set. */
     pal_file* pal;
+    SEVMBcl_File custom;
+    const SEVMBcl_FileSystem* dir_fs;
+    void* dir;           /* of dir_fs */
+    char* dir_path;      /* for the mounts in it */
+    uint8_t* seen;       /* mounts that dir_fs listed itself, or that were added after it */
+    pal_mutex* lock;     /* custom files without pread and pwrite */
     pal_mutex* dir_lock; /* directories: serialises readdir */
     pal_text pending;    /* directories: a name that did not fit */
 } urt_file;
@@ -68,12 +79,37 @@ struct urt_thread {
     uint32_t tls_count;
 };
 
+/* A place in the tree of files. "/" has the length 0. */
+typedef struct urt_mount {
+    char* path;
+    size_t length;
+    const SEVMBcl_FileSystem* fs;
+} urt_mount;
+
+typedef struct urt_binding {
+    const urt_syscall* call;
+    urt* u;
+} urt_binding;
+
 struct urt {
     SEVM* vm;
+    urt_binding* bindings;
+    const char* version;
+    int embedded; /* SEVMBcl_Attach: the process and the CPUs belong to somebody else */
+    uint32_t features; /* embedded: SEVMBCL_* */
     urt_options options;
     const char* const* args; /* of the guest */
     int arg_count;
     char* program_dir;
+
+    /* With virtual_fs, paths of the guest go to the mounts, and the process keeps its directory. */
+    int virtual_fs;
+    urt_mount* mounts;
+    uint32_t mount_count;
+    pal_mutex* cwd_lock;
+    char* cwd;
+    uint32_t umask;
+    char** env; /* embedded: the variables, protected by env_lock */
 
     pal_mutex* files_lock;
     urt_file** files;
@@ -114,6 +150,12 @@ struct urt_call {
     void* mem[URT_MAX_HOLDS];
     urt_file* files[URT_MAX_HOLDS];
 };
+
+/* ---- dispatch.c ---------------------------------------------------------------------- */
+
+/* Adds the calls of a list of tables to the VM, except those for which `wanted` gives 0. */
+SEVM_Status urt_bind(urt* u, const urt_syscall* const* tables, size_t count,
+                     int (*wanted)(const urt* u, const urt_syscall* s));
 
 /* ---- host.c --------------------------------------------------------------------------- */
 
@@ -175,18 +217,60 @@ static inline void urt_wr64(uint8_t* p, uint64_t v)
 
 /* ---- fdtable.c ------------------------------------------------------------------------------ */
 
-int urt_files_init(urt* u);
+int urt_files_init(urt* u, int inherit); /* not `inherit`: 0 to 2 are closed */
 void urt_files_free(urt* u);
-/* The file stays open until the call ends, even if another thread closes it. */
+/* The file stays open until the call ends, even if another thread closes it. Files of a file
+ * system of the host have no pal_file and give ENOTSOCK, because only sockets need one. */
 pal_file* urt_file_of(urt_call* c, uint64_t fd);
 urt_file* urt_file_get(urt_call* c, uint64_t fd);
 urt_file* urt_file_ref(urt* u, uint64_t fd); /* release with urt_file_unref; NULL: none */
 /* Takes ownership of `f`, also on failure. Returns the descriptor. */
 int64_t urt_file_add(urt* u, pal_file* f);
-int64_t urt_file_close(urt* u, uint64_t fd);
+/* The same with the fields pal, custom, or dir_fs, dir and dir_path of `f`. */
+int64_t urt_file_insert(urt* u, const urt_file* f);
+int64_t urt_file_close(urt* u, uint64_t fd); /* the result of closing it */
+int urt_file_is_dir(const urt_file* f);
+/* For urt_file_insert. NULL: no memory, and `from` is closed. */
+urt_file* urt_file_new(urt* u, const urt_file* from);
 int64_t urt_file_dup(urt* u, uint64_t fd);
 int64_t urt_file_dup2(urt* u, uint64_t from, uint64_t to);
-void urt_file_unref(urt* u, urt_file* f);
+int64_t urt_file_unref(urt* u, urt_file* f); /* the result of closing it, or 0 */
+
+/* ---- vfs.c ---------------------------------------------------------------------------------- */
+/* Files and paths: the PAL, or with virtual_fs the mounts. They call urt_block where they may wait. */
+
+/* Copies the mounts and the directory. -U_EINVAL if a path is not clean. */
+int urt_vfs_init(urt* u, const SEVMBcl_Mount* mounts, uint32_t count, const char* directory);
+void urt_vfs_free(urt* u);
+int urt_check_mounts(const SEVMBcl_Mount* mounts, uint32_t count); /* what urt_vfs_init would say */
+/* A result of a function of the host: traps for SEVMBCL_FATAL, and repairs impossible values. */
+int64_t urt_host_result(urt_call* c, int64_t r);
+int64_t urt_custom_close(SEVMBcl_File f);
+
+int64_t urt_transfer(urt_call* c, urt_file* f, int write, int positioned, void* p, size_t n, int64_t offset);
+int64_t urt_seek(urt_call* c, urt_file* f, int64_t offset, int whence);
+int64_t urt_sync(urt_call* c, urt_file* f);
+int64_t urt_truncate(urt_call* c, urt_file* f, int64_t n);
+int64_t urt_isatty(urt_call* c, urt_file* f);
+int64_t urt_stat_file(urt_call* c, urt_file* f, pal_stat* out);
+
+int64_t urt_open(urt_call* c, const char* path, uint32_t flags, uint32_t mode); /* a descriptor */
+int64_t urt_opendir(urt_call* c, const char* path);                             /* the same */
+int64_t urt_readdir(urt_call* c, urt_file* f, pal_text* out); /* 1: an entry, 0: the end */
+int64_t urt_stat(urt_call* c, const char* path, int follow, pal_stat* out);
+int64_t urt_access(urt_call* c, const char* path, uint32_t mode);
+int64_t urt_mkdir(urt_call* c, const char* path, uint32_t mode);
+int64_t urt_rmdir(urt_call* c, const char* path);
+int64_t urt_unlink(urt_call* c, const char* path);
+int64_t urt_rename(urt_call* c, const char* from, const char* to);
+int64_t urt_link(urt_call* c, const char* from, const char* to);
+int64_t urt_symlink(urt_call* c, const char* target, const char* path);
+int64_t urt_readlink(urt_call* c, const char* path, pal_text* out);
+int64_t urt_chmod(urt_call* c, const char* path, uint32_t mode);
+int64_t urt_utimens(urt_call* c, const char* path, int64_t atime_ns, int64_t mtime_ns);
+int64_t urt_realpath(urt_call* c, const char* path, pal_text* out);
+int64_t urt_getcwd(urt_call* c, pal_text* out);
+int64_t urt_chdir(urt_call* c, const char* path);
 
 /* ---- objects.c --------------------------------------------------------------------------------- */
 
@@ -203,6 +287,7 @@ urt_thread* urt_thread_new(urt* u, SEVMCpu* cpu, int* error);
 void urt_thread_free(urt_thread* t);
 void urt_objects_free(urt* u);
 void urt_children_free(urt* u);
+char** urt_copy_list(const char* const* from); /* free with pal_free_list */
 void urt_library_free(urt_object* o); /* sys_ffi.c, also for functions */
 
 #endif

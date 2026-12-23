@@ -14,6 +14,12 @@ int pal_init(void)
     return WSAStartup(MAKEWORD(2, 2), &data) == 0 ? 0 : -U_EIO;
 }
 
+int pal_init_shared(int net)
+{
+    WSADATA data;
+    return !net || WSAStartup(MAKEWORD(2, 2), &data) == 0 ? 0 : -U_EIO;
+}
+
 void pal_restore(void)
 {
     if (old_output_cp)

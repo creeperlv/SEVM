@@ -6,39 +6,76 @@
 
 #define MAX_FILES 65536u
 
-static urt_file* file_new(pal_file* pal)
+static int64_t file_free(urt_file* f)
+{
+    int64_t r = 0;
+    if (f->pal)
+        pal_close(f->pal);
+    if (f->custom.ops)
+        r = urt_custom_close(f->custom);
+    if (f->dir_fs && f->dir_fs->closedir)
+        f->dir_fs->closedir(f->dir_fs->user, f->dir);
+    if (f->dir_lock)
+        pal_mutex_free(f->dir_lock);
+    if (f->lock)
+        pal_mutex_free(f->lock);
+    free(f->dir_path);
+    free(f->seen);
+    free(f->pending.p);
+    free(f);
+    return r;
+}
+
+int urt_file_is_dir(const urt_file* f)
+{
+    return f->dir_fs || (f->pal && pal_file_kind(f->pal) == PAL_DIR);
+}
+
+urt_file* urt_file_new(urt* u, const urt_file* from)
 {
     urt_file* f = (urt_file*)calloc(1, sizeof *f);
-    if (f && pal_file_kind(pal) == PAL_DIR && !(f->dir_lock = pal_mutex_new())) {
-        free(f);
-        f = NULL;
-    }
+    urt_file copy;
     if (!f) {
-        pal_close(pal);
+        copy = *from;
+        if (copy.pal)
+            pal_close(copy.pal);
+        if (copy.custom.ops)
+            urt_custom_close(copy.custom);
+        if (copy.dir_fs && copy.dir_fs->closedir)
+            copy.dir_fs->closedir(copy.dir_fs->user, copy.dir);
+        free(copy.dir_path);
         return NULL;
     }
     f->refs = 1;
-    f->pal = pal;
+    f->pal = from->pal;
+    f->custom = from->custom;
+    f->dir_fs = from->dir_fs;
+    f->dir = from->dir;
+    f->dir_path = from->dir_path;
+    if ((urt_file_is_dir(f) && !(f->dir_lock = pal_mutex_new())) ||
+        (f->dir_fs && !(f->seen = (uint8_t*)calloc(u->mount_count + 1, 1))) ||
+        (f->custom.ops && (!f->custom.ops->pread || !f->custom.ops->pwrite) && !(f->lock = pal_mutex_new()))) {
+        file_free(f);
+        return NULL;
+    }
     return f;
 }
 
-static void file_free(urt_file* f)
+static urt_file* file_new_pal(urt* u, pal_file* pal)
 {
-    pal_close(f->pal);
-    if (f->dir_lock)
-        pal_mutex_free(f->dir_lock);
-    free(f->pending.p);
-    free(f);
+    urt_file f;
+    memset(&f, 0, sizeof f);
+    f.pal = pal;
+    return urt_file_new(u, &f);
 }
 
-void urt_file_unref(urt* u, urt_file* f)
+int64_t urt_file_unref(urt* u, urt_file* f)
 {
     int last;
     pal_mutex_lock(u->files_lock);
     last = --f->refs == 0;
     pal_mutex_unlock(u->files_lock);
-    if (last)
-        file_free(f);
+    return last ? file_free(f) : 0;
 }
 
 /* Lock held. */
@@ -75,15 +112,15 @@ static int64_t insert(urt* u, urt_file* f)
     return i;
 }
 
-int urt_files_init(urt* u)
+int urt_files_init(urt* u, int inherit)
 {
     int i;
     u->files_lock = pal_mutex_new();
     if (!u->files_lock || grow(u, 3) < 0)
         return -U_ENOMEM;
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < 3 && inherit; i++) {
         pal_file* f;
-        if (pal_std(i, &f) == 0 && !(u->files[i] = file_new(f)))
+        if (pal_std(i, &f) == 0 && !(u->files[i] = file_new_pal(u, f)))
             return -U_ENOMEM;
     }
     return 0;
@@ -133,12 +170,22 @@ urt_file* urt_file_get(urt_call* c, uint64_t fd)
 pal_file* urt_file_of(urt_call* c, uint64_t fd)
 {
     urt_file* f = urt_file_get(c, fd);
+    if (f && !f->pal)
+        c->err = -U_ENOTSOCK;
     return f ? f->pal : NULL;
 }
 
 int64_t urt_file_add(urt* u, pal_file* pal)
 {
-    urt_file* f = file_new(pal);
+    urt_file f;
+    memset(&f, 0, sizeof f);
+    f.pal = pal;
+    return urt_file_insert(u, &f);
+}
+
+int64_t urt_file_insert(urt* u, const urt_file* from)
+{
+    urt_file* f = urt_file_new(u, from);
     int64_t fd;
     if (!f)
         return -U_ENOMEM;
@@ -160,8 +207,7 @@ int64_t urt_file_close(urt* u, uint64_t fd)
     pal_mutex_unlock(u->files_lock);
     if (!f)
         return -U_EBADF;
-    urt_file_unref(u, f);
-    return 0;
+    return urt_file_unref(u, f);
 }
 
 int64_t urt_file_dup(urt* u, uint64_t fd)

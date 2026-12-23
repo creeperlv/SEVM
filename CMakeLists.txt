@@ -4,6 +4,7 @@ project(SEVM VERSION 0.1.0 LANGUAGES C CXX)
 # A project that adds SEVM with add_subdirectory gets only the libraries.
 option(SEVM_BUILD_TESTS "Build the C and C++ tests" ${PROJECT_IS_TOP_LEVEL})
 option(SEVM_BUILD_URT "Build sevm-urt" ${PROJECT_IS_TOP_LEVEL})
+option(SEVM_BUILD_BCL "Build SEVM.Bcl, which gives .NET programs files and more in any host" ON)
 option(SEVM_URT_FFI "Build sevm-urt with FFI support (needs libffi)" ON)
 option(SEVM_GC "Build the VM with its garbage collector, which hosts can turn on" ON)
 option(SEVM_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
@@ -83,7 +84,7 @@ if(SEVM_BUILD_TESTS)
   include(cmake/dotnet.cmake)
 endif()
 
-if(SEVM_BUILD_URT)
+if(SEVM_BUILD_URT OR SEVM_BUILD_BCL)
   add_subdirectory(src/tools/sevm-urt)
 endif()
 

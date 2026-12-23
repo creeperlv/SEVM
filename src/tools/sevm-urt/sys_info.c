@@ -17,7 +17,7 @@ static int64_t sys_os_version(urt_call* c)
 
 static int64_t sys_urt_version(urt_call* c)
 {
-    return urt_out_string(c, 0, urt_version, strlen(urt_version));
+    return urt_out_string(c, 0, c->u->version, strlen(c->u->version));
 }
 
 static int64_t sys_slot_count(urt_call* c)

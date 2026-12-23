@@ -1,6 +1,6 @@
 # SEVM-URT Syscalls
 
-The syscall interface of `sevm-urt`. Released numbers are never reused.
+The syscall interface of `sevm-urt`. The library [SEVM.Bcl](BCL.md) offers a part of it in other hosts, with files of the host. Released numbers are never reused.
 
 # Rules
 

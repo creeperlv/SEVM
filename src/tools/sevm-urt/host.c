@@ -1,4 +1,4 @@
-/* Sets up the VM, finds modules, dispatches syscalls and reports traps. */
+/* sevm-urt: sets up the VM, finds modules and reports traps. */
 #include "urt.h"
 
 #include <stdio.h>
@@ -149,55 +149,6 @@ static void hook_unlock(void* user, void* m) { (void)user; pal_mutex_unlock(((vm
 static void hook_wait(void* user, void* m) { (void)user; pal_cond_wait(((vm_mutex*)m)->changed, ((vm_mutex*)m)->lock); }
 static void hook_wake(void* user, void* m) { (void)user; pal_cond_broadcast(((vm_mutex*)m)->changed); }
 
-/* ---- Syscalls ----------------------------------------------------------------------------- */
-
-static void trace_call(const urt_call* c, const urt_syscall* s, int64_t result)
-{
-    char line[512];
-    int n = snprintf(line, sizeof line, "[%d] %s(", (int)c->self->object.handle, s->name), i;
-    for (i = 0; i < c->argc; i++)
-        n += snprintf(line + n, sizeof line - (size_t)n, c->a[i] < 4096 ? "%s%llu" : "%s0x%llX",
-                      i ? ", " : "", (unsigned long long)c->a[i]);
-    fprintf(stderr, "%s) = %lld\n", line, (long long)result);
-}
-
-static SEVM_Status dispatch(SEVMCpu* cpu, uint16_t ns_id, uint16_t fn_id, const uint64_t* args,
-                            uint8_t arg_count, uint64_t* ret, void* user)
-{
-    const urt_syscall* s = (const urt_syscall*)user;
-    urt_call c;
-    int64_t result;
-    (void)ns_id;
-    (void)fn_id;
-    c.cpu = cpu;
-    c.self = (urt_thread*)SEVM_GetUserData(cpu);
-    c.u = c.self->u;
-    c.a = args;
-    c.argc = arg_count;
-    c.blocking = c.halt = 0;
-    c.status = SEVM_OK;
-    c.err = 0;
-    c.pin_count = c.mem_count = c.file_count = 0;
-    if (s->argc != URT_ANY_ARGC && arg_count != s->argc)
-        result = urt_trap(&c, "%s takes %u arguments, not %u", s->name, (unsigned)s->argc,
-                          (unsigned)arg_count);
-    else
-        result = s->func(&c);
-    urt_release(&c);
-    if (c.u->options.trace)
-        trace_call(&c, s, result);
-    *ret = (uint64_t)result;
-    return c.status != SEVM_OK ? c.status : c.halt ? SEVM_HALTED : SEVM_OK;
-}
-
-static SEVM_Status add_calls(urt* u, const urt_syscall* s)
-{
-    SEVM_Status status = SEVM_OK;
-    for (; s->name && status == SEVM_OK; s++)
-        status = SEVM_SetSyscall(u->vm, s->ns, s->fn, dispatch, (void*)(uintptr_t)s);
-    return status;
-}
-
 /* ---- Traps ------------------------------------------------------------------------------------ */
 
 void urt_die(SEVMCpu* cpu, SEVM_Status status, const char* message)
@@ -234,13 +185,15 @@ int urt_init(urt* u)
                                                  urt_process_calls, urt_time_calls,  urt_thread_calls,
                                                  urt_atomic_calls, urt_net_calls,    urt_info_calls,
                                                  urt_ffi_calls };
-    size_t i;
     SEVM_Status s;
     if (!(u->objects_lock = pal_mutex_new()) || !(u->threads_lock = pal_mutex_new()) ||
         !(u->threads_changed = pal_cond_new()) || !(u->die_lock = pal_mutex_new()) ||
         !(u->env_lock = pal_mutex_new()) || !(u->children_lock = pal_mutex_new()) ||
-        urt_files_init(u) < 0)
+        urt_files_init(u, 1) < 0)
         return 0;
+    if (u->options.mount_count && urt_vfs_init(u, u->options.mounts, u->options.mount_count, "/") < 0)
+        return 0;
+    u->version = urt_version;
     memset(&config, 0, sizeof config);
     config.struct_size = sizeof config;
     config.stack_size = u->options.stack_size;
@@ -252,8 +205,8 @@ int urt_init(urt* u)
     config.mutex_wait = hook_wait;
     config.mutex_wake = hook_wake;
     s = SEVM_CreateVMEx(&config, &u->vm);
-    for (i = 0; i < sizeof tables / sizeof tables[0] && s == SEVM_OK; i++)
-        s = add_calls(u, tables[i]);
+    if (s == SEVM_OK)
+        s = urt_bind(u, tables, sizeof tables / sizeof tables[0], NULL);
     if (s == SEVM_OK && SEVM_EnableGC(u->vm) == SEVM_ERR_OUT_OF_MEMORY)
         return 0; /* a VM without the collector still runs all programs that do not need it */
     if (s != SEVM_OK)
@@ -271,6 +224,8 @@ void urt_free(urt* u)
     urt_objects_free(u);
     urt_children_free(u);
     urt_files_free(u);
+    urt_vfs_free(u);
+    free(u->bindings);
     if (u->objects_lock)
         pal_mutex_free(u->objects_lock);
     if (u->threads_lock)

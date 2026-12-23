@@ -11,23 +11,13 @@
     if (!name)                         \
     return c->err
 
-static int64_t add(urt_call* c, int result, pal_file* f)
-{
-    return result < 0 ? result : urt_file_add(c->u, f);
-}
-
 static int64_t sys_open(urt_call* c)
 {
     uint64_t flags = c->a[2];
-    pal_file* f = NULL;
-    int r;
     PATH(path, 0);
     if ((flags & ~(uint64_t)OPEN_FLAGS) || (flags & 3) == 3 || ((flags & U_TRUNC) && !(flags & 3)))
         return -U_EINVAL;
-    urt_block(c); /* a FIFO waits for the other side */
-    r = pal_open(path, (uint32_t)flags, (uint32_t)c->a[3] & 07777, &f);
-    urt_unblock(c);
-    return add(c, r, f);
+    return urt_open(c, path, (uint32_t)flags, (uint32_t)c->a[3] & 07777);
 }
 
 static void put_stat(uint8_t* p, const pal_stat* s)
@@ -48,12 +38,12 @@ static int64_t stat_path(urt_call* c, int follow)
 {
     pal_stat s;
     uint8_t* out;
-    int r;
+    int64_t r;
     PATH(path, 0);
     out = (uint8_t*)urt_out(c, c->a[2], 64);
     if (!out)
         return c->err;
-    r = pal_stat_path(path, follow, &s);
+    r = urt_stat(c, path, follow, &s);
     if (r == 0)
         put_stat(out, &s);
     return r;
@@ -65,12 +55,12 @@ static int64_t sys_lstat(urt_call* c) { return stat_path(c, 0); }
 static int64_t sys_fstat(urt_call* c)
 {
     pal_stat s;
-    int r;
-    pal_file* f = urt_file_of(c, c->a[0]);
+    int64_t r;
+    urt_file* f = urt_file_get(c, c->a[0]);
     uint8_t* out = f ? (uint8_t*)urt_out(c, c->a[1], 64) : NULL;
     if (!out)
         return c->err;
-    r = pal_stat_file(f, &s);
+    r = urt_stat_file(c, f, &s);
     if (r == 0)
         put_stat(out, &s);
     return r;
@@ -79,60 +69,57 @@ static int64_t sys_fstat(urt_call* c)
 static int64_t sys_mkdir(urt_call* c)
 {
     PATH(path, 0);
-    return pal_mkdir(path, (uint32_t)c->a[2] & 07777);
+    return urt_mkdir(c, path, (uint32_t)c->a[2] & 07777);
 }
 
 static int64_t sys_rmdir(urt_call* c)
 {
     PATH(path, 0);
-    return pal_rmdir(path);
+    return urt_rmdir(c, path);
 }
 
 static int64_t sys_unlink(urt_call* c)
 {
     PATH(path, 0);
-    return pal_unlink(path);
+    return urt_unlink(c, path);
 }
 
-static int64_t two_paths(urt_call* c, int (*func)(const char*, const char*))
+static int64_t two_paths(urt_call* c, int64_t (*func)(urt_call*, const char*, const char*))
 {
     PATH(a, 0);
     PATH(b, 2);
-    return func(a, b);
+    return func(c, a, b);
 }
 
-static int64_t sys_rename(urt_call* c) { return two_paths(c, pal_rename); }
-static int64_t sys_link(urt_call* c) { return two_paths(c, pal_link); }
-static int64_t sys_symlink(urt_call* c) { return two_paths(c, pal_symlink); }
+static int64_t sys_rename(urt_call* c) { return two_paths(c, urt_rename); }
+static int64_t sys_link(urt_call* c) { return two_paths(c, urt_link); }
+static int64_t sys_symlink(urt_call* c) { return two_paths(c, urt_symlink); }
 
 static int64_t sys_readlink(urt_call* c)
 {
     pal_text t = { NULL, 0 };
-    int r;
+    int64_t r;
     PATH(path, 0);
-    r = pal_readlink(path, &t);
+    r = urt_readlink(c, path, &t);
     return urt_out_text(c, 2, r, &t);
 }
 
 static int64_t sys_chmod(urt_call* c)
 {
     PATH(path, 0);
-    return pal_chmod(path, (uint32_t)c->a[2] & 07777);
+    return urt_chmod(c, path, (uint32_t)c->a[2] & 07777);
 }
 
 static int64_t sys_access(urt_call* c)
 {
     PATH(path, 0);
-    return c->a[2] > 7 ? -U_EINVAL : pal_access(path, (uint32_t)c->a[2]);
+    return c->a[2] > 7 ? -U_EINVAL : urt_access(c, path, (uint32_t)c->a[2]);
 }
 
 static int64_t sys_opendir(urt_call* c)
 {
-    pal_file* f = NULL;
-    int r;
     PATH(path, 0);
-    r = pal_opendir(path, &f);
-    return add(c, r, f);
+    return urt_opendir(c, path);
 }
 
 static int64_t sys_readdir(urt_call* c)
@@ -148,7 +135,7 @@ static int64_t sys_readdir(urt_call* c)
     if (!out)
         return c->err;
     pal_mutex_lock(f->dir_lock);
-    r = f->pending.p ? 1 : pal_readdir(f->pal, &f->pending);
+    r = f->pending.p ? 1 : urt_readdir(c, f, &f->pending);
     if (r > 0) {
         r = (int64_t)f->pending.n;
         if (f->pending.n <= c->a[2]) {
@@ -176,27 +163,36 @@ static int64_t sys_utimens(urt_call* c)
     times = (const uint8_t*)urt_in(c, c->a[2], 16);
     if (!times)
         return c->err;
-    return pal_utimens(path, (int64_t)urt_rd64(times), (int64_t)urt_rd64(times + 8));
+    return urt_utimens(c, path, (int64_t)urt_rd64(times), (int64_t)urt_rd64(times + 8));
 }
 
 static int64_t sys_realpath(urt_call* c)
 {
     pal_text t = { NULL, 0 };
-    int r;
+    int64_t r;
     PATH(path, 0);
-    r = pal_realpath(path, &t);
+    r = urt_realpath(c, path, &t);
     return urt_out_text(c, 2, r, &t);
 }
 
 static int64_t sys_chown(urt_call* c)
 {
     PATH(path, 0);
+    if (c->u->virtual_fs)
+        return -U_ENOSYS;
     return pal_chown(path, (uint32_t)c->a[2], (uint32_t)c->a[3]);
 }
 
 static int64_t sys_umask(urt_call* c)
 {
-    return pal_umask((uint32_t)c->a[0] & 0777);
+    uint32_t old;
+    if (!c->u->virtual_fs)
+        return pal_umask((uint32_t)c->a[0] & 0777);
+    pal_mutex_lock(c->u->cwd_lock);
+    old = c->u->umask;
+    c->u->umask = (uint32_t)c->a[0] & 0777;
+    pal_mutex_unlock(c->u->cwd_lock);
+    return old;
 }
 
 const urt_syscall urt_fs_calls[] = {

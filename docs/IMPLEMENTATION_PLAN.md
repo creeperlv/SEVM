@@ -17,7 +17,7 @@ This is the working plan for building SEVM. It turns [GOAL.md](../GOAL.md), [DES
 7. [Phase 3: URT (POSIX)](#7-phase-3-urt-posix)
 8. [Phase 4: CIL transpiler and limited BCL](#8-phase-4-cil-transpiler-and-limited-bcl)
 9. [Phase 5: Bindings](#9-phase-5-bindings)
-10. [Phase 6: URT with .NET Standard BCL (not planned yet)](#10-phase-6-urt-with-net-standard-bcl-not-planned-yet)
+10. [Phase 6: .NET BCL as a library for every host](#10-phase-6-net-bcl-as-a-library-for-every-host)
 11. [Test strategy](#11-test-strategy)
 12. [Risks](#12-risks)
 13. [Phase 7: Garbage collector](#13-phase-7-garbage-collector)
@@ -30,8 +30,8 @@ This is the working plan for building SEVM. It turns [GOAL.md](../GOAL.md), [DES
 
 ```text
 Phase 0        Phase 1     Phase 2     Phase 3        Phase 4                 Phase 5        Phase 6
-Foundations -> VM       -> ASM      -> URT (POSIX) -> CIL transpiler       -> Bindings    -> URT + .NET Standard BCL
-specs, build   libsevm     sevmasm     sevm-urt       sevmciltc + BCL         C++, C#        (outline only)
+Foundations -> VM       -> ASM      -> URT (POSIX) -> CIL transpiler       -> Bindings    -> .NET BCL for all hosts
+specs, build   libsevm     sevmasm     sevm-urt       sevmciltc + BCL         C++, C#        sevmbcl
 ```
 
 By owner decision, three more phases come after Phase 5 and before Phase 6: **Phase 7**, a garbage collector for C# and JavaScript as a guest module, then **Phase 9**, a native collector in the VM with support for threads, which has replaced it, then **Phase 8**, the JavaScript compiler `sevmjsc` with the runtime `jsrt`. Phase 9 was planned last and keeps its number, although it comes before Phase 8.
@@ -39,12 +39,12 @@ By owner decision, three more phases come after Phase 5 and before Phase 6: **Ph
 | In this stage | Not in this stage |
 | :--- | :--- |
 | Portable C99 core library `libsevm` | JIT or AOT to native code |
-| Assembler, linker, disassembler | `.NET Standard` BCL in the URT (Phase 6) |
+| Assembler, linker, disassembler; since 2026-12-24 also the .NET BCL as a library (Phase 6) | Tier-2 and Tier-3 platforms |
 | `sevm-urt` with POSIX features: IO, file system, processes, time, threading, networking, runtime information; then FFI through libffi | GUI (`OpenRTS.Net.UI`), in any form |
 | `sevmciltc` and a limited BCL that maps onto URT syscalls (enough for Hello World and small programs), with P/Invoke | Variadic native functions and structs passed by value through FFI |
 | C++ wrapper and C# binding | Java binding; Tier-2 (Android) and Tier-3 (iOS) platforms |
 
-The limited BCL in Phase 4 is guest code inside transpiled programs. It is not the URT-hosted .NET library from SEVM-URT.md, which is Phase 6.
+The limited BCL in Phase 4 is guest code inside transpiled programs. Phase 6 extends it, and makes the native part a library for every host.
 
 ### Phase gates
 
@@ -123,6 +123,8 @@ Entries marked **★** change an on-disk format or a documented API and deserve 
 | D-39 | Protecting references on the shadow stack costs time in every call, and other threads cannot do it at any moment. | The native collector also reads the registers of all CPUs. A register counts as a reference if its value looks like one, which is safe because objects never move. Proposed: compilers can produce *portable* code, as in Phase 7, or *native* code without stores for registers. Native code needs a host with the native collector. Since D-41, there is only native code. |
 | D-40 ★ | D-33 allows only one thread with the collector. A lock in `gc_alloc` is not enough: other threads would go on changing references during a collection. | All CPUs **stop** at their next safepoint while one collects. No global lock, because it would leave only one core for guest code. Only programs in native code can use threads. |
 | D-41 ★ | With the native collector, `sevmgc.sevm` is slower in everything and allows no threads. Its only use is a host without the collector. Keeping it means two collectors and two kinds of code to maintain and test. | Decided by the owner, before anyone used it: **remove `sevmgc.sevm`** and portable code. The collector is a part of the VM, and programs that need it do not run on hosts without it. Registers are always roots. Hosts get functions for handles, collections and shadow stacks, which they reached through the module before. |
+| D-42 ★ | SEVM-URT.md describes the .NET library as a feature of `sevm-urt`, so other hosts could not run .NET programs with files. | Decided by the owner: a **portable extension library** with bindings, which `sevm-urt` uses too. It offers the existing syscalls under their numbers instead of a new interface, so all compiled programs and the libraries for C# and JavaScript work in every host without changes. |
+| D-43 ★ | Hosts need other paths, and other storage such as compressed files or memory. | Decided by the owner: IO can be replaced completely. The host mounts file systems, which are tables of functions; the library passes them clean absolute paths. An embedded program gets nothing from the process by default: no files, variables or streams. |
 
 ---
 
@@ -572,16 +574,36 @@ Publishing packages anywhere needs the owner's explicit approval.
 
 ---
 
-## 10. Phase 6: URT with .NET Standard BCL (not planned yet)
+## 10. Phase 6: .NET BCL as a library for every host
 
-Per the project owner, .NET features and GUI in the URT are out of scope for now. This section only records what must be settled before planning starts. **Agents must not begin any of it.**
+Design: [BCL.md](Tools/BCL.md). Decided by the owner on 2026-12-24: the .NET library is a portable extension library that other programs can use as well as `sevm-urt`, hosts can replace its IO completely, and it has bindings. GUI has no plan.
 
-- Garbage collection: Phase 7 covers one thread. Threads need a way to stop all others at known points.
-- Exceptions: `try`/`catch`/`finally` need an unwinding design.
-- Interfaces, generics, delegates, boxing, type checks, and `async` state machines.
-- UTF-16 or UTF-8 strings (D-28).
-- Where the BCL comes from: written for SEVM, or compiled from existing sources, including licensing.
-- GUI has no plan. It would come after this phase and needs its own decision.
+### 10.1 The library and its bindings
+
+| ID | Task | Done when |
+| :--- | :--- | :--- |
+| BCL-01 | Native library `sevmbcl` with the syscalls of `sevm-urt` for the VM of any host: file systems as tables of functions, mounts, the built-in file systems for directories and memory, streams, arguments and variables given by the host | A C host runs every file function on both built-in file systems and on one of its own. Attempts to leave a directory fail on both platforms, with `..`, links and Windows names |
+| BCL-02 | Options `--root`, `--mount` and `--memory` of `sevm-urt` | Programs in assembly and C# see only these places |
+| BCL-03 | C++ binding `sevm_bcl.hpp`: file systems and files as classes | A C++ host implements a file system; exceptions do not cross the C functions; the exported functions are those of a list |
+| BCL-04 | C# binding `Sevm.Bcl`, with files as `Stream` | A C# host maps paths, compresses files with gzip and keeps files in memory, with the same guest program. Exceptions become errors of the guest or of the call. The declarations are compared with the header |
+| BCL-05 | Guest library: `Path`, `Directory`, `FileStream`, `StreamReader`, `StreamWriter`, `MemoryStream`, `StringBuilder`, `DateTime`, `TimeSpan`, `Stopwatch`, `Random` | Programs give the same output as in .NET, in `sevm-urt` and in an embedded VM |
+| BCL-06 | NuGet package for the C# binding, sample, guide | A fresh project with the package runs a program with files; the sample is a test |
+
+### 10.2 The language features that the rest of .NET needs
+
+`System.Collections.Generic`, `System.Threading.Tasks`, `Regex` and `HttpClient` cannot be written before `sevmciltc` supports what they are made of. Proposed order, not started:
+
+| ID | Task |
+| :--- | :--- |
+| BCL-10 | Interfaces, `is`, `as`, casts and boxing |
+| BCL-11 | Exceptions: `try`, `catch`, `finally`, `using`, `lock`. The library then throws where it now ends the program |
+| BCL-12 | Generic types and methods, one copy for each set of arguments |
+| BCL-13 | Delegates, lambdas and events |
+| BCL-14 | `System.Collections` and `System.Collections.Generic`, `foreach` over them, iterators, `System.Linq` |
+| BCL-15 | Threads in an embedded VM, `System.Threading`, `Task`, `async` and `await` |
+| BCL-16 | Floating-point formatting, `string.Format`, interpolation, `System.Text.RegularExpressions` |
+| BCL-17 | Sockets and `System.Net.Http` |
+| BCL-18 | Decide on UTF-16 strings again (D-28) |
 
 ---
 

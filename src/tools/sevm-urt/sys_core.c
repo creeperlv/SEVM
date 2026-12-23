@@ -28,6 +28,10 @@ static int64_t sys_exit(urt_call* c)
 {
     int64_t code = (int64_t)c->a[0];
     int alone;
+    if (c->u->embedded) {
+        c->halt = 1;
+        return code;
+    }
     pal_mutex_lock(c->u->threads_lock);
     alone = c->u->running_threads == 0;
     pal_mutex_unlock(c->u->threads_lock);

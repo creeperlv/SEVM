@@ -51,6 +51,9 @@ sevm-urt [options] <program.sevm> [arguments...]
   --lib-path <dir>               also look for modules here; can be repeated
   --stack-size <bytes>           slot 1 of each thread, default 65536
   --max-depth <n>                nested calls, default 4096
+  --root <dir>                   the program sees this directory as /, and no other files
+  --mount <path>=<dir>           also this directory, as <path>; can be repeated
+  --memory <path>                files at <path> are only in memory; can be repeated
   --allow-unverified-signature   run signed modules without checking the signature
   --allow-ffi                    let programs load and call native libraries
   --trace                        print every syscall to stderr
@@ -60,5 +63,6 @@ sevm-urt [options] <program.sevm> [arguments...]
 
 - `sevm-urt` turns on the [garbage collector](GarbageCollector.md) of the VM. Programs that do not use it are not affected.
 - A library module `name` is the file `name.sevm` in the program's directory, then in each `--lib-path`, then in the directories of the variable `SEVM_PATH`. Names with path separators or `..` are rejected.
+- `--root`, `--mount` and `--memory` restrict the files of the program, see [BCL.md](BCL.md#sevm-urt).
 - The exit code is the value that the entry function returns, as far as the system can represent it. Load and usage errors give 126. A trap prints its message and the stack trace to standard error and gives 134.
 - Syscalls: [URT-SYSCALLS.md](URT-SYSCALLS.md). `std.sevmasm` in `src/tools/sevm-urt/guest` wraps each of them as a function, for example `.io_write`, and adds helpers such as `.print_line`.

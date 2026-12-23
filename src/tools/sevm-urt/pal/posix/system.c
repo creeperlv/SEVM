@@ -18,6 +18,16 @@ int pal_init(void)
     return sigaction(SIGPIPE, &a, NULL);
 }
 
+int pal_init_shared(int net)
+{
+    struct sigaction a;
+    (void)net;
+    /* A guest must not end the process by writing to a closed pipe. Handlers of the host stay. */
+    if (sigaction(SIGPIPE, NULL, &a) < 0)
+        return OS_ERROR();
+    return (a.sa_flags & SA_SIGINFO) || a.sa_handler != SIG_DFL ? 0 : pal_init();
+}
+
 void pal_restore(void)
 {
 }

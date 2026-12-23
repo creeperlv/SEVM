@@ -4,10 +4,10 @@
 #include <stdlib.h>
 
 /* A descriptor that is not a directory. */
-static pal_file* data_file(urt_call* c)
+static urt_file* data_file(urt_call* c)
 {
-    pal_file* f = urt_file_of(c, c->a[0]);
-    if (f && pal_file_kind(f) == PAL_DIR) {
+    urt_file* f = urt_file_get(c, c->a[0]);
+    if (f && urt_file_is_dir(f)) {
         c->err = -U_EISDIR;
         return NULL;
     }
@@ -16,28 +16,18 @@ static pal_file* data_file(urt_call* c)
 
 static int64_t transfer(urt_call* c, int write, int positioned)
 {
-    pal_file* f = data_file(c);
-    const void* in = NULL;
-    void* out = NULL;
+    urt_file* f = data_file(c);
+    void* p;
     size_t n = c->a[2] > 0x7FFFF000u ? 0x7FFFF000u : (size_t)c->a[2];
-    int64_t offset = positioned ? (int64_t)c->a[3] : 0, r;
+    int64_t offset = positioned ? (int64_t)c->a[3] : 0;
     if (!f)
         return c->err;
-    if (write)
-        in = urt_in(c, c->a[1], c->a[2]);
-    else
-        out = urt_out(c, c->a[1], c->a[2]);
-    if (!in && !out)
+    p = write ? (void*)(uintptr_t)urt_in(c, c->a[1], c->a[2]) : urt_out(c, c->a[1], c->a[2]);
+    if (!p)
         return c->err;
     if (offset < 0)
         return -U_EINVAL;
-    urt_block(c);
-    if (write)
-        r = positioned ? pal_pwrite(f, in, n, offset) : pal_write(f, in, n);
-    else
-        r = positioned ? pal_pread(f, out, n, offset) : pal_read(f, out, n);
-    urt_unblock(c);
-    return r;
+    return urt_transfer(c, f, write, positioned, p, n, offset);
 }
 
 static int64_t sys_read(urt_call* c) { return transfer(c, 0, 0); }
@@ -47,42 +37,36 @@ static int64_t sys_pwrite(urt_call* c) { return transfer(c, 1, 1); }
 
 static int64_t sys_lseek(urt_call* c)
 {
-    pal_file* f = data_file(c);
+    urt_file* f = data_file(c);
     if (!f)
         return c->err;
     if (c->a[2] > 2)
         return -U_EINVAL;
-    return pal_seek(f, (int64_t)c->a[1], (int)c->a[2]);
+    return urt_seek(c, f, (int64_t)c->a[1], (int)c->a[2]);
 }
 
-static int64_t sys_close(urt_call* c) { return urt_file_close(c->u, c->a[0]); }
+static int64_t sys_close(urt_call* c) { return urt_host_result(c, urt_file_close(c->u, c->a[0])); }
 static int64_t sys_dup(urt_call* c) { return urt_file_dup(c->u, c->a[0]); }
 static int64_t sys_dup2(urt_call* c) { return urt_file_dup2(c->u, c->a[0], c->a[1]); }
 
 static int64_t sys_fsync(urt_call* c)
 {
-    pal_file* f = data_file(c);
-    int r;
-    if (!f)
-        return c->err;
-    urt_block(c);
-    r = pal_sync(f);
-    urt_unblock(c);
-    return r;
+    urt_file* f = data_file(c);
+    return f ? urt_sync(c, f) : c->err;
 }
 
 static int64_t sys_ftruncate(urt_call* c)
 {
-    pal_file* f = data_file(c);
+    urt_file* f = data_file(c);
     if (!f)
         return c->err;
-    return (int64_t)c->a[1] < 0 ? -U_EINVAL : pal_truncate(f, (int64_t)c->a[1]);
+    return (int64_t)c->a[1] < 0 ? -U_EINVAL : urt_truncate(c, f, (int64_t)c->a[1]);
 }
 
 static int64_t sys_isatty(urt_call* c)
 {
-    pal_file* f = urt_file_of(c, c->a[0]);
-    return f ? pal_isatty(f) : c->err;
+    urt_file* f = urt_file_get(c, c->a[0]);
+    return f ? urt_isatty(c, f) : c->err;
 }
 
 static int64_t sys_pipe(urt_call* c)
@@ -93,6 +77,8 @@ static int64_t sys_pipe(urt_call* c)
     int e;
     if (!out)
         return c->err;
+    if (c->u->embedded && !(c->u->features & SEVMBCL_PROCESS))
+        return -U_ENOSYS;
     e = pal_pipe(&r, &w);
     if (e < 0)
         return e;
@@ -114,7 +100,7 @@ static int64_t sys_pipe(urt_call* c)
 static int64_t sys_poll(urt_call* c)
 {
     uint64_t count = c->a[1], i;
-    int invalid = 0, r;
+    int invalid = 0, ready = 0, r;
     uint8_t* guest;
     pal_pollfd* fds;
     urt_file** files;
@@ -133,7 +119,10 @@ static int64_t sys_poll(urt_call* c)
         if (fd < 0)
             continue;
         files[i] = urt_file_ref(c->u, (uint64_t)fd);
-        if (files[i] && pal_file_kind(files[i]->pal) != PAL_DIR)
+        if (files[i] && files[i]->custom.ops) { /* always ready, like files */
+            fds[i].revents = fds[i].events;
+            ready += fds[i].events != 0;
+        } else if (files[i] && !urt_file_is_dir(files[i]))
             fds[i].file = files[i]->pal;
         else {
             fds[i].revents = U_POLLNVAL;
@@ -141,7 +130,7 @@ static int64_t sys_poll(urt_call* c)
         }
     }
     urt_block(c);
-    r = pal_poll(fds, (size_t)count, invalid ? 0 : (int64_t)c->a[2]);
+    r = pal_poll(fds, (size_t)count, invalid || ready ? 0 : (int64_t)c->a[2]);
     urt_unblock(c);
     for (i = 0; i < count; i++) {
         if (r >= 0)
@@ -149,13 +138,13 @@ static int64_t sys_poll(urt_call* c)
         if (files[i])
             urt_file_unref(c->u, files[i]);
     }
-    return r < 0 ? r : r + invalid;
+    return r < 0 ? r : r + invalid + ready;
 }
 
 static int64_t sys_set_nonblock(urt_call* c)
 {
-    pal_file* f = data_file(c);
-    return f ? pal_set_nonblock(f, c->a[1] != 0) : c->err;
+    urt_file* f = data_file(c);
+    return !f ? c->err : f->pal ? pal_set_nonblock(f->pal, c->a[1] != 0) : 0;
 }
 
 const urt_syscall urt_io_calls[] = {

@@ -1,6 +1,6 @@
 # SEVM Status
 
-**Last updated:** 2026-12-22 · **Current phase:** 8, JavaScript · **Next task:** none planned
+**Last updated:** 2026-12-24 · **Current phase:** 6, .NET BCL · **Next task:** BCL-02
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
@@ -21,7 +21,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 7 Garbage collector, first as a guest module | Done | 7 / 7 |
 | 9 Native collector, before Phase 8 | Done | 9 / 9 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Done | 14 / 14 |
-| 6 URT with .NET Standard BCL | Not planned in this stage | – |
+| 6 .NET BCL as a library for every host | In progress | 1 / 6, then BCL-10 to BCL-18 |
 
 ## Tasks of the current phase
 
@@ -29,6 +29,8 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 | Task | State | Notes |
 | :--- | :--- | :--- |
+| BCL-01 | done | `sevmbcl` with file systems for directories and memory, and tests with a C host |
+| BCL-02 to BCL-06 | todo | |
 | JS-01 | done | `sevmciltc`: function pointers, `[SevmTagged]`, `[SevmReinterpret]`, exports without a check for the initialisation |
 | JS-02 | done | `jsrt` in C#: values, strings, exact conversion of numbers to text and back |
 | JS-03 | done | Objects, functions, operators |
@@ -45,7 +47,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 ## Next steps
 
-All planned phases are finished. Phase 6, the URT with a .NET Standard BCL, needs a plan from the owner first.
+BCL-02 to BCL-06. After them, BCL-10 to BCL-18 bring the language features that collections, tasks and the rest of .NET need.
 
 Not done since Phase 8 began: basic tests on Linux arm64 and macOS arm64.
 

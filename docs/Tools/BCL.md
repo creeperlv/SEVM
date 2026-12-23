@@ -1,0 +1,93 @@
+# SEVM.Bcl
+
+The .NET class library for guest programs, in two parts that belong together:
+
+| Part | Where | Content |
+| :--- | :--- | :--- |
+| **Guest library** `Sevm.Net.Standard` | In the `.sevm` file of the program | `System.IO`, `System.Console`, `System.Environment` and so on, in C#. `SevmCore` has the types that need nothing from the host |
+| **Native library** `sevmbcl` | In the host | The syscalls that the guest library needs. `sevm-urt` contains it, and any other program can load it: from C with [sevm_bcl.h](../../src/tools/sevm-urt/include/sevm_bcl.h), from C++ with `sevm_bcl.hpp`, and from .NET with the package `Sevm.Bcl` |
+
+The native library offers the syscalls of [URT-SYSCALLS.md](URT-SYSCALLS.md) under the same numbers. So one `.sevm` file runs in `sevm-urt`, in a C program and in a C# program. This includes programs that use `Sevm.Net.Standard.Posix`, assembly programs with `std.sevmasm`, and JavaScript programs for `sevm-urt`, as long as they need only the syscalls in the table [below](#syscalls).
+
+**All files come from the host.** A program that is embedded sees no file, no variable and no stream of the host process unless the host gives it to the program.
+
+# Use
+
+```c
+SEVMBcl_FileSystem *files, *temporary;
+SEVMBcl_NewDirectoryFileSystem("/home/me/.app/vm/instance", 0, &files);
+SEVMBcl_NewMemoryFileSystem(16 << 20, &temporary);
+
+SEVMBcl_Mount mounts[] = { { "/", files }, { "/tmp", temporary } };
+SEVMBcl_Config config = { sizeof config };
+config.flags = SEVMBCL_INHERIT_STDIO;
+config.mounts = mounts;
+config.mount_count = 2;
+
+SEVMBcl* bcl;
+SEVMBcl_Attach(vm, &config, &bcl); /* before any CPU runs */
+/* load modules, run the program */
+SEVM_DestroyVM(vm);
+SEVMBcl_Free(bcl);
+SEVMBcl_FreeFileSystem(files);
+SEVMBcl_FreeFileSystem(temporary);
+```
+
+The guest opens `/test`, and the file is `/home/me/.app/vm/instance/test`.
+
+`SEVMBcl_Config` also has the arguments of the program, its environment variables, its first directory, and files for the descriptors 0 to 2. The variables belong to the program: changes do not reach the process, and it does not see those of the process. The same holds for the current directory.
+
+# File systems
+
+A file system is a table of functions, `SEVMBcl_FileSystem`. Opening a file gives another table, `SEVMBcl_FileOps`, for reading, writing and so on. The host can implement both. That allows, for example:
+
+- **Other paths:** a table that changes the path and calls another file system.
+- **Changed content**, such as compression or encryption: a table whose files read and write through another file.
+- **No files at all:** content from memory, an archive, a database or a network.
+
+Rules for the functions:
+
+- They return a value ≥ 0, or an error as a negative number, such as `-SEVMBCL_ENOENT`. `SEVMBCL_FATAL` stops the program with a trap; it is for bugs of the host.
+- Paths are UTF-8, absolute and clean: the library has added the current directory and resolved `.`, `..` and double separators. `..` ends at the root. `/` is the root of this file system, wherever it is mounted.
+- Functions may be `NULL`. Then the guest gets `ENOSYS`, or a result that the header describes: files without `pread` and `pwrite` use `seek`, `read` and `write`, and `access` is decided with `stat`.
+- The library checks the results. A `read` that claims more bytes than there was space gives `EIO`.
+- Functions run on the thread of the CPU that made the syscall. While they run, other CPUs of the VM go on. They must not use this CPU. If a VM has several CPUs, or several VMs share a file system, functions run at the same time.
+
+**Mounts.** Each file system has a path, and the longest match wins. A directory lists the mounts in it. A file cannot be renamed from one file system to another (`EXDEV`), and a mount cannot be removed or renamed (`EBUSY`). Without a mount for `/`, paths outside of the mounts do not exist.
+
+## Built-in file systems
+
+**`SEVMBcl_NewDirectoryFileSystem`**: the files below a directory of the host. The guest cannot leave it:
+
+- Symbolic links are followed by the library and not by the system. Their targets are paths of the guest: a link to `/etc` leads to `etc` in the directory, and `..` ends at the directory. The guest cannot create symbolic links.
+- Only regular files and directories can be opened, no devices, pipes or sockets.
+- On Windows, names with one of `\ : * ? " < > |`, names that end with a dot or space, and device names such as `NUL` or `COM1` give `EINVAL`.
+- `SEVMBCL_READ_ONLY` refuses all changes with `EROFS`.
+- Programs of the host are trusted. If one replaces directories by links while the guest runs, or creates hard links to other files, this protection does not hold. Neither does it limit how much the guest writes.
+
+**`SEVMBcl_NewMemoryFileSystem`**: files that exist only in memory, with a limit in bytes for contents, names and the bookkeeping of each file. Files stay when the program ends, so another VM can use the same file system. It has no links.
+
+`SEVMBcl_ReadFile` and `SEVMBcl_WriteFile` let the host prepare files and look at results, with every file system.
+
+# Syscalls
+
+| Namespace | In an embedded VM |
+| :--- | :--- |
+| `core`, `time`, `info`, `atomic` | All. `core.exit` halts the CPU, and the host reads its exit code |
+| `io` | All. `pipe` needs `SEVMBCL_PROCESS`. `poll` reports files of the host as ready |
+| `fs` | All, answered by the file systems. `chown` gives `ENOSYS`, `realpath` the clean path |
+| `process` | `getpid`, the variables and the current directory. The rest needs `SEVMBCL_PROCESS` |
+| `net` | With `SEVMBCL_NET` |
+| `thread`, `ffi` | Not offered, only by `sevm-urt` |
+
+Syscalls that are not offered do not exist: they trap, and `[SevmSyscallExists]` gives `false`.
+
+`SEVMBCL_NET` and `SEVMBCL_PROCESS` give the guest the rights of the host process. A program that the guest starts sees the real files of the system. On POSIX systems, `SEVMBcl_Attach` with any flag makes the process ignore `SIGPIPE`, unless it already handles it, because otherwise a guest could end the process by writing to a closed pipe.
+
+# sevm-urt
+
+```text
+sevm-urt --root <dir> --mount /data=<dir> --memory /tmp program.sevm
+```
+
+With one of these options, the program sees only these places, and `process.spawn` and `process.kill` give `EPERM`. `--allow-ffi` cannot be combined with them. The program can still use the network.
