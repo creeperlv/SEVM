@@ -108,4 +108,14 @@ public readonly unsafe ref struct SevmCall
 
     /// <summary>Ends the guest once this function returns. The result is its exit code.</summary>
     public void Halt() => *status = SevmStatus.Halted;
+
+    /// <summary>
+    /// Ends the whole program with this exit code, also from a thread of the guest: like <see cref="Halt"/>, but it removes
+    /// all threads that the guest started and ends the call of the host.
+    /// </summary>
+    public void EndProgram(long exitCode)
+    {
+        Return(exitCode);
+        *status = Cpu.EndThreads(exitCode);
+    }
 }

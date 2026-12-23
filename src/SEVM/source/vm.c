@@ -190,6 +190,9 @@ void SEVM_DestroyVM(SEVM* vm)
     sevm_free(vm, vm->gc.roots);
     sevm_free(vm, vm->gc.handles);
 #endif
+#ifndef SEVM_NO_SCHEDULER
+    sevm_threads_destroy(vm);
+#endif
     c = vm->config;
     mutex = vm->mutex;
     if (mutex)

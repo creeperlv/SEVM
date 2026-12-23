@@ -53,6 +53,13 @@ internal sealed class CpuHandle : SafeHandleZeroOrMinusOneIsInvalid
         SetHandle(cpu);
     }
 
+    /// <summary>A CPU that the VM owns: a thread of the guest, during a callback.</summary>
+    public CpuHandle(IntPtr cpu) : base(false)
+    {
+        vm = null!; /* only for ReleaseHandle, which is not called */
+        SetHandle(cpu);
+    }
+
     /// <summary>Lets callbacks find the object for the native CPU.</summary>
     public unsafe void SetOwner(SevmCpu cpu)
     {

@@ -11,6 +11,7 @@ namespace Sevm;
 public sealed unsafe class SevmCpu : IDisposable
 {
     private readonly CpuHandle handle;
+    private readonly bool borrowed;
     internal Exception? Pending; /* of a host function; the failing call reports it */
     /* The same from native code that does not know the CPU: the files of Sevm.Bcl. They run on the thread of the call. */
     [ThreadStatic] internal static Exception? PendingOnThread;
@@ -22,14 +23,43 @@ public sealed unsafe class SevmCpu : IDisposable
         handle.SetOwner(this);
     }
 
+    /* A thread of the guest, which the VM made and will destroy. */
+    private SevmCpu(SevmVm vm, IntPtr cpu)
+    {
+        Vm = vm;
+        handle = new CpuHandle(cpu);
+        borrowed = true;
+    }
+
     public SevmVm Vm { get; }
 
     /// <summary>Destroys the CPU, its stack and its registers.</summary>
     public void Dispose() => handle.Dispose();
 
-    internal static SevmCpu FromNative(IntPtr cpu) =>
-        (SevmCpu?)GCHandle.FromIntPtr((IntPtr)NativeMethods.SEVM_GetUserData(cpu)).Target
-        ?? throw new InvalidOperationException("The CPU is gone.");
+    /* Call Return after the callback. */
+    internal static SevmCpu FromNative(IntPtr cpu, SevmVm vm)
+    {
+        var owner = (IntPtr)NativeMethods.SEVM_GetUserData(cpu);
+        return owner == IntPtr.Zero ? new SevmCpu(vm, cpu)
+            : (SevmCpu?)GCHandle.FromIntPtr(owner).Target ?? throw new InvalidOperationException("The CPU is gone.");
+    }
+
+    /// <summary>The VM can destroy a borrowed CPU at any time from now on.</summary>
+    internal void Return()
+    {
+        if (borrowed)
+            handle.Dispose();
+    }
+
+    /* The call that fails can be on another CPU than the host function: a thread ends the call that runs it. */
+    internal void Report(Exception e) => Pending = PendingOnThread = e;
+
+    /// <summary>
+    /// The number that the guest knows its thread by, after <see cref="SevmVm.EnableThreads"/>; 0 if it has none yet.
+    /// </summary>
+    public int ThreadId => NativeMethods.SEVM_GetThreadId(handle);
+
+    internal SevmStatus EndThreads(long exitCode) => NativeMethods.SEVM_EndThreads(handle, exitCode);
 
     /* ---- Calls ---- */
 

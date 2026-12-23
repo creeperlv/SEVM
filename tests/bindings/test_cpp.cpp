@@ -411,6 +411,49 @@ static void threads()
     CHECK_EQ(cpu.exit_code(), 3);
 }
 
+#ifndef SEVM_NO_SCHEDULER
+/* Two threads of the guest on this thread. */
+static void emulated_threads()
+{
+    Vm vm = new_vm();
+    std::vector<int> order;
+    CHECK_OK(vm.enable_threads());
+    CHECK_OK(vm.set_syscall(0x100, 3, [&order](CpuView cpu, std::int64_t n) -> Result<std::int64_t> {
+        CHECK((SEVM_GetThreadId(cpu.handle()) > 0) == (n < 3)); /* those of the host have asked for no number */
+        order.push_back(static_cast<int>(n));
+        if (n == 7)
+            throw std::runtime_error("seven");
+        return n * 10;
+    }));
+    Cpu cpu = vm.cpu().value();
+    Result<std::int64_t> r = cpu.call<std::int64_t>("two_threads");
+    CHECK_OK(r);
+    CHECK_EQ(*r, 30);
+    CHECK((order == std::vector<int>{1, 2, 1, 2, 1, 2}));
+
+    /* The loop of the host: two calls at the same time. */
+    Cpu second = vm.cpu().value();
+    Ptr f = vm.find("thread").value();
+    cpu.set_reg(0, std::int64_t{3});
+    second.set_reg(0, std::int64_t{4});
+    CHECK_OK(cpu.begin(f));
+    CHECK_OK(second.begin(f));
+    order.clear();
+    Result<Status> s = vm.run_threads(1);
+    CHECK_OK(s);
+    CHECK(*s == Status::Ok);
+    s = vm.run_threads();
+    CHECK_OK(s);
+    CHECK(*s == Status::Halted);
+    CHECK((order == std::vector<int>{3, 4, 3, 4, 3, 4}));
+    CHECK_EQ(second.reg<std::int64_t>(0), 40);
+
+    cpu.set_reg(0, std::int64_t{7});
+    CHECK_OK(cpu.begin(f));
+    CHECK_ERROR(vm.run_threads(), Status::Trap, "seven");
+}
+#endif
+
 int main(int argc, char** argv)
 {
     if (argc != 4)
@@ -435,5 +478,8 @@ int main(int argc, char** argv)
 #endif
     RUN(memory_limit);
     RUN(threads);
+#ifndef SEVM_NO_SCHEDULER
+    RUN(emulated_threads);
+#endif
     return TEST_RESULT();
 }

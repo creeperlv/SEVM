@@ -28,6 +28,8 @@ export .triple_twice
 export .make_text
 export .load_at
 export .exit_now
+export .two_threads
+export .thread
 entry .add
 data:
 constant int32 42
@@ -73,6 +75,44 @@ ret $0
 ; Passes two arguments to the function 0x0100:1 of the host.
 .call_syscall:
 syscall 2 $2 0x0100 0x0001
+ret $2
+
+; Starts two threads with the arguments 1 and 2, waits for both, and returns the sum of their results.
+.two_threads:
+set.int64 $21 16
+alloc $21 $21
+sym $0 .thread
+set.int64 $1 1
+set.int64 $2 0
+syscall 3 $18 0x0006 0x01
+sym $0 .thread
+set.int64 $1 2
+set.int64 $2 0
+syscall 3 $19 0x0006 0x01
+mov $18 $0
+mov $21 $1
+syscall 2 $2 0x0006 0x02
+load int64 $21 $22
+mov $19 $0
+mov $21 $1
+syscall 2 $2 0x0006 0x02
+load int64 $21 $23
+math2 add int64 $22 $23 $0
+ret $0
+
+; Sleeps for a millisecond, then calls 0x0100:3 with its argument three times, and returns the last result.
+.thread:
+mov $0 $16
+set.int64 $0 1000000
+syscall 1 $1 0x0005 0x03
+set.int64 $17 3
+set.int64 $18 1
+.repeat:
+mov $16 $0
+syscall 1 $2 0x0100 0x0003
+syscall 0 $1 0x0006 0x05
+math2 sub int64 $17 $18 $17
+jnz $17 .repeat
 ret $2
 
 ; Whether the host turned the garbage collector on.

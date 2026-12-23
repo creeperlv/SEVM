@@ -20,6 +20,18 @@ internal unsafe delegate int SignatureVerifier(IntPtr user, void* data, nuint da
 internal delegate IntPtr MutexCreate(IntPtr user);
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
 internal delegate void MutexAction(IntPtr user, IntPtr mutex);
+[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+internal delegate long ThreadClock(IntPtr user);
+[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+internal delegate void ThreadSleep(IntPtr user, long nanoseconds);
+
+/// <summary>SEVM_ThreadConfig.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeThreadConfig
+{
+    public uint StructSize, Slice, MaxThreads, Reserved;
+    public IntPtr User, Clock, Sleep;
+}
 
 /// <summary>Every function of sevm.h. A test compares them with the header.</summary>
 internal static unsafe class NativeMethods
@@ -41,6 +53,10 @@ internal static unsafe class NativeMethods
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_SetSyscall(VmHandle vm, ushort nsId, ushort fnId, IntPtr handler, void* user);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_RegisterNative(VmHandle vm, byte* library, byte* name, IntPtr handler, void* user);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_EnableGC(VmHandle vm);
+    [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_EnableThreads(VmHandle vm, NativeThreadConfig* config);
+    [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_RunThreads(VmHandle vm, ulong rounds);
+    [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern int SEVM_GetThreadId(CpuHandle cpu);
+    [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_EndThreads(CpuHandle cpu, long exitCode);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern ulong SEVM_GetGCInfo(VmHandle vm, uint what);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_AllocGCObject(CpuHandle cpu, ulong layout, nuint size, ulong* @out);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern uint SEVM_NewGCHandle(VmHandle vm, ulong ptr);

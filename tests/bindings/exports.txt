@@ -12,6 +12,8 @@ SEVM_CreateVM_CPU
 SEVM_DestroyVM
 SEVM_DestroyVM_CPU
 SEVM_EnableGC
+SEVM_EnableThreads
+SEVM_EndThreads
 SEVM_EnterBlocking
 SEVM_ExitBlocking
 SEVM_FindSymbol
@@ -53,6 +55,7 @@ SEVM_GetRegValue_uint32
 SEVM_GetRegValue_uint64
 SEVM_GetRegValue_uint8
 SEVM_GetStackTrace
+SEVM_GetThreadId
 SEVM_GetUserData
 SEVM_GetVM
 SEVM_GetVersion
@@ -67,6 +70,7 @@ SEVM_RegisterNative
 SEVM_RequestStop
 SEVM_ResetGCStack
 SEVM_Run
+SEVM_RunThreads
 SEVM_SetMemValue_double
 SEVM_SetMemValue_float
 SEVM_SetMemValue_int16

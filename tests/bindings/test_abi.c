@@ -23,6 +23,10 @@ typedef SEVM_Status (*type_SEVM_EnableGC)(SEVM*);
 typedef SEVM_Status (*type_SEVM_AllocGCObject)(SEVMCpu*, uint64_t, size_t, uint64_t*);
 typedef SEVM_Status (*type_SEVM_CollectGarbage)(SEVMCpu*);
 typedef SEVM_Status (*type_SEVM_ResetGCStack)(SEVMCpu*);
+typedef SEVM_Status (*type_SEVM_EnableThreads)(SEVM*, const SEVM_ThreadConfig*);
+typedef SEVM_Status (*type_SEVM_RunThreads)(SEVM*, uint64_t);
+typedef int32_t (*type_SEVM_GetThreadId)(const SEVMCpu*);
+typedef SEVM_Status (*type_SEVM_EndThreads)(SEVMCpu*, int64_t);
 typedef uint64_t (*type_SEVM_GetGCInfo)(SEVM*, uint32_t);
 typedef uint32_t (*type_SEVM_NewGCHandle)(SEVM*, uint64_t);
 typedef uint64_t (*type_SEVM_GetGCHandle)(SEVM*, uint32_t);
@@ -125,6 +129,10 @@ static void functions(void)
     { type_SEVM_AllocGCObject f = SEVM_AllocGCObject; CHECK(f != NULL); }
     { type_SEVM_CollectGarbage f = SEVM_CollectGarbage; CHECK(f != NULL); }
     { type_SEVM_ResetGCStack f = SEVM_ResetGCStack; CHECK(f != NULL); }
+    { type_SEVM_EnableThreads f = SEVM_EnableThreads; CHECK(f != NULL); }
+    { type_SEVM_RunThreads f = SEVM_RunThreads; CHECK(f != NULL); }
+    { type_SEVM_GetThreadId f = SEVM_GetThreadId; CHECK(f != NULL); }
+    { type_SEVM_EndThreads f = SEVM_EndThreads; CHECK(f != NULL); }
     { type_SEVM_GetGCInfo f = SEVM_GetGCInfo; CHECK(f != NULL); }
     { type_SEVM_NewGCHandle f = SEVM_NewGCHandle; CHECK(f != NULL); }
     { type_SEVM_GetGCHandle f = SEVM_GetGCHandle; CHECK(f != NULL); }
@@ -276,6 +284,12 @@ FIELD(memory_limit, 16 + 7 * P);
 FIELD(mutex_wait, 16 + 8 * P);
 FIELD(mutex_wake, 16 + 9 * P);
 SAME(config_size, sizeof(SEVM_Config) == 16 + 10 * P);
+SAME(threads_slice, offsetof(SEVM_ThreadConfig, slice) == 4);
+SAME(threads_max, offsetof(SEVM_ThreadConfig, max_threads) == 8);
+SAME(threads_user, offsetof(SEVM_ThreadConfig, user) == 16);
+SAME(threads_clock, offsetof(SEVM_ThreadConfig, clock) == 16 + P);
+SAME(threads_sleep, offsetof(SEVM_ThreadConfig, sleep) == 16 + 2 * P);
+SAME(threads_size, sizeof(SEVM_ThreadConfig) == 16 + 3 * P);
 SAME(status_size, sizeof(SEVM_Status) == 4);
 
 /* ---- Constants ---- */

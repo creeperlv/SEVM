@@ -57,6 +57,52 @@ public class ObjectTests
     }
 
     [Fact]
+    public void EmulatedThreads()
+    {
+        using SevmVm vm = NewVm();
+        var order = new List<(int Thread, long Value)>();
+        SevmCpu? seen = null;
+        vm.EnableThreads();
+        vm.SetSyscall(0x100, 3, c =>
+        {
+            long n = c.Argument<long>(0);
+            Assert.Same(vm, c.Cpu.Vm);
+            Assert.Equal(n, c.Cpu.GetRegister<long>(0));
+            order.Add((c.Cpu.ThreadId, n));
+            seen = c.Cpu;
+            if (n == 7 && order.Count == 4)
+                throw new FormatException("seven");
+            if (n == 8)
+                c.EndProgram(88);
+            else
+                c.Return(n * 10);
+        });
+        using SevmCpu cpu = vm.CreateCpu();
+        Assert.Equal(30, cpu.Call<long>("two_threads"));
+        Assert.Equal([1L, 2, 1, 2, 1, 2], order.Select(o => o.Value));
+        Assert.Equal(2, order.Select(o => o.Thread).Distinct().Count());
+        Assert.NotSame(cpu, seen);
+        Assert.Throws<ObjectDisposedException>(() => seen!.GetRegister<long>(0)); /* a CPU of the VM that is gone */
+
+        using SevmCpu second = vm.CreateCpu();
+        ulong thread = vm.FindSymbol("thread");
+        foreach (SevmCpu c in new[] { cpu, second })
+        {
+            c.SetRegister(0, 7L);
+            c.Begin(thread);
+        }
+        order.Clear();
+        Assert.Equal(SevmStatus.Ok, vm.RunThreads(1));
+        SevmException e = Fails(SevmStatus.Trap, "seven", () => vm.RunThreads());
+        Assert.IsType<FormatException>(e.InnerException);
+        Assert.Equal(4, order.Count);
+
+        using SevmCpu third = vm.CreateCpu();
+        third.Call(thread, 8L);
+        Assert.Equal(88, third.ExitCode);
+    }
+
+    [Fact]
     public void GarbageCollector()
     {
         using SevmVm vm = NewVm();

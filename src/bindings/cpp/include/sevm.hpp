@@ -7,6 +7,7 @@
 
 #include "sevm.h"
 
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -21,6 +22,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -929,6 +931,33 @@ public:
         if (s != SEVM_OK)
             return state_->error(s);
         return {};
+    }
+    /* Threads of the guest that take turns on the thread that calls the VM, which must be only one at a
+     * time from then on. Call it before any CPU runs. Cpu::call also runs them until the function
+     * returns. `slice`: instructions until the next one has its turn. 0: the defaults. */
+    Result<void> enable_threads(std::uint32_t slice = 0, std::uint32_t max_threads = 0)
+    {
+        SEVM_ThreadConfig c{};
+        c.struct_size = sizeof c;
+        c.slice = slice;
+        c.max_threads = max_threads;
+        c.clock = [](void*) -> std::int64_t {
+            return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        };
+        c.sleep = [](void*, std::int64_t ns) { std::this_thread::sleep_for(std::chrono::nanoseconds(ns)); };
+        SEVM_Status s = SEVM_EnableThreads(state_->vm, &c);
+        if (s != SEVM_OK)
+            return state_->error(s);
+        return {};
+    }
+    /* For hosts with a loop of their own: goes round all CPUs with an unfinished call, those of Cpu::begin
+     * too. 0 rounds: until all are finished. Ok: can continue. Halted: nothing is left. Yielded: all wait. */
+    Result<Status> run_threads(std::uint64_t rounds = 0)
+    {
+        SEVM_Status s = SEVM_RunThreads(state_->vm, rounds);
+        if (s != SEVM_OK && s != SEVM_HALTED && s != SEVM_YIELDED)
+            return state_->error(s);
+        return static_cast<Status>(s);
     }
     /* A handle keeps an object of the collector alive for the host, until free_handle. */
     Result<std::uint32_t> new_handle(Ptr object)

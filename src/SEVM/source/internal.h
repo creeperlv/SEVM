@@ -179,6 +179,42 @@ struct sevm_frame {
 
 typedef enum { SEVM_CPU_IDLE, SEVM_CPU_ACTIVE, SEVM_CPU_TRAPPED } sevm_cpu_state;
 
+#ifndef SEVM_NO_SCHEDULER
+/* Emulated threads, see sched.c. */
+typedef struct sevm_object sevm_object;
+typedef struct sevm_wait {
+    uint8_t kind;    /* 0: does not wait */
+    uint8_t granted; /* it is over */
+    uint32_t count;  /* of a recursive mutex that a condition gives back */
+    sevm_object *on, *mutex;
+    uint64_t since;
+    int64_t deadline;
+    int64_t result;
+    uint64_t out; /* join: where the result goes */
+} sevm_wait;
+
+typedef struct sevm_tls {
+    int32_t key;
+    uint64_t value;
+} sevm_tls;
+
+typedef struct sevm_threads {
+    int enabled;
+    SEVM_ThreadConfig config;
+    struct sevm_object_slot {
+        sevm_object* object;
+        uint32_t generation, next_free;
+    }* slots;
+    uint32_t slot_count, free_slot;
+    uint32_t count; /* threads of the guest that did not end */
+    uint64_t next_wait;
+    SEVMCpu* cursor; /* the next one in the current round */
+    uint32_t loops;  /* that are running, one inside of the other */
+    int ending;
+    int64_t end_code;
+} sevm_threads;
+#endif
+
 struct SEVMCpu {
     SEVM* vm;
     sevm_frame* host;
@@ -201,6 +237,14 @@ struct SEVMCpu {
     int parked;  /* waits for a collection, without raw pointers */
     int in_call; /* its frames are complete, and their registers can have references */
 #endif
+#ifndef SEVM_NO_SCHEDULER
+    uint64_t serial;     /* grows along the list of CPUs, never used again */
+    sevm_object* thread; /* NULL: a CPU of the host that never needed an id */
+    int guest_thread;    /* belongs to the scheduler */
+    sevm_wait wait;
+    sevm_tls* tls;
+    uint32_t tls_count;
+#endif
     SEVMCpu *prev, *next;
     char error[SEVM_ERROR_SIZE];
 };
@@ -217,7 +261,7 @@ struct SEVM {
     uint32_t epoch;             /* atomic read, written under the lock */
     sevm_block* retired;
     SEVMModule *modules, *modules_tail;
-    SEVMCpu* cpus;
+    SEVMCpu *cpus, *last_cpu;
     sevm_syscall* syscalls;
     uint32_t syscall_capacity, syscall_used;
     sevm_native* natives;
@@ -232,6 +276,10 @@ struct SEVM {
     int64_t stop_code;
 #ifndef SEVM_NO_GC
     sevm_gc gc;
+#endif
+#ifndef SEVM_NO_SCHEDULER
+    sevm_threads threads;
+    uint64_t next_serial;
 #endif
     char error[SEVM_ERROR_SIZE];
 };
@@ -296,5 +344,18 @@ SEVM_Status sevm_push_frame(SEVMCpu* cpu, SEVMModule* module, uint32_t pc, const
                             uint32_t arg_count, uint8_t ret_reg, uint8_t barrier);
 SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit);
 void sevm_unwind(SEVMCpu* cpu);
+SEVM_Status sevm_finish(SEVMCpu* cpu, uint64_t value); /* SEVM_HALTED */
+/* Runs the loop with the CPU marked as running. 0: no limit. */
+SEVM_Status sevm_run(SEVMCpu* cpu, uint64_t limit, int no_yield);
+
+#ifndef SEVM_NO_SCHEDULER
+/* sched.c */
+/* Runs a call that has begun, and the threads of the guest, until it ends. */
+SEVM_Status sevm_run_with_threads(SEVMCpu* cpu);
+int sevm_ready(SEVMCpu* cpu);           /* 0: it still waits */
+void sevm_stop_waiting(SEVMCpu* cpu);   /* the call is given up */
+void sevm_thread_gone(SEVMCpu* cpu);    /* before it leaves the list */
+void sevm_threads_destroy(SEVM* vm);    /* after all CPUs */
+#endif
 
 #endif

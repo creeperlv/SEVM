@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace Sevm;
 
@@ -35,8 +37,9 @@ public sealed unsafe class SevmVm : IDisposable
     private Action<SevmCpu, SevmStatus, string>? panicHandler;
     private Exception? pending; /* of the resolver or verifier; LoadModule reports it */
 
-    private sealed class HostFunctionSlot(SevmHostFunction function)
+    private sealed class HostFunctionSlot(SevmVm vm, SevmHostFunction function)
     {
+        public readonly SevmVm Vm = vm;
         public SevmHostFunction Function = function;
     }
 
@@ -47,6 +50,8 @@ public sealed unsafe class SevmVm : IDisposable
     private static readonly ReleaseModuleFunc releaseFunc = OnRelease;
     private static readonly SignatureVerifier verifierFunc = OnVerify;
     private static readonly FreeMemHandler freeFunc = OnFree;
+    private static readonly ThreadClock clockFunc = Clock;
+    private static readonly ThreadSleep sleepFunc = Sleep;
 
     /// <param name="config">The settings. Without them, everything has its default.</param>
     public SevmVm(SevmConfig config = default)
@@ -88,7 +93,7 @@ public sealed unsafe class SevmVm : IDisposable
             known.Function = function;
         else
         {
-            var slot = new HostFunctionSlot(function);
+            var slot = new HostFunctionSlot(this, function);
             Check(NativeMethods.SEVM_SetSyscall(handle, namespaceId, functionId,
                 Marshal.GetFunctionPointerForDelegate(hostFunc), (void*)handle.AddWeak(slot)));
             syscalls.Add(key, slot);
@@ -105,7 +110,7 @@ public sealed unsafe class SevmVm : IDisposable
             known.Function = function;
             return;
         }
-        var slot = new HostFunctionSlot(function);
+        var slot = new HostFunctionSlot(this, function);
         fixed (byte* l = Text.ToNative(library), n = Text.ToNative(name))
             Check(NativeMethods.SEVM_RegisterNative(handle, l, n, Marshal.GetFunctionPointerForDelegate(hostFunc), (void*)handle.AddWeak(slot)));
         natives.Add((library, name), slot);
@@ -116,19 +121,22 @@ public sealed unsafe class SevmVm : IDisposable
         SevmCpu? owner = null;
         try
         {
-            owner = SevmCpu.FromNative(cpu);
-            var status = SevmStatus.Ok;
             var slot = (HostFunctionSlot)GCHandle.FromIntPtr(user).Target!;
+            owner = SevmCpu.FromNative(cpu, slot.Vm);
+            var status = SevmStatus.Ok;
             slot.Function(new SevmCall(owner, ns, fn, args, count, ret, &status));
             return status;
         }
         catch (Exception e)
         {
-            if (owner != null)
-                owner.Pending = e;
+            owner?.Report(e);
             SevmStatus status = e is SevmException s ? s.Status : SevmStatus.Trap;
             fixed (byte* message = Text.ToNative(Describe(e)))
                 return NativeMethods.SEVM_Trap(cpu, status, message);
+        }
+        finally
+        {
+            owner?.Return();
         }
     }
 
@@ -160,13 +168,18 @@ public sealed unsafe class SevmVm : IDisposable
         SevmCpu? owner = null;
         try
         {
-            owner = SevmCpu.FromNative(cpu);
-            ((SevmVm)GCHandle.FromIntPtr(user).Target!).panicHandler?.Invoke(owner, status, Text.FromNative(message));
+            var vm = (SevmVm)GCHandle.FromIntPtr(user).Target!;
+            owner = SevmCpu.FromNative(cpu, vm);
+            vm.panicHandler?.Invoke(owner, status, Text.FromNative(message));
         }
         catch (Exception e)
         {
-            if (owner != null)
-                owner.Pending ??= e;
+            if (owner != null && owner.Pending == null)
+                owner.Report(e);
+        }
+        finally
+        {
+            owner?.Return();
         }
     }
 
@@ -304,6 +317,53 @@ public sealed unsafe class SevmVm : IDisposable
     /// was built without the collector.
     /// </summary>
     public void EnableGC() => Check(NativeMethods.SEVM_EnableGC(handle));
+
+    /// <summary>
+    /// Gives guests threads that take turns on the thread that calls the VM. Call it before any call into the guest. From
+    /// then on, only one thread at a time may use the VM, and <see cref="SevmCpu.Call(string, SevmValue[])"/> also runs
+    /// the threads of the guest until the function returns.
+    /// </summary>
+    /// <param name="slice">Instructions until the next thread has its turn; 0 for 1000.</param>
+    /// <param name="maxThreads">Threads of the guest that exist at the same time; 0 for 256.</param>
+    public void EnableThreads(uint slice = 0, uint maxThreads = 0)
+    {
+        var config = new NativeThreadConfig
+        {
+            StructSize = (uint)sizeof(NativeThreadConfig),
+            Slice = slice,
+            MaxThreads = maxThreads,
+            Clock = Marshal.GetFunctionPointerForDelegate(clockFunc),
+            Sleep = Marshal.GetFunctionPointerForDelegate(sleepFunc)
+        };
+        Check(NativeMethods.SEVM_EnableThreads(handle, &config));
+    }
+
+    /// <summary>
+    /// For hosts with a loop of their own: goes round all CPUs with an unfinished call, those of
+    /// <see cref="SevmCpu.Begin"/> too, and gives each a turn.
+    /// </summary>
+    /// <param name="rounds">0: until all are finished.</param>
+    /// <returns>Ok: can continue. Halted: nothing is left to run. Yielded: every CPU waits.</returns>
+    /// <exception cref="SevmException">A CPU failed.</exception>
+    public SevmStatus RunThreads(ulong rounds = 0)
+    {
+        SevmCpu.PendingOnThread = null;
+        SevmStatus status = NativeMethods.SEVM_RunThreads(handle, rounds);
+        Exception? inner = SevmCpu.PendingOnThread;
+        SevmCpu.PendingOnThread = null;
+        GC.KeepAlive(this);
+        if (status is not (SevmStatus.Ok or SevmStatus.Halted or SevmStatus.Yielded))
+            Check(status, inner);
+        return status;
+    }
+
+    private static long Clock(IntPtr user)
+    {
+        long ticks = Stopwatch.GetTimestamp(), seconds = Math.DivRem(ticks, Stopwatch.Frequency, out long rest);
+        return seconds * 1000000000 + rest * 1000000000 / Stopwatch.Frequency;
+    }
+
+    private static void Sleep(IntPtr user, long nanoseconds) => Thread.Sleep((int)(nanoseconds / 1000000));
 
     /// <summary>Keeps an object of the garbage collector alive for the host, until <see cref="FreeHandle"/>.</summary>
     public uint NewHandle(ulong pointer)

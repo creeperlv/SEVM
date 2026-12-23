@@ -177,6 +177,7 @@ The authoritative declarations are in [sevm.h](../src/SEVM/include/sevm.h). Hand
 | Memory | `SEVM_AllocMem`, `SEVM_ReAllocMem`, `SEVM_FreeMem`, `SEVM_GetMemSize`, `SEVM_MemMap`, `SEVM_GetMemSlotCount`, `SEVM_GetMemNextSlotID` |
 | Memory access | `SEVM_GetMemValuePtr` (read only), `SEVM_GetMemValuePtrMut`, `SEVM_GetMemValuePtrWrite` (copy out), `SEVM_WriteMemValuePtr` (copy in), `SEVM_GetMemValue_<T>`, `SEVM_SetMemValue_<T>` |
 | [Garbage collector](Tools/GarbageCollector.md#hosts), can be left out of the build | `SEVM_EnableGC`, `SEVM_AllocGCObject`, `SEVM_CollectGarbage`, `SEVM_ResetGCStack`, `SEVM_NewGCHandle`, `SEVM_GetGCHandle`, `SEVM_FreeGCHandle`, `SEVM_GetGCInfo` |
+| [Emulated threads](#emulated-threads), can be left out of the build | `SEVM_EnableThreads`, `SEVM_RunThreads`, `SEVM_GetThreadId`, `SEVM_EndThreads` |
 | Concurrency | `SEVM_PinMem`, `SEVM_UnpinMem`, `SEVM_EnterBlocking`, `SEVM_ExitBlocking` |
 
 ### ABI
@@ -201,6 +202,38 @@ SEVM_DestroyVM_CPU(cpu);
 ### Threads
 
 With the mutex hooks set, different CPUs of one VM can run on different threads. One CPU must never be used by two threads at once. Memory released by one CPU is kept until no other CPU can still be using it. Host functions that block must pin the guest memory they use and call `SEVM_EnterBlocking`. The garbage collector stops all other CPUs, see [Stopping threads](Tools/GarbageCollector.md#threads). Data races between guest threads give unspecified values, but never corrupt the host.
+
+### Emulated threads
+
+A host without threads of its own, or that does not want them, can let the VM emulate them: `SEVM_EnableThreads(vm, &config)` before any CPU runs. All CPUs then take turns on the one thread of the host that calls the VM. Each runs a *slice* of instructions, 1000 by default, and then the next one in the list goes on. The guest is not asked, so a loop without end does not stop the others.
+
+```c
+SEVM_ThreadConfig config = { sizeof config };
+config.clock = nanoseconds; /* optional, for sleeping and waiting with a limit */
+config.sleep = sleep_for;   /* optional, called when every thread waits */
+SEVM_EnableThreads(vm, &config);
+```
+
+Guests get the syscalls `0x0006` (threads, locks, thread-local values), `0x0007` (atomic operations) and, if there is a clock, `0x0005:0x03` (`nanosleep`), with the numbers and results of [`sevm-urt`](Tools/URT-SYSCALLS.md#0x0006-thread). A compiled program runs with both. The VM itself uses no function of the operating system.
+
+There are two ways to run the threads:
+
+| Function | Runs | Returns |
+| :--- | :--- | :--- |
+| `SEVM_Call`, `SEVM_CallPtr` | This CPU and the threads that the guest started. CPUs of other calls of the host wait | When the called function returns. Threads that are left stop where they are, and go on with the next call |
+| `SEVM_RunThreads(vm, rounds)` | All CPUs with an unfinished call, also those that the host began with `SEVM_BeginCall` | After this number of rounds, or with 0 when all are finished. For hosts with a loop of their own, such as a game |
+
+`SEVM_RunThreads` returns `SEVM_OK` if there is more to run, `SEVM_YIELDED` if every CPU waits, for a time, a lock or because its host function yielded, and `SEVM_HALTED` if nothing is left. `SEVM_Step` and `SEVM_Run` still run one CPU alone. They return `SEVM_YIELDED` while it waits.
+
+- **Order:** it depends only on the program, the slice and the clock. Without waiting for a time, two runs are the same. A lock goes to the thread that has waited longest.
+- **Errors:** a trap in any thread ends the call, with `thread 3: ` in front of the message, and removes the threads of the guest. If every thread waits for another one, the call ends with the trap `deadlock`. With threads of the system, such a program would hang.
+- **The end of a program:** `HALT` ends only its own thread. A host function that ends the whole program, such as `core.exit`, returns `SEVM_EndThreads(cpu, code)`.
+- **Host functions** hold up all threads until they return. One that must wait should return `SEVM_YIELDED`, in calls that `SEVM_RunThreads` drives. The CPU of a guest thread belongs to the VM: `SEVM_GetUserData` gives `NULL`, and it is gone when the thread ends.
+- **`SEVM_CallNested`:** guest code that a host function calls runs without turns. It can sleep and take free locks. Waiting for another thread in there is a trap.
+- **One thread of the host at a time** may use the VM. For work on several processors, use the mutex hooks instead.
+- **Limits:** 256 threads (`max_threads`), 16 MiB of stack for each, 65536 locks and other objects.
+
+The CMake option `SEVM_SCHEDULER=OFF`, which defines `SEVM_NO_SCHEDULER`, leaves the scheduler out. `SEVM_EnableThreads` then fails with `SEVM_ERR_INVALID_ARGUMENT`.
 
 # Tools
 

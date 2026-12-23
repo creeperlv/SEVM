@@ -1,5 +1,8 @@
 find_package(Threads REQUIRED)
 set(SEVM_VECTORS ${CMAKE_SOURCE_DIR}/tests/vectors)
+if(NOT SEVM_SCHEDULER) # leaves out the tests that need it
+  add_compile_definitions(SEVM_NO_SCHEDULER)
+endif()
 
 function(sevm_c_test name)
   add_executable(${name} ${ARGN})

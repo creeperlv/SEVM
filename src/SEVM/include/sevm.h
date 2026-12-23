@@ -279,6 +279,39 @@ SEVM_API int64_t SEVM_GetExitCode(const SEVMCpu* cpu);
 /* Writes a NUL-terminated text and returns the full length without the NUL. */
 SEVM_API size_t SEVM_GetStackTrace(const SEVMCpu* cpu, char* buffer, size_t capacity);
 
+/* ---- Threads without threads of the system ------------------------------ */
+
+/* The VM can run many guest threads on the one host thread that calls it. Each is a CPU, and they
+ * take turns. See "Emulated threads" in docs/DESIGN.md. Zero means default. */
+typedef struct SEVM_ThreadConfig {
+    uint32_t struct_size;
+    uint32_t slice;       /* instructions until the next CPU has its turn; default 1000 */
+    uint32_t max_threads; /* that exist at the same time, besides those of the host; default 256 */
+    uint32_t reserved;
+    void* user;
+    /* Nanoseconds of a clock that never goes back. Without it, guests cannot sleep or wait for a time. */
+    int64_t (*clock)(void* user);
+    /* Called when every thread waits. It may return early. Without it, waiting uses time of the processor. */
+    void (*sleep)(void* user, int64_t nanoseconds);
+} SEVM_ThreadConfig;
+
+/* Gives guests the syscalls for threads (0x0006) and atomic operations (0x0007), and with a clock
+ * nanosleep (0x0005:0x03), as docs/Tools/URT-SYSCALLS.md describes them. `config` may be NULL. Call
+ * before any CPU runs. From then on, only one host thread at a time may use the VM, and SEVM_Call and
+ * SEVM_CallPtr also run the threads of the guest until the called function returns.
+ * Fails with SEVM_ERR_INVALID_ARGUMENT if the library was built without it (SEVM_NO_SCHEDULER). */
+SEVM_API SEVM_Status SEVM_EnableThreads(SEVM* vm, const SEVM_ThreadConfig* config);
+/* Goes round all CPUs with an unfinished call, those of SEVM_BeginCall too, and runs one slice of each.
+ * 0 rounds: until all are finished. SEVM_OK: can continue. SEVM_HALTED: nothing is left to run.
+ * SEVM_YIELDED: every CPU waits. Any other status: a CPU trapped, see SEVM_GetLastError. */
+SEVM_API SEVM_Status SEVM_RunThreads(SEVM* vm, uint64_t rounds);
+/* The number that the guest knows this thread by; 0 if it has none yet. */
+SEVM_API int32_t SEVM_GetThreadId(const SEVMCpu* cpu);
+/* Only from inside a SEVM_HostFunc, for functions that end the whole program: removes all threads that
+ * the guest started, and ends the call of the host with this code. Returns SEVM_HALTED, which the
+ * handler must return too. */
+SEVM_API SEVM_Status SEVM_EndThreads(SEVMCpu* cpu, int64_t exit_code);
+
 /* ---- Registers --------------------------------------------------------- */
 
 /* These use the current frame: the caller's inside a handler, the trapping one

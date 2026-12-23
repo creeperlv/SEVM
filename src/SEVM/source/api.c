@@ -29,10 +29,15 @@ SEVM_Status SEVM_PrepareCallEx(SEVM* vm, uint32_t stack_size, SEVMCpu** out)
     cpu->frame = cpu->host;
     cpu->stack_size = stack_size;
     sevm_lock(vm);
-    cpu->next = vm->cpus;
-    if (vm->cpus)
-        vm->cpus->prev = cpu;
-    vm->cpus = cpu;
+    cpu->prev = vm->last_cpu;
+    if (vm->last_cpu)
+        vm->last_cpu->next = cpu;
+    else
+        vm->cpus = cpu;
+    vm->last_cpu = cpu;
+#ifndef SEVM_NO_SCHEDULER
+    cpu->serial = ++vm->next_serial;
+#endif
     sevm_unlock(vm);
     *out = cpu;
     return SEVM_OK;
@@ -55,6 +60,9 @@ void SEVM_DestroyVM_CPU(SEVMCpu* cpu)
     if (!cpu)
         return;
     vm = cpu->vm;
+#ifndef SEVM_NO_SCHEDULER
+    sevm_thread_gone(cpu);
+#endif
     sevm_lock(vm);
     if (cpu->prev)
         cpu->prev->next = cpu->next;
@@ -62,6 +70,8 @@ void SEVM_DestroyVM_CPU(SEVMCpu* cpu)
         vm->cpus = cpu->next;
     if (cpu->next)
         cpu->next->prev = cpu->prev;
+    else
+        vm->last_cpu = cpu->prev;
     sevm_unlock(vm);
 #ifndef SEVM_NO_GC
     if (cpu->gc_stack)

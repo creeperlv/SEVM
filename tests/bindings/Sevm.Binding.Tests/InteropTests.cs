@@ -18,7 +18,7 @@ public class InteropTests
         ["Byte"] = ["uint8_t"], ["UInt16"] = ["uint16_t"], ["UInt32"] = ["uint32_t"], ["UInt64"] = ["uint64_t"],
         ["Single"] = ["float"], ["Double"] = ["double"], ["UIntPtr"] = ["size_t"], ["SevmStatus"] = ["SEVM_Status"],
         ["Byte*"] = ["char*", "uint8_t*"], ["UInt64*"] = ["uint64_t*"], ["Void*"] = ["void*"], ["Void**"] = ["void**"],
-        ["SevmConfig*"] = ["SEVM_Config*"], ["VmHandle"] = ["SEVM*"], ["CpuHandle"] = ["SEVMCpu*"],
+        ["SevmConfig*"] = ["SEVM_Config*"], ["NativeThreadConfig*"] = ["SEVM_ThreadConfig*"], ["VmHandle"] = ["SEVM*"], ["CpuHandle"] = ["SEVMCpu*"],
         ["IntPtr*"] = ["SEVM**", "SEVMCpu**", "SEVMModule**", "SEVMPin**"],
         ["IntPtr"] = ["SEVM*", "SEVMCpu*", "SEVMModule*", "SEVMPin*", "SEVM_HostFunc", "SEVM_PanicHandler", "SEVM_FreeMemHandler",
             "SEVM_ModuleResolver", "SEVM_SignatureVerifier"]
@@ -93,6 +93,17 @@ public class InteropTests
             Assert.Equal(i is >= 3 and not 7, ((IntPtr*)((byte*)&c + 16))[i] != IntPtr.Zero);
         c.MultiThreaded = false;
         Assert.False(c.MultiThreaded);
+    }
+
+    [Fact]
+    public unsafe void ThreadConfigHasTheNativeLayout()
+    {
+        NativeThreadConfig c = default;
+        Assert.Equal(16 + 3 * sizeof(IntPtr), sizeof(NativeThreadConfig));
+        Assert.Equal(4, (byte*)&c.Slice - (byte*)&c);
+        Assert.Equal(8, (byte*)&c.MaxThreads - (byte*)&c);
+        Assert.Equal(16 + sizeof(IntPtr), (byte*)&c.Clock - (byte*)&c);
+        Assert.Equal(16 + 2 * sizeof(IntPtr), (byte*)&c.Sleep - (byte*)&c);
     }
 
     [Fact]

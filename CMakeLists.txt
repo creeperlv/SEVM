@@ -7,6 +7,7 @@ option(SEVM_BUILD_URT "Build sevm-urt" ${PROJECT_IS_TOP_LEVEL})
 option(SEVM_BUILD_BCL "Build SEVM.Bcl, which gives .NET programs files and more in any host" ON)
 option(SEVM_URT_FFI "Build sevm-urt with FFI support (needs libffi)" ON)
 option(SEVM_GC "Build the VM with its garbage collector, which hosts can turn on" ON)
+option(SEVM_SCHEDULER "Build the VM with emulated threads, which hosts can turn on" ON)
 option(SEVM_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(SEVM_SANITIZE_THREAD "Build with ThreadSanitizer" OFF)
 option(SEVM_FUZZ "Build the libFuzzer targets (Clang)" OFF)
@@ -56,6 +57,7 @@ set(SEVM_SOURCES
   src/SEVM/source/ops_math.c
   src/SEVM/source/interp.c
   src/SEVM/source/gc.c
+  src/SEVM/source/sched.c
   src/SEVM/source/api.c)
 
 add_library(sevm_static STATIC ${SEVM_SOURCES})
@@ -68,6 +70,9 @@ foreach(lib sevm_static sevm)
   target_include_directories(${lib} PUBLIC src/SEVM/include)
   if(NOT SEVM_GC)
     target_compile_definitions(${lib} PRIVATE SEVM_NO_GC)
+  endif()
+  if(NOT SEVM_SCHEDULER)
+    target_compile_definitions(${lib} PRIVATE SEVM_NO_SCHEDULER)
   endif()
   target_link_libraries(${lib} PRIVATE $<BUILD_INTERFACE:sevm_options>)
   if(NOT MSVC)

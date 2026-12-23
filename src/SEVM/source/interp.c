@@ -57,7 +57,7 @@ void sevm_unwind(SEVMCpu* cpu)
     cpu->state = SEVM_CPU_IDLE;
 }
 
-static SEVM_Status finish(SEVMCpu* cpu, uint64_t value)
+SEVM_Status sevm_finish(SEVMCpu* cpu, uint64_t value)
 {
     sevm_unwind(cpu);
     cpu->host->r[0] = value;
@@ -149,7 +149,7 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
             if (sevm_load_u32(&vm->stop)) {
                 uint64_t stop_code;
                 memcpy(&stop_code, &vm->stop_code, sizeof stop_code);
-                return finish(cpu, stop_code);
+                return sevm_finish(cpu, stop_code);
             }
             sevm_safepoint(cpu);
             if (remaining == 0)
@@ -196,7 +196,7 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
             break;
 
         case SEVM_OP_HALT:
-            return finish(cpu, r[0]);
+            return sevm_finish(cpu, r[0]);
 
         case SEVM_OP_MOV:
             r[ip[2]] = r[ip[1]];
@@ -343,7 +343,7 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
                     return sevm_trap(cpu, st, "native function '%.100s' failed: %.200s", s->name,
                                      cpu->error[0] ? cpu->error : SEVM_StatusName(st));
                 if (st == SEVM_HALTED)
-                    return finish(cpu, ret);
+                    return sevm_finish(cpu, ret);
                 r[ip[2]] = ret;
                 pc += 8;
                 f->pc = pc;
@@ -381,7 +381,7 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
                 return SEVM_OK;
             }
             if (f->prev == cpu->host)
-                return finish(cpu, value);
+                return sevm_finish(cpu, value);
             cpu->frame = f->prev;
             ENTER_FRAME();
             r[ret_reg] = value;
@@ -409,7 +409,7 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
             if (cpu->state == SEVM_CPU_TRAPPED)
                 return cpu->status;
             if (st == SEVM_HALTED)
-                return finish(cpu, ret);
+                return sevm_finish(cpu, ret);
             if (st != SEVM_OK && st != SEVM_YIELDED) {
                 char reason[SEVM_ERROR_SIZE];
                 memcpy(reason, cpu->error, sizeof reason);
@@ -451,7 +451,7 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
 
 /* Runs the loop with the CPU marked as running, so that memory it can see is
  * not released under it. */
-static SEVM_Status run(SEVMCpu* cpu, uint64_t limit, int no_yield)
+SEVM_Status sevm_run(SEVMCpu* cpu, uint64_t limit, int no_yield)
 {
     int outer = cpu->run_depth == 0, saved = cpu->no_yield;
     SEVM_Status s;
@@ -486,6 +486,9 @@ SEVM_Status SEVM_BeginCall(SEVMCpu* cpu, uint64_t func_ptr)
         return SEVM_ERR_INVALID_ARGUMENT;
     if (cpu->run_depth || cpu->state == SEVM_CPU_ACTIVE)
         return sevm_cpu_error(cpu, SEVM_ERR_INVALID_ARGUMENT, "the CPU is already in a call");
+#ifndef SEVM_NO_SCHEDULER
+    sevm_stop_waiting(cpu);
+#endif
     sevm_unwind(cpu);
     cpu->error[0] = 0;
     sevm_lock(cpu->vm); /* the CPU is not running: a heap slot could vanish meanwhile */
@@ -514,7 +517,12 @@ SEVM_Status SEVM_CallPtr(SEVMCpu* cpu, uint64_t func_ptr)
     SEVM_Status s = SEVM_BeginCall(cpu, func_ptr);
     if (s != SEVM_OK)
         return s;
-    s = run(cpu, 0, 1);
+#ifndef SEVM_NO_SCHEDULER
+    if (cpu->vm->threads.enabled)
+        s = sevm_run_with_threads(cpu);
+    else
+#endif
+        s = sevm_run(cpu, 0, 1);
     return s == SEVM_HALTED ? SEVM_OK : s;
 }
 
@@ -542,7 +550,7 @@ SEVM_Status SEVM_CallCoroutine(SEVMCpu* cpu, const char* func_name)
         s = SEVM_BeginCall(cpu, ptr);
     if (s != SEVM_OK)
         return s;
-    s = run(cpu, 0, 0);
+    s = sevm_run(cpu, 0, 0);
     return s == SEVM_HALTED ? SEVM_OK : s;
 }
 
@@ -556,7 +564,11 @@ SEVM_Status SEVM_Run(SEVMCpu* cpu, uint64_t max_instructions)
         return SEVM_HALTED;
     if (cpu->run_depth)
         return sevm_cpu_error(cpu, SEVM_ERR_INVALID_ARGUMENT, "the CPU is already running");
-    return run(cpu, max_instructions, 0);
+#ifndef SEVM_NO_SCHEDULER
+    if (cpu->wait.kind && !sevm_ready(cpu))
+        return SEVM_YIELDED;
+#endif
+    return sevm_run(cpu, max_instructions, 0);
 }
 
 SEVM_Status SEVM_Step(SEVMCpu* cpu)
@@ -585,7 +597,7 @@ SEVM_Status SEVM_CallNested(SEVMCpu* cpu, uint64_t func_ptr, const uint64_t* arg
     s = sevm_push_frame(cpu, b->module, offset, args, arg_count, 0, 1);
     if (s != SEVM_OK)
         return s;
-    s = run(cpu, 0, 1);
+    s = sevm_run(cpu, 0, 1);
     if (s == SEVM_OK && ret)
         *ret = cpu->nested_result;
     return s;
