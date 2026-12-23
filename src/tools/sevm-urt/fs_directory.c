@@ -19,13 +19,14 @@ typedef struct directory_fs {
 
 /* ---- Paths ------------------------------------------------------------------------- */
 
-#ifdef _WIN32
-/* Names that Windows takes for something else than a file with that name. */
+/* False for names that Windows takes for something else than a file with that name. */
 static int allowed_name(const char* s, size_t n)
 {
     static const char* const devices[] = { "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$" };
     char base[8];
     size_t i, k;
+    if (pal_os() != 1)
+        return 1;
     for (i = 0; i < n; i++)
         if ((unsigned char)s[i] < 32 || strchr("\\:*?\"<>|", s[i]))
             return 0;
@@ -47,14 +48,6 @@ static int allowed_name(const char* s, size_t n)
         return !((i == 4 && base[3] >= '0' && base[3] <= '9') || (i == 5 && base[3] == '\xC2'));
     return 1;
 }
-#else
-static int allowed_name(const char* s, size_t n)
-{
-    (void)s;
-    (void)n;
-    return 1;
-}
-#endif
 
 typedef struct found {
     char* path; /* of the host; free it */
