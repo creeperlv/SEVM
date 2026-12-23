@@ -128,6 +128,7 @@ public sealed partial class MethodCompiler
                 at = null;
                 Reset();
                 int prologue = Prologue();
+                PrepareHandlers();
                 bool reachable = true;
                 foreach (var i in method.Body.Instructions)
                 {
@@ -148,8 +149,10 @@ public sealed partial class MethodCompiler
                     else if (!reachable)
                         continue;
                     tempsUsed = 0;
+                    EnterTry(i);
                     reachable = Translate(i);
                 }
+                EmitLandings();
                 Epilogue(prologue);
             } while (restart);
             return code;
@@ -204,11 +207,13 @@ public sealed partial class MethodCompiler
                      && i.OpCode.Code is CecilCode.Starg or CecilCode.Starg_S or CecilCode.Ldarga or CecilCode.Ldarga_S)
                 thisIsFixed = false;
         }
-        void Label(Mono.Cecil.Cil.Instruction target)
-        {
-            if (!labels.ContainsKey(target))
-                labels[target] = code.NewLabel();
-        }
+        FindTries();
+    }
+
+    private void Label(Mono.Cecil.Cil.Instruction target)
+    {
+        if (!labels.ContainsKey(target))
+            labels[target] = code.NewLabel();
     }
 
     private int AllocateFrame(TypeReference type, int minimum = 0)
@@ -322,6 +327,7 @@ public sealed partial class MethodCompiler
             else
                 v.Reg = Place(v.Leaves.Count);
         }
+        PrepareTries(Place);
         stackBase = next;
         return start;
     }
@@ -330,7 +336,8 @@ public sealed partial class MethodCompiler
     {
         if (Collected)
         {
-            code.FrameSize = frameSize > ShadowStack.HeaderSize ? frameSize : 0;
+            /* A handler needs its frame, to find the end of the shadow stack again. */
+            code.FrameSize = frameSize > ShadowStack.HeaderSize || tries.Count > 0 ? frameSize : 0;
             return;
         }
         if (frameSize == 0)
@@ -344,7 +351,7 @@ public sealed partial class MethodCompiler
         code.Replace(prologue, Ins.Set(Frame, (ulong)frameSize));
         code.Replace(prologue + 1, Ins.Alloc(Frame, Frame));
         code.Replace(prologue + 2, Ins.JmpIf(Frame, false, 16));
-        code.Replace(prologue + 3, Ins.CallSym(0, S0, (uint)RuntimeFunction("OutOfMemory")));
+        code.Replace(prologue + 3, Ins.CallSym(0, S0, (uint)OutOfMemory()));
     }
 
     private CilException TooManyRegisters() =>

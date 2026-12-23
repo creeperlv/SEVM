@@ -1,6 +1,6 @@
 # Exceptions
 
-**Status:** design for task BCL-11 of the [plan](../IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs), accepted by the owner with decisions D-45 to D-48. Implemented so far: step BCL-11.1, the VM and the assembler tools. When a step is done, its spec is in `INSTRUCTIONS.md`, `ASSEMBLY.md` or `CILTranspiler.md`.
+**Status:** design for task BCL-11 of the [plan](../IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs), accepted by the owner with decisions D-45 to D-48. Implemented so far: steps BCL-11.1, the VM and the assembler tools, and BCL-11.2, `try`, `catch`, `when` and `throw` in C#. When a step is done, its spec is in `INSTRUCTIONS.md`, `ASSEMBLY.md` or `CILTranspiler.md`.
 
 **Goal:** `try`, `catch`, `finally`, `throw`, `using`, `lock` and `foreach` over an `IEnumerable` in C# guests, and a library that throws where it now ends the program. Programs without them stay as fast as they are.
 
@@ -78,7 +78,7 @@ A `try` region sets its handler at the start and at every way out:
     HANDLER -, outer or 0       ; }  (every `leave`)
     JMP after
 L_catch:
-    HANDLER -, outer or 0
+    HANDLER -, outer            ; if there is one
     e = CALL Caught(e)          ; makes an object of the numbers 1 and 2
     if (!IsClass(e, X)) THROW e ; the next catch, or outwards
     ...
@@ -186,15 +186,15 @@ Each step builds, passes all tests on Windows and Linux, and is at least one com
 | Step | Content | Done when |
 | :--- | :--- | :--- |
 | BCL-11.1, done | `EXC` with its two operations, traps 1 and 2 in the VM. Specs, golden files, assembler, disassembler, C and C# constants, fuzzers | C and assembly tests: nested handlers, a handler that throws, borders of host calls, coroutines, fuel, wrong targets. No loop of `bench_vm` is slower than the noise |
-| BCL-11.2 | `try`, `catch`, `throw`, `throw;`, `when` in the transpiler, exception types of `SevmCore`, exceptions of generated code | A program prints the same as with .NET: normal, Debug, `--gc`, and with a collection at every allocation |
+| BCL-11.2, done | `try`, `catch`, `throw`, `throw;`, `when` in the transpiler, exception types of `SevmCore`, exceptions of generated code | A program prints the same as with .NET: normal, Debug, `--gc`, and with a collection at every allocation |
 | BCL-11.3 | `finally`, `using`, `foreach` over `IEnumerable` | The same, with `return`, `break` and `goto` out of nested `finally` blocks, and exceptions inside of them |
 | BCL-11.4 | `SevmCore` and `Sevm.Net.Standard` throw | Every message of the panic tests can also be caught. Hosts in C, C++ and C# get the text of an exception that nothing catches |
 | BCL-11.5 | Stack traces | `StackTrace` names the methods from the `throw` outwards, also after `throw;` |
 | BCL-11.6 | `lock` and `Monitor`, `--lock-without-threads` | A test with threads that fails without the lock, normal and with the collector, with threads of the system and emulated ones. In a host without threads, both settings of the option |
 
-BCL-11.1 comes first, because all others need it. Until 11.3 is done, `SCIL002` and `SCIL003` stay for what is missing, so no stub is needed.
+BCL-11.1 comes first, because all others need it. Until 11.3 and 11.6 are done, `SCIL002` and `SCIL003` stay for what is missing, so no stub is needed.
 
 ## 6. Risks
 
-- **Library size:** throwing brings exception classes and `ToString` into nearly every module. BCL-11.2 measures `hello` before and after. If it grows by more than 10 KB, functions that only throw get shorter messages or are shared.
-- **Unwritten variables:** the transpiler keeps copies of variables in registers and writes some results directly into variables. BCL-11.2 needs tests in which a call throws in the middle of an assignment.
+- **Library size:** throwing brings exception classes and `ToString` into nearly every module. With BCL-11.2, a small program grows by 7 to 8 KB (`hello`: from 4.4 to 11.9 KB), and `jsrt` by 1.5%. The limit for this was 10 KB.
+- **Unwritten variables:** the transpiler keeps copies of variables in registers and writes some results directly into variables. The program `Exceptions.cs` of the differential test has calls that throw in the middle of an assignment.

@@ -69,6 +69,8 @@ foreach(case
     "caststring|InvalidCastException.*'System.Int32\\[\\]' to type 'System.String'" "castarray|InvalidCastException.*'System.String' to"
     "unbox|InvalidCastException.*'System.Int32' to type 'System.Int64'" "unboxnull|System.NullReferenceException" "nullinterface|null"
     "compare|System.ArgumentException" "float|S-005"
+    "thrown|Unhandled exception. OwnException: own 1" "notcaught|Unhandled exception. OwnException: own 2" "again|Unhandled exception. OwnException: own 3"
+    "replaced|InvalidOperationException: outer.* ---> System.NullReferenceException: Object" "thread|Unhandled exception. OwnException: own 4"
     "failfast|own message" "recursion|stack overflow")
   string(REPLACE "|" ";" case "${case}")
   list(GET case 0 argument)
@@ -153,7 +155,7 @@ foreach(mode gc gc-stress)
 
   sevm_cil_again(panics_${mode} ${dir}/panics.sevm panics OPTIONS ${options})
   foreach(case "index|IndexOutOfRangeException" "nullvirtual|null" "nullinterface|null" "cast|InvalidCastException" "missing|FileNotFoundException.*does-not-exist"
-      "memory|OutOfMemoryException" "recursion|overflow")
+      "memory|OutOfMemoryException" "recursion|overflow" "again|OwnException: own 3" "thread|OwnException: own 4")
     string(REPLACE "|" ";" case "${case}")
     list(GET case 0 argument)
     list(GET case 1 message)

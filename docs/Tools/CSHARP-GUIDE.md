@@ -33,7 +33,7 @@ dotnet build hello -c Release
 sevm-urt hello/bin/Release/netstandard2.0/hello.sevm
 ```
 
-`sevmciltc` translates only code that the program can reach, and rejects only what it finds there. Errors have a code (`SCIL002`) and, if there is a `.pdb`, a source line. The build and the IDE show them like errors of the C# compiler.
+`sevmciltc` translates only code that the program can reach, and rejects only what it finds there. Errors have a code (`SCIL004`) and, if there is a `.pdb`, a source line. The build and the IDE show them like errors of the C# compiler.
 
 ## Build settings
 
@@ -106,6 +106,7 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 - Interfaces, `is`, `as`, casts, pattern matching on types, and `object` for values of every type
 - Structs, enums, `ref`, `out` and `in`
 - Arrays, arrays of arrays, `foreach`, `switch`, pattern matching on values
+- `try`, `catch`, `when`, `throw` and exception classes of your own
 - Strings, `Math`, `BitConverter`, and `Parse`, `TryParse` and `ToString` of integers
 - With `Sevm.Net.Standard`: `Console`, `Environment`, files, directories, streams and dates, see the [list](BCL.md#guest-library)
 - Files, processes, threads, atomic operations and sockets through `Sevm.Net.Standard.Posix`
@@ -114,10 +115,10 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 
 | Not available | Instead |
 | :--- | :--- |
-| `try`, `catch`, `throw`, `using`, `lock` | Return error codes. Call `Close` or `Dispose` yourself. `Environment.FailFast` ends a program in `sevm-urt`. Use `Threads.MutexLock` and `MutexUnlock` |
+| `finally`, `using`, `lock` | Call `Close` or `Dispose` yourself, also in a `catch` with `throw;`. Use `Threads.MutexLock` and `MutexUnlock` |
 | Generics, so also `List<T>` and `Dictionary<K, V>` | Arrays and classes of your own |
 | Delegates, lambdas, events, LINQ | Abstract classes with virtual methods, or pointers to static methods (`delegate*<int, int>`) |
-| `foreach` over an `IEnumerable`, because it contains `try` | `GetEnumerator`, `MoveNext` and `Current` in a loop |
+| `foreach` over an `IEnumerable`, because it contains `finally` | `GetEnumerator`, `MoveNext` and `Current` in a loop |
 | Casts from one array type to another, `string[]` as `object[]` | Copy the elements |
 | `checked`, multi-dimensional arrays, `stackalloc`, `volatile`, reflection, `async` | – |
 | Formatting floating-point numbers | Convert to an integer |
@@ -128,7 +129,9 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 
 **Strings are UTF-8.** `Length`, `s[i]`, `IndexOf` and `Substring` count bytes. For ASCII text this is the same as in .NET. `"é".Length` is 2, and `foreach` over a string gives bytes, not characters.
 
-**Errors end the program.** An index out of range, a null reference, a division by zero or a failed `Parse` prints a message to standard error and exits with code 134. In another host, the call from the host fails. Use `TryParse` and `File.Exists` before, not exceptions after.
+**Errors of the library end the program.** A failed `Parse` or a missing file prints a message to standard error and exits with code 134. In another host, the call from the host fails. Use `TryParse` and `File.Exists` before, not exceptions after.
+
+**Exceptions** of your own code can be caught, and so can an index out of range, a null reference, an integer division by zero, a wrong cast and a lack of memory for an array or object. One that nothing catches ends the program in the same way. `StackTrace` does not exist yet.
 
 **Boxes cost memory.** `object o = 5` allocates, as in .NET. A string or an array also gets a small box when it becomes an `object` or an interface. Without the garbage collector, these stay until the program ends, so avoid them in loops that run for long. `Memory.Free` of a variable of type `object` releases only the box.
 

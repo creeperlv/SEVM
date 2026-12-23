@@ -25,18 +25,38 @@ public sealed partial class MethodCompiler
     private int PlaceArguments(List<Operand> operands)
     {
         int direct = operands.Count > 16 ? 15 : operands.Count;
+        if (operands.Count > 16)
+            AllocateOverflow((ulong)(operands.Count - 15) * 8);
         for (int i = 0; i < direct; i++)
             Place(operands[i], i, i);
         if (operands.Count <= 16)
             return operands.Count;
-        code.Emit(Ins.Set(15, (ulong)(operands.Count - 15) * 8));
-        code.Emit(Ins.Alloc(15, 15));
         for (int i = 15; i < operands.Count; i++)
         {
             int from = Place(operands[i], -1, S1);
             code.Emit(Ins.Store(DType.UInt64, 15, (byte)from, checked((short)((i - 15) * 8))));
         }
         return 16;
+    }
+
+    /* With the collector, the block goes away even if an exception leaves the call. */
+    private void AllocateOverflow(ulong size)
+    {
+        if (Collected)
+        {
+            code.Emit(Ins.LoadSym(0, (uint)module.Layout([], 0, [], 0)));
+            code.Emit(Ins.Set(1, size));
+            code.Emit(module.Collector("gc_alloc", 2, 15));
+        }
+        else
+        {
+            code.Emit(Ins.Set(15, size));
+            code.Emit(Ins.Alloc(15, 15));
+        }
+        int allocated = code.NewLabel();
+        code.JumpIf(15, false, allocated);
+        code.Emit(Ins.CallSym(0, S0, (uint)OutOfMemory()));
+        code.Mark(allocated);
     }
 
     /* Target -1: the value may stay where it is. */
@@ -72,7 +92,14 @@ public sealed partial class MethodCompiler
 
     private void FreeOverflow(int operandCount)
     {
-        if (operandCount > 16)
+        if (operandCount <= 16)
+            return;
+        if (Collected)
+        {
+            code.Emit(Ins.Mov(15, 0));
+            code.Emit(module.Collector("gc_free", 1, S0));
+        }
+        else
             code.Emit(Ins.Free(15));
     }
 
@@ -164,7 +191,7 @@ public sealed partial class MethodCompiler
             CallDirect(m, operands);
         else
         {
-            module.CallsVirtual(root!);
+            module.CallsVirtual(root!, self!.Type);
             uses.Virtuals.Add(root!);
             if (root!.DeclaringType.IsInterface)
             {

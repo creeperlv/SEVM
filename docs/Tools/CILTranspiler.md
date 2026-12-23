@@ -21,10 +21,11 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 * **Arrays & Strings:** 1D zero-indexed arrays (`T[]`), string literals (`ldstr`), and host-backed string/buffer interop (`SEVM_MemMap`).
 * **By-Ref & Pointers:** `ref`, `out`, and `in` parameters (lowered to `MemPtr`).
 * **Function pointers:** `delegate*<int, long>` to static methods, called with `CALL_PTR`. A cast to `ulong` and back stores them in memory; code of other modules is called the same way.
+* **Exceptions:** `try`, `catch`, `when`, `throw` (section 5.5).
 * **Interop Attributes:** `[SevmEntry]`, `[SevmExport]`, `[SevmImport]`, `[SevmSyscall(nsId, fnId)]`, `[SevmReadOnly]`.
 
 ### Rejected Features (Compile-Time Errors)
-* `try` / `catch` / `finally` / `throw` exception blocks (use return codes or host trap syscalls).
+* `finally` blocks.
 * Unresolved `System.*` BCL calls outside the limited BCL in `SevmCore` and `Sevm.Net.Standard`.
 * Runtime reflection (`typeof`, `GetType()`), `dynamic`, `async`/`await` state machines requiring `Task` BCL types, and multi-dimensional arrays (`T[,]`).
 * Generics, delegates and lambdas, `checked` arithmetic, finalizers, `stackalloc`, unmanaged function pointers.
@@ -39,7 +40,7 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 * **An array does not know its element type.** Its box has the type that the code knows where it converts the array. So a `Dog[]` in a variable of type `Animal[]` is an `Animal[]` from there on, a cast between array types is rejected, and storing an element does not check its type. `string[]` and `int[][]` cannot be used as `object[]`, and `is object[]` is false for them, because their elements are not in boxes. A `System.Array` cannot be converted to `object`.
 * **Type identity** is the address of a vtable, and every module has its own. A cast fails for an object from another module.
 * **Enums and structs:** `ToString` of enums, and `Equals` and `GetHashCode` of structs without their own, are generated as code that compares the fields in order. The hash codes differ from those of .NET.
-* **Array access** checks the index and calls `panic` (`0x0001:0x0002`) if it is out of range. Null references trap. A host without `panic` traps at this syscall instead, with the message `unknown syscall 0x0001:0x0002`; the stack trace names the reason.
+* **Array access** checks the index and throws an `IndexOutOfRangeException`. An exception that nothing catches calls `panic` (`0x0001:0x0002`) with its text. A null reference or a division by zero that nothing catches traps. A host without `panic` traps at this syscall instead, with the message `unknown syscall 0x0001:0x0002`; the stack trace names the reason.
 * **Strings** are UTF-8. `Length` and the indexer count bytes, so they match .NET only for ASCII text.
 
 ### Diagnostics
@@ -49,7 +50,7 @@ All errors in reachable code are reported, as `File.cs(line): error SCILnnn: mes
 | Code | Meaning |
 | :--- | :--- |
 | `SCIL001` | Input file, entry point, an assembly that does not use `SevmCore`, or a feature that needs a reference to `Sevm.Net.Standard` |
-| `SCIL002` | `try`, `catch`, `finally`, `throw` |
+| `SCIL002` | `finally` |
 | `SCIL003` | `using` or `lock` statement |
 | `SCIL004` | Generics |
 | `SCIL005` | Delegates, lambdas, function pointers with a native calling convention |
@@ -76,7 +77,7 @@ Script projects compile with `<NoStdLib>true</NoStdLib>` against these lightweig
 
 | Assembly | Content | Works in |
 | :--- | :--- | :--- |
-| `SevmCore.dll` | Primitives, `String`, `Math`, `BitConverter`, arrays and the types that the C# compiler needs | Every host |
+| `SevmCore.dll` | Primitives, `String`, `Math`, `BitConverter`, exceptions, arrays and the types that the C# compiler needs | Every host |
 | `sevmciltcore.dll` | The transpiler SDK: the attributes below, `Memory`, `MathOps` and `SevmString` | Every host |
 | `Sevm.Net.Standard.dll` | `Console`, `File`, `Environment`, `[DllImport]`, the arguments of `Main`, the binding of native functions, and the syscall declarations in `Sevm.Net.Standard.Posix` | `sevm-urt` |
 
@@ -156,7 +157,7 @@ For each class hierarchy defining `virtual` methods, `sevmciltc` assigns each vi
    * `DataOffset` = byte offset of slot `i` in `Data Section`
    * `SymbolIndex` = Symbol Table index of the concrete override `SYM_FUNCTION`
    * `Addend` = `0`
-   * Slots that the program never calls stay `0`, and their methods are not translated.
+   * Slots that the program never calls on a type or its base classes stay `0`, and their methods are not translated.
 3. At a `callvirt` site (`obj.Method(a, b)`):
    * `LOAD memptr r_vtbl, [r_obj + 0]` (`0x13`)
    * `LOAD memptr r_fn, [r_vtbl + slot_index * 8]` (`0x13`)
@@ -173,7 +174,7 @@ Classes, structs and array types that the program creates, boxes or tests for ha
 | `-16` | VTable of the base type, or `0`. For an array of a class: the array of the base class |
 | `-8` | Address of the name as a string. `Object.ToString` returns it |
 
-* **`isinst`, `castclass`** call functions of `SevmCore` (`System.SevmRuntime`), which follow the base types or search the list of interfaces. A wrong cast ends the program with `System.InvalidCastException`. A cast to the type that a value has anyway needs no code.
+* **`isinst`, `castclass`** call functions of `SevmCore` (`System.SevmRuntime`), which follow the base types or search the list of interfaces. A wrong cast throws an `InvalidCastException`. A cast to the type that a value has anyway needs no code.
 * **`box`** allocates `8 + sizeof(T)` bytes: the vtable of the struct, then the value. `unbox` compares the types and gives the address of the value.
 * **Strings and arrays** are put into a box of 16 bytes, the vtable and the reference, when an argument, variable, field, element or result of the type `object` or an interface receives them. `null` stays `null`. A cast to `string` or an array type takes the reference out again.
 * In the vtables and interface tables of structs and strings, a small function `…$boxed` passes the content of the box to the method.
@@ -181,6 +182,23 @@ Classes, structs and array types that the program creates, boxes or tests for ha
 
 ### 5.4 Interface Dispatch
 The list of interfaces has pairs of `<Interface>::$interface` and the address of a table with the methods of the type in the order of the interface, and ends with 8 zero bytes. It contains only interfaces that the program uses, and only slots that it calls. A `callvirt` through an interface searches the list in a loop at the call site, loads the method, and uses `CALL_PTR`. Its cost grows with the number of interfaces of the type. If the class of the object is sealed and known, the call is direct.
+
+### 5.5 Exceptions
+Design and reasons: [Exceptions.md](Exceptions.md). The VM has one [handler](../INSTRUCTIONS.md#exceptions-exc) for each frame, so the code changes it at the borders of every `try`.
+
+| CIL | Code |
+| :--- | :--- |
+| First instruction of a `try` | `EXC handler`. The exception will be in the first register of the evaluation stack |
+| `leave` | `EXC handler` with the handler that belongs to the target, or none, if it is another one than here. Then `JMP` |
+| `throw` | Calls `SevmRuntime.Throw`, which contains `EXC throw`. Behind it, `SevmRuntime.Unhandled` calls `panic` |
+| `throw;` | Calls `SevmRuntime.Rethrow` with the object of the `catch` block, which has a register for it |
+
+* **The handler** is code behind the method. It sets the handler of the `try` around this one, and with `--gc` the top of the shadow stack. `SevmRuntime.Caught` makes objects of null references and divisions by zero. Then the code compares the type with that of each `catch`, runs the filters, and throws the exception again if nothing wants it.
+* **Filters** (`when`) run after the search has left the methods inside, unlike in .NET. An exception in a filter means `false`, as in .NET.
+* **Exceptions of other modules** have other types. `catch (Exception)` gets a `RuntimeWrappedException` for them, and `throw;` throws the original one.
+* **No memory** for the `OutOfMemoryException` itself ends the program.
+* **Without `--gc`,** the frame block and the block for more than 16 arguments (section 4.2) of a method that an exception leaves stay in memory, like the exception.
+* **An exception that leaves a static constructor** ends the program, because these run before `Main`. There is no `TypeInitializationException`.
 
 ---
 
@@ -257,7 +275,7 @@ When encountering `call <Method>` where `<Method>` carries `[SevmSyscall(nsId, f
         ▼
 ┌───────────────────┐
 │ 1. Loader &       │  Read assembly via Mono.Cecil; reject unsupported
-│    Validator      │  opcodes, try/catch blocks, and external BCL refs.
+│    Validator      │  opcodes, finally blocks, and external BCL refs.
 └───────┬───────────┘
         ▼
 ┌───────────────────┐

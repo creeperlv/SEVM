@@ -148,6 +148,20 @@ public sealed partial class MethodCompiler
                 Return();
                 return false;
 
+            /* Exceptions */
+            case CecilCode.Throw:
+                Throw();
+                return false;
+            case CecilCode.Rethrow:
+                Rethrow(i);
+                return false;
+            case CecilCode.Leave or CecilCode.Leave_S:
+                Leave(i);
+                return false;
+            case CecilCode.Endfilter:
+                EndFilter(i);
+                return false;
+
             /* Fields */
             case CecilCode.Ldfld: LoadField(MethodScanner.Field((FieldReference)i.Operand)); break;
             case CecilCode.Ldflda: LoadFieldAddress(MethodScanner.Field((FieldReference)i.Operand)); break;

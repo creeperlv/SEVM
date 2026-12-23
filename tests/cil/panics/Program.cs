@@ -1,10 +1,19 @@
 using System;
 using System.IO;
+using sevmciltcore;
+using Sevm.Net.Standard.Posix;
 
 public abstract class Animal { public int Legs; public virtual int Run() => Legs; public int Walk() => 1; }
 public class Dog : Animal { }
 public class Cat : Animal, ICat { public string Meow() => "meow"; }
 public interface ICat { string Meow(); }
+
+public class OwnException : Exception
+{
+    private readonly int code;
+    public OwnException(int code) { this.code = code; }
+    public override string Message => "own " + code.ToString();
+}
 
 /* Each argument ends the program in another way. */
 public static class Program
@@ -48,12 +57,19 @@ public static class Program
             case "size": return new int[zero - 1].Length;
             case "memory": return new long[int.MaxValue].Length;
             case "abs": return Math.Abs(int.MinValue + zero);
+            case "thrown": throw new OwnException(1);
+            case "notcaught": try { throw new OwnException(2); } catch (FormatException) { return 0; }
+            case "again": try { throw new OwnException(3); } catch (OwnException) { throw; }
+            case "replaced": try { return none.Legs; } catch (NullReferenceException e) { throw new InvalidOperationException("outer", e); }
+            case "thread": return (int)Threads.Join((int)Threads.Create(Memory.FunctionAddress("worker"), 4, 0), Memory.Alloc(8));
             case "failfast": Environment.FailFast("own message"); break;
             case "exit": Environment.Exit(5); break;
             case "recursion": return Recurse(1);
         }
         return 0;
     }
+
+    [SevmExport("worker")] public static long Worker(ulong argument) => throw new OwnException((int)argument);
 
     private static object Any(object o) => zero == 0 ? o : null;
     private static int Recurse(int n) => Recurse(n + 1) + 1;

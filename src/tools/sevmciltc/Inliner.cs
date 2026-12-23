@@ -21,7 +21,7 @@ public sealed class Inliner
 
     public void Run(MethodDefinition m)
     {
-        /* Exception handlers are not supported. The validation recognises them by the calls in them. */
+        /* Handlers refer to instructions, and the validation recognises statements by the calls in them. */
         if (!m.HasCode() || !IsOptimized(m) || m.Body.HasExceptionHandlers)
             return;
         Template(m);

@@ -94,10 +94,10 @@ A word in a frame can hold its old value until the function returns, and then ke
 ### Rules for compilers
 
 1. A reference must be in a register, a frame, static data with a layout, or an object from the moment on when it exists. References in other blocks protect nothing.
-2. In the block with more than 16 arguments, references are also not seen. The caller keeps them in registers until the call returns.
+2. In the block with more than 16 arguments, references are also not seen. The caller keeps them in registers until the call returns. The block comes from the collector, because an exception can leave the call.
 3. A function whose variables are all in registers needs no frame.
 4. Words of a frame are 0 or valid references when a collection can happen. Older values are safe too, but keep objects alive.
-5. Every `RET` restores the top of the shadow stack.
+5. Every `RET` restores the top of the shadow stack. A handler for [exceptions](../INSTRUCTIONS.md#exceptions-exc) sets it to the end of its own frame, so a function with handlers always has one.
 6. The entry function and every exported function call `gc_attach` if the CPU has no shadow stack. These are the only ways into a module from outside.
 7. A module checks with `SYSCALLT` for the collector when it is used first, and otherwise reports that the host has none.
 

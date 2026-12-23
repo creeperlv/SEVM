@@ -26,9 +26,7 @@ public static class Rejected
     private static int Once() => x + 1;
     [SevmExport] public static int Fine() => x; /* The static constructor runs only for code without errors */
 
-    [SevmExport] public static void TryCatch() { try { x++; } catch (Exception) { x--; } } //! SCIL002
     [SevmExport] public static void TryFinally() { try { x++; } finally { x--; } } //! SCIL002
-    [SevmExport] public static void Throw() { throw new Exception(); } //! SCIL002
 
     [SevmExport]
     public static void Using()
@@ -109,14 +107,13 @@ public static class Rejected
     [SevmExport] public static void AnyArray(Array a) { something = a; } //! SCIL019
 
     /* An error in a method that another method with errors calls */
-    [SevmExport] public static void Outer() { Inner(); throw new Exception(); } //! SCIL002
+    [SevmExport] public static void Outer() { Inner(); something = typeof(int); } //! SCIL012
     private static int Inner() => checked(x * 2); //! SCIL008
 }
 
 /* What SevmCore does not have, so that the C# compiler accepts the code above. */
 namespace System
 {
-    public class Exception { }
     public abstract class Type { public static extern Type GetTypeFromHandle(RuntimeTypeHandle handle); }
 }
 

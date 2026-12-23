@@ -243,6 +243,30 @@ static void core(const void* bytes, size_t length, int with_panic, int stripped)
     SEVM_DestroyVM(v);
 }
 
+/* The guest can catch the end of its memory, if there is some left for the exception. */
+static void exhaust(const void* bytes, size_t length)
+{
+    SEVM* v;
+    SEVMCpu* c;
+    SEVM_Config config = {0};
+    config.struct_size = sizeof config;
+    config.memory_limit = 1 << 20;
+    CHECK_EQ(SEVM_CreateVMEx(&config, &v), SEVM_OK);
+    if (collected)
+        CHECK_EQ(SEVM_EnableGC(v), SEVM_OK);
+    CHECK_EQ(SEVM_SetSyscall(v, 1, 2, panic, NULL), SEVM_OK);
+    CHECK_EQ(SEVM_LoadModule(v, bytes, length, NULL), SEVM_OK);
+    CHECK_EQ(SEVM_PrepareCall(v, &c), SEVM_OK);
+    SEVM_SetRegValue_int32(c, 0, 2000);
+    CHECK_EQ(SEVM_Call(c, "exhaust"), SEVM_OK);
+    CHECK_EQ(SEVM_GetRegValue_int32(c, 0), 2000);
+    SEVM_SetRegValue_int32(c, 0, 0);
+    CHECK_EQ(SEVM_Call(c, "exhaust"), SEVM_ERR_TRAP);
+    CHECK(strstr(SEVM_GetLastErrorCPU(c), "System.OutOfMemoryException: Insufficient memory") != NULL);
+    SEVM_DestroyVM_CPU(c);
+    SEVM_DestroyVM(v);
+}
+
 /* A program that needs the collector says so if the host has none. */
 static void refused(const void* bytes, size_t length)
 {
@@ -356,6 +380,7 @@ int main(int argc, char** argv)
     CHECK_EQ(SEVM_LoadModule(vm, bytes, length, &module), SEVM_OK);
     for (i = 0; i < 2; i++)
         core(bytes, length, i, strstr(argv[1], "stripped") != NULL);
+    exhaust(bytes, length);
     if (collected)
         refused(bytes, length);
     free(bytes);

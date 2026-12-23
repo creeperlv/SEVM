@@ -26,7 +26,8 @@ public sealed partial class ModuleCompiler
     private readonly Dictionary<object, RuntimeType> types = [];
     private readonly List<RuntimeType> created = [];
     private readonly Dictionary<TypeDefinition, int> interfaces = [];
-    private readonly HashSet<MethodDefinition> calledRoots = [];
+    /* Virtual methods that the program calls, and the types on which it does. */
+    private readonly Dictionary<MethodDefinition, HashSet<TypeDefinition>> calledRoots = [];
     private Synthesizer? synthesizer;
 
     public Synthesizer Synthesizer => synthesizer ??= new Synthesizer(this);
@@ -88,7 +89,7 @@ public sealed partial class ModuleCompiler
             return type;
         type.IsCreated = true;
         created.Add(type);
-        foreach (MethodDefinition root in calledRoots.ToList())
+        foreach (MethodDefinition root in calledRoots.Keys.Where(r => IsCalled(type, r)).ToList())
             foreach (MethodDefinition m in Implementations(type, root))
                 Function(m);
         return type;
@@ -104,16 +105,24 @@ public sealed partial class ModuleCompiler
         return symbol;
     }
 
-    public void CallsVirtual(MethodDefinition root)
+    /// <summary>`receiver` is the type of the object as the code knows it. Only it and the types derived from it need the method.</summary>
+    public void CallsVirtual(MethodDefinition root, TypeReference? receiver)
     {
-        if (!calledRoots.Add(root))
+        TypeDefinition from = !root.DeclaringType.IsInterface && Types.IsObject(receiver) && Types.Definition(receiver!) is { IsInterface: false } d
+            && Types.DerivesFrom(d, root.DeclaringType) ? d : root.DeclaringType;
+        if (!calledRoots.TryGetValue(root, out var receivers))
+            calledRoots[root] = receivers = [];
+        if (receivers.Contains(root.DeclaringType) || !receivers.Add(from))
             return;
         if (root.DeclaringType.IsInterface)
             Interface(root.DeclaringType);
-        foreach (RuntimeType t in created.ToList())
+        foreach (RuntimeType t in created.Where(t => IsCalled(t, root)).ToList())
             foreach (MethodDefinition m in Implementations(t, root))
                 Function(m);
     }
+
+    private bool IsCalled(RuntimeType t, MethodDefinition root) =>
+        calledRoots.TryGetValue(root, out var receivers) && (root.DeclaringType.IsInterface || receivers.Any(r => Types.DerivesFrom(t.Definition, r)));
 
     /// <summary>What a virtual call can reach in objects of a type.</summary>
     private static IEnumerable<MethodDefinition> Implementations(RuntimeType t, MethodDefinition root)
@@ -131,14 +140,14 @@ public sealed partial class ModuleCompiler
             int at = 0;
             foreach (var slot in Types.Virtuals(t.Definition).Slots)
             {
-                if (calledRoots.Contains(slot.Root))
+                if (IsCalled(t, slot.Root))
                     SetAddress(t.Symbol, at, Entry(t, slot.Implementation));
                 at += 8;
             }
             List<TypeDefinition> used = [.. Types.Interfaces(t.Definition).Where(interfaces.ContainsKey)];
             if (used.Count == 0)
                 continue;
-            var tables = used.Select(i => i.Methods.Any(calledRoots.Contains) ? InterfaceTable(t, i) : -1).ToList();
+            var tables = used.Select(i => i.Methods.Any(calledRoots.ContainsKey) ? InterfaceTable(t, i) : -1).ToList();
             /* Pairs of interface and table, and a 0 at the end. */
             int list = AddData($"{t.Prefix}::$interfaces", used.Count * 16 + 8, 8, SymbolFlags.Local);
             for (int i = 0; i < used.Count; i++)
@@ -155,7 +164,7 @@ public sealed partial class ModuleCompiler
     {
         int table = AddData($"{t.Prefix}::$as_{i.FullName.Replace('/', '.')}", i.Methods.Count * 8, 8, SymbolFlags.Local);
         for (int k = 0; k < i.Methods.Count; k++)
-            if (calledRoots.Contains(i.Methods[k]))
+            if (calledRoots.ContainsKey(i.Methods[k]))
                 SetAddress(table, k * 8, Entry(t, Types.InterfaceMethod(t.Definition, i.Methods[k])));
         return table;
     }

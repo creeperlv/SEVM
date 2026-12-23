@@ -50,6 +50,19 @@ public static class MethodScanner
         {
             if (!starts.Add(h.HandlerStart))
                 continue;
+            if (h.HandlerType is ExceptionHandlerType.Catch or ExceptionHandlerType.Filter)
+            {
+                try
+                {
+                    if (h.CatchType != null)
+                        Types.Check(h.CatchType);
+                }
+                catch (CilException e)
+                {
+                    diagnostics.Add(e.Code, e.Message, m, h.HandlerStart);
+                }
+                continue;
+            }
             string? statement = null;
             if (h.HandlerType == ExceptionHandlerType.Finally)
                 for (Instruction? i = h.HandlerStart; i != null && i != h.HandlerEnd; i = i.Next)
@@ -61,7 +74,7 @@ public static class MethodScanner
             if (statement != null)
                 diagnostics.Add(Codes.UsingLock, $"the {statement} statement is not supported, because it needs try/finally", m, h.TryStart);
             else
-                diagnostics.Add(Codes.Exceptions, $"try/{h.HandlerType.ToString().ToLowerInvariant()} is not supported; use return codes", m, h.TryStart);
+                diagnostics.Add(Codes.Exceptions, $"try/{h.HandlerType.ToString().ToLowerInvariant()} is not supported", m, h.TryStart);
         }
     }
 
@@ -69,8 +82,6 @@ public static class MethodScanner
     {
         switch (i.OpCode.Code)
         {
-            case CecilCode.Throw or CecilCode.Rethrow:
-                throw new CilException(Codes.Exceptions, "throw is not supported; use return codes or Environment.FailFast");
             case CecilCode.Ldvirtftn:
             case CecilCode.Ldftn when !Method((MethodReference)i.Operand).IsStatic || IsDelegateNext(i):
                 throw new CilException(Codes.Delegates, "delegates and lambdas are not supported; use virtual methods or pointers to static methods");

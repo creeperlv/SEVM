@@ -150,12 +150,12 @@ A program sets `UseSevmNetStandard` in its project, see the [guide](CSHARP-GUIDE
 
 A test runs the same source on .NET and in SEVM and compares the output. These differences are intended:
 
-- **There are no exceptions yet.** A failure ends the program with the name of the exception of .NET, for example `System.IO.FileNotFoundException`. Check with `File.Exists`, or call `Sevm.Net.Standard.Posix.Fs`, which returns error numbers.
+- **The library does not throw yet.** A failure ends the program with the name of the exception of .NET, for example `System.IO.FileNotFoundException`. Check with `File.Exists`, or call `Sevm.Net.Standard.Posix.Fs`, which returns error numbers.
 - `using` is not supported yet. Call `Close` or `Dispose`. A `StreamWriter` that is not closed loses what is in its buffer.
 - Text is UTF-8. `Length`, `Read` and `Peek` count bytes.
 - `Environment.NewLine` and `TextWriter.NewLine` are `"\n"`. `Path` uses `/`; with the files of Windows, in `sevm-urt` without `--root`, it also accepts `\` and drives.
 - `Directory.CreateDirectory` returns nothing. Dates use the invariant culture.
-- Collections, `Task`, regular expressions and HTTP need generic types, delegates and exceptions, which `sevmciltc` does not translate yet. They are tasks BCL-11 to BCL-17 of the [plan](../IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs).
+- Collections, `Task`, regular expressions and HTTP need generic types and delegates, which `sevmciltc` does not translate yet. They are tasks BCL-11 to BCL-17 of the [plan](../IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs).
 
 # sevm-urt
 

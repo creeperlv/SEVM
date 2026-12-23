@@ -14,7 +14,7 @@ namespace System
         private static string NameOf(MemPtr type) => Memory.AsString(Memory.LoadMemPtr(type - Name));
 
         private static void InvalidCast(MemPtr o, string to) =>
-            Panic("System.InvalidCastException: Unable to cast object of type '" + NameOf(TypeOf(o)) + "' to type '" + to + "'.");
+            throw new InvalidCastException("Unable to cast object of type '" + NameOf(TypeOf(o)) + "' to type '" + to + "'.");
 
         private static bool Derives(MemPtr type, MemPtr from)
         {
@@ -74,7 +74,7 @@ namespace System
         internal static MemPtr Unbox(MemPtr o, MemPtr type)
         {
             if (Memory.IsNull(o))
-                Panic("System.NullReferenceException: Object reference not set to an instance of an object.");
+                throw new NullReferenceException();
             MemPtr actual = TypeOf(o);
             if ((ulong)actual != (ulong)type)
             {

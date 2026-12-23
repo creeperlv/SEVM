@@ -5,6 +5,11 @@
 //; out: 1038
 //; out: 144
 //; out: from C#: 5
+//; out: 0
+//; out: An exception of another module
+//; out: returned 0
+//; out: caught library 2
+//; out: foreign: An exception of another module
 //; expect: exit 0
 using System;
 using sevmciltcore;
@@ -18,6 +23,36 @@ public static class Program
     [SevmImport("bridge", "twice_plus")] private static extern int TwicePlus(int v);
     [SevmImport("bridge", "base_value")] private static int baseValue;
 
+    [SevmImport("library", "fail")] private static extern int Fail(int v);
+    [SevmImport("library", "attempt")] private static extern string Attempt(ulong function, int v);
+
+    /* The types of the library are not the ones of this module, but the exception goes through it. */
+    private static int Pass(int v)
+    {
+        if (v == 3)
+            throw new InvalidOperationException();
+        try { return Fail(v); }
+        catch (InvalidOperationException) { return -1; }
+        catch (Exception) { throw; }
+    }
+
+    private static unsafe void Exceptions()
+    {
+        try
+        {
+            Console.WriteLine(Fail(0));
+            Console.WriteLine(Fail(1));
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine(e.Message);
+        }
+        ulong pass = (ulong)(delegate*<int, int>)&Pass;
+        Console.WriteLine(Attempt(pass, 0));
+        Console.WriteLine(Attempt(pass, 2));
+        Console.WriteLine(Attempt(pass, 3));
+    }
+
     public static void Main()
     {
         /* The first call also runs the static constructor of the library. */
@@ -27,5 +62,6 @@ public static class Program
         Console.WriteLine(TwicePlus(16));
         Console.WriteLine(Square(12));
         Console.WriteLine(Describe(5));
+        Exceptions();
     }
 }

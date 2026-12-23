@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="../../../src/tools/sevmciltcore/Sevm.Program.props" />
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/tools/sevmciltcore/sevmciltcore.csproj" />
   </ItemGroup>

@@ -30,11 +30,14 @@ public sealed partial class MethodCompiler
         }
         int allocated = code.NewLabel();
         code.JumpIf(0, false, allocated);
-        code.Emit(Ins.CallSym(0, S0, (uint)RuntimeFunction("OutOfMemory")));
+        code.Emit(Ins.CallSym(0, S0, (uint)OutOfMemory()));
         code.Mark(allocated);
         code.Emit(Ins.LoadSym(S0, (uint)module.Create(type).Symbol));
         code.Emit(Ins.Store(DType.MemPtr, 0, S0));
     }
+
+    /* The function that throws the exception must not call itself if there is no memory for it. */
+    private int OutOfMemory() => RuntimeFunction(method == module.Runtime("OutOfMemory") ? "NoMemory" : "OutOfMemory");
 
     /* ---- Boxes -------------------------------------------------------------- */
 

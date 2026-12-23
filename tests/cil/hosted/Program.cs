@@ -200,6 +200,24 @@ public static class Hosted
     [SevmSyscall] private static extern sbyte Nothing(int ns, ushort fn);
     [SevmSyscall] private static extern int Fill(int ns, int fn, int[] array, ref long value, out string text);
 
+    private class Link { public Link Next; public long[] Data; }
+
+    /// <summary>Uses all memory, in arrays of `size` numbers.</summary>
+    [SevmExport("exhaust")]
+    public static int Exhaust(int size)
+    {
+        Link all = null;
+        try
+        {
+            while (true)
+                all = new Link { Next = all, Data = size == 0 ? null : new long[size] };
+        }
+        catch (System.OutOfMemoryException)
+        {
+            return all.Data.Length;
+        }
+    }
+
     [SevmExport("exists")]
     public static int Exists()
     {

@@ -19,6 +19,7 @@ internal sealed class ShadowStack(ModuleCompiler module)
     public void Protect(Code code)
     {
         bool frame = code.FrameSize > 0;
+        int size = Types.Align(Math.Max(code.FrameSize, HeaderSize), 8);
         if (!frame && !code.IsEntry)
             return;
         List<Code.Item> items = code.Items;
@@ -36,14 +37,16 @@ internal sealed class ShadowStack(ModuleCompiler module)
             Emit(module.Collector("gc_attach", 0, S0));
         }
         if (frame)
-        {
-            int size = Types.Align(Math.Max(code.FrameSize, HeaderSize), 8);
             Enter(module.Layout(code.References, size, [], 0), size, Emit);
-        }
         var moved = new int[n + 1];
         for (int i = 0; i < n; i++)
         {
             moved[i] = result.Count;
+            if (items[i].ResetsFrame)
+            {
+                SetTop(size, Emit);
+                continue;
+            }
             if (frame && !items[i].Skip && items[i].Instruction.Op == Opcode.Ret)
                 Emit(Ins.Store(DType.MemPtr, Stack, Frame));
             result.Add(items[i]);
@@ -59,11 +62,17 @@ internal sealed class ShadowStack(ModuleCompiler module)
         emit(Ins.Load(DType.MemPtr, Stack, Frame));
         emit(Ins.LoadSym(S0, (uint)layout));
         emit(Ins.Store(DType.MemPtr, Frame, S0));
+        SetTop(size, emit);
+        if (size > HeaderSize)
+            Clear(size - HeaderSize, emit);
+    }
+
+    /// <summary>The frame of this function is the last one.</summary>
+    private static void SetTop(int size, Action<Ins> emit)
+    {
         emit(Ins.Set(S0, (ulong)size));
         emit(Ins.Math2(Math2Op.Add, DType.MemPtr, Frame, S0, S0));
         emit(Ins.Store(DType.MemPtr, Stack, S0));
-        if (size > HeaderSize)
-            Clear(size - HeaderSize, emit);
     }
 
     /// <summary>Variables start as zero.</summary>

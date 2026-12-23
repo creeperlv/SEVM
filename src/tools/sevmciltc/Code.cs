@@ -9,6 +9,8 @@ public sealed class Code
     {
         public Instruction Instruction { get; set; } = Instruction;
         public bool Skip { get; set; }
+        /// <summary>ShadowStack puts the code here that drops the frames of calls that did not return.</summary>
+        public bool ResetsFrame { get; init; }
     }
 
     private List<Item> items = [];
@@ -55,6 +57,10 @@ public sealed class Code
         labels[label] = items.Count;
         barrier = items.Count;
     }
+
+    /// <summary>Exceptions continue at a label from here on, with the exception in `register`.</summary>
+    public void Handler(int register, int label) => items.Add(new Item(Instruction.Handler((byte)register, 0), label));
+    public void ResetFrame() => items.Add(new Item(Instruction.Nop(), -1) { ResetsFrame = true });
 
     public void Jump(int label) => items.Add(new Item(Instruction.Jmp(0), label));
     public void JumpIf(int register, bool ifZero, int label) => items.Add(new Item(Instruction.JmpIf((byte)register, ifZero, 0), label));
