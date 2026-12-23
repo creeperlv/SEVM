@@ -29,6 +29,7 @@ static int64_t sys_exit(urt_call* c)
     int64_t code = (int64_t)c->a[0];
     int alone;
     if (c->u->embedded) {
+        SEVM_EndThreads(c->cpu, code);
         c->halt = 1;
         return code;
     }

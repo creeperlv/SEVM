@@ -30,6 +30,7 @@ typedef struct urt_options {
     size_t lib_path_count;
     uint32_t stack_size, max_depth;
     int trace, allow_ffi, allow_unverified;
+    int emulate_threads; /* those of the VM instead of the system */
     int no_processes; /* spawn and kill give EPERM */
     const SEVMBcl_Mount* mounts; /* none: the files of the system */
     uint32_t mount_count;
@@ -156,6 +157,9 @@ struct urt_call {
 /* Adds the calls of a list of tables to the VM, except those for which `wanted` gives 0. */
 SEVM_Status urt_bind(urt* u, const urt_syscall* const* tables, size_t count,
                      int (*wanted)(const urt* u, const urt_syscall* s));
+
+/* SEVM_EnableThreads with the clock of the system. */
+SEVM_Status urt_emulate_threads(SEVM* vm);
 
 /* ---- host.c --------------------------------------------------------------------------- */
 

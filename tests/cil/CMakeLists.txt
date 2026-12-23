@@ -164,3 +164,19 @@ foreach(mode gc gc-stress)
   sevm_cil_again(hosted_${mode} ${dir}/hosted.sevm hosted OPTIONS ${options})
   add_test(NAME cil-hosted-${mode} COMMAND cil_test_hosted ${dir}/hosted.sevm collected)
 endforeach()
+
+if(NOT SEVM_SCHEDULER)
+  return()
+endif()
+# Programs with threads, on emulated ones. The code of each has been built above.
+foreach(program threads|threads|threads gc/threads|threads-gc|threads gc/collected_threads|collected_threads-gc|collected_threads
+    sample_primes|primes|SAMPLE/primes gc/sample_palindromes|palindromes-gc|SAMPLE/palindromes)
+  string(REPLACE "|" ";" program ${program})
+  list(GET program 0 file)
+  list(GET program 1 name)
+  list(GET program 2 source)
+  string(REPLACE "SAMPLE" "../../samples/csharp" source ${source})
+  add_test(NAME cil-emulated-${name} COMMAND ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt> -DEXTRA=--emulate-threads
+    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/${source}/Program.cs -DPROGRAM=${out}/${file}.sevm
+    $<$<STREQUAL:${name},collected_threads-gc>:-DMORE_ARGS=no-files> -DDIR=${out}/run/emulated_${name} -P ${run})
+endforeach()

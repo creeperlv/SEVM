@@ -172,6 +172,8 @@ Objects are identified by handles greater than 0. Using a destroyed or foreign h
 
 The process ends when the entry function returns, on `core.exit`, and on a trap in any thread. It does not wait for other threads.
 
+A VM can offer this namespace, `atomic` and `time.nanosleep` without threads of the system, see [emulated threads](../DESIGN.md#emulated-threads). With them, a thread also ends the program if every thread waits for another one, and `create` gives `EAGAIN` above 256 threads. Without a clock, everything that waits for a time gives `ENOSYS`.
+
 # 0x0007 atomic
 
 All take `(ptr, dtype, …)`, with `int32`, `uint32`, `int64`, `uint64` or `memptr`, naturally aligned, and are sequentially consistent. Anything else traps. All except `store` and `fence` return the old value.

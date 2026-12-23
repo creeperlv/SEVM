@@ -129,7 +129,8 @@ Entries marked **★** change an on-disk format or a documented API and deserve 
 | D-45 ★ | Exceptions need a way from `throw` to the handler. Checks after every call make small calls about 25–40% slower, and cannot catch null references. | Proposed, waits for the owner: one opcode, `EXC`, with the operations `HANDLER` and `THROW`, with which the VM drops call frames. They share an opcode at the wish of the owner, to keep the others free. Calls stay as fast as they are. [Exceptions.md](Tools/Exceptions.md) |
 | D-46 | Null references and division by zero are traps, which end the program. | Proposed: with a handler, the VM delivers these two to it. All other traps, and those of the host, cannot be caught |
 | D-47 | A stack trace must survive the search for a handler, but `SevmCore` may use no syscall except `core.panic`. | Proposed: two optional syscalls of the VM itself, `trace` and `symbol` |
-| D-48 | `lock` needs threads and atomic operations, which not every host has. | Proposed: `Monitor` is in `Sevm.Net.Standard`. Without the syscalls, `lock` ends the program instead of doing nothing |
+| D-48 | `lock` needs threads and atomic operations, which not every host has. | Proposed: `Monitor` is in `Sevm.Net.Standard`. Without the syscalls, `lock` ends the program, or does nothing if the option `--lock-without-threads ignore` of `sevmciltc` says so. The option is a wish of the owner |
+| D-49 ★ | Hosts without threads of the system, such as small ones, could not run programs with threads. | Decided by the owner: the VM can **emulate threads** by running its CPUs in turns on the thread of the host. It offers the thread and atomic syscalls of `sevm-urt` under their numbers, so programs need no change. Off by default, and can be left out of the build. [DESIGN.md](DESIGN.md#emulated-threads) |
 
 ---
 
@@ -605,10 +606,11 @@ Design: [BCL.md](Tools/BCL.md). Decided by the owner on 2026-12-24: the .NET lib
 | BCL-12 | Generic types and methods, one copy for each set of arguments |
 | BCL-13 | Delegates, lambdas and events |
 | BCL-14 | `System.Collections` and `System.Collections.Generic`, `foreach` over them, iterators, `System.Linq` |
-| BCL-15 | Threads in an embedded VM, `System.Threading`, `Task`, `async` and `await` |
+| BCL-15 | `System.Threading`, `Task`, `async` and `await`. Threads in an embedded VM exist since BCL-19 |
 | BCL-16 | Floating-point formatting, `string.Format`, interpolation, `System.Text.RegularExpressions` |
 | BCL-17 | Sockets and `System.Net.Http` |
 | BCL-18 | Decide on UTF-16 strings again (D-28) |
+| BCL-19 | [Emulated threads](DESIGN.md#emulated-threads) in the VM, `sevmbcl`, `sevm-urt` and the bindings. Wanted by the owner before BCL-11. Done when the programs with threads give the same results on emulated ones |
 
 ---
 

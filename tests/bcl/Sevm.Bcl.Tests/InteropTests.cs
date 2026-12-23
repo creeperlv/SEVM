@@ -106,7 +106,7 @@ public class InteropTests
         int Flag(string name) => Convert.ToInt32(Regex.Match(header, $@"\bSEVMBCL_{name} = (\w+)").Groups[1].Value is var v && v.StartsWith("0x") ? v[2..] : v, v.StartsWith("0x") ? 16 : 10);
         Assert.Equal(new[] { Flag("RDONLY"), Flag("WRONLY"), Flag("RDWR"), Flag("CREAT"), Flag("EXCL"), Flag("TRUNC"), Flag("APPEND") },
             Enum.GetValues<SevmOpenFlags>().Select(f => (int)f));
-        Assert.Equal((1, 2, 4, 1), (Flag("INHERIT_STDIO"), Flag("NET"), Flag("PROCESS"), Flag("READ_ONLY")));
+        Assert.Equal((1, 2, 4, 8, 1), (Flag("INHERIT_STDIO"), Flag("NET"), Flag("PROCESS"), Flag("THREADS"), Flag("READ_ONLY")));
     }
 
     [Fact]

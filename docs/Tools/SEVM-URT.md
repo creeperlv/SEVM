@@ -56,6 +56,7 @@ sevm-urt [options] <program.sevm> [arguments...]
   --memory <path>                files at <path> are only in memory; can be repeated
   --allow-unverified-signature   run signed modules without checking the signature
   --allow-ffi                    let programs load and call native libraries
+  --emulate-threads              run all threads in turns on one thread of the system
   --trace                        print every syscall to stderr
   --version
   --help
@@ -63,6 +64,7 @@ sevm-urt [options] <program.sevm> [arguments...]
 
 - `sevm-urt` turns on the [garbage collector](GarbageCollector.md) of the VM. Programs that do not use it are not affected.
 - A library module `name` is the file `name.sevm` in the program's directory, then in each `--lib-path`, then in the directories of the variable `SEVM_PATH`. Names with path separators or `..` are rejected.
+- `--emulate-threads` uses the [emulated threads](../DESIGN.md#emulated-threads) of the VM. The order of the threads is then the same in every run, which helps to find errors, and a deadlock ends the program with a message. A thread that waits for a file, a socket or a process holds up all others. Not together with `--allow-ffi`.
 - `--root`, `--mount` and `--memory` restrict the files of the program, see [BCL.md](BCL.md#sevm-urt).
 - The exit code is the value that the entry function returns, as far as the system can represent it. Load and usage errors give 126. A trap prints its message and the stack trace to standard error and gives 134.
 - Syscalls: [URT-SYSCALLS.md](URT-SYSCALLS.md). `std.sevmasm` in `src/tools/sevm-urt/guest` wraps each of them as a function, for example `.io_write`, and adds helpers such as `.print_line`.

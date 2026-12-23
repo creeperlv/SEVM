@@ -39,6 +39,12 @@ public sealed class SevmBclOptions
 
     /// <summary>Allows starting programs and sending signals, with all rights of this process.</summary>
     public bool AllowProcesses { get; set; }
+
+    /// <summary>
+    /// Threads for the program, which take turns, see <see cref="SevmVm.EnableThreads"/>. A thread that waits for a file or a
+    /// socket holds up all others.
+    /// </summary>
+    public bool Threads { get; set; }
 }
 
 /// <summary>
@@ -68,7 +74,7 @@ public static unsafe class SevmBcl
         var config = new NativeConfig
         {
             StructSize = (uint)sizeof(NativeConfig),
-            Flags = (options.InheritStdio ? 1u : 0) | (options.AllowNetwork ? 2u : 0) | (options.AllowProcesses ? 4u : 0),
+            Flags = (options.InheritStdio ? 1u : 0) | (options.AllowNetwork ? 2u : 0) | (options.AllowProcesses ? 4u : 0) | (options.Threads ? 8u : 0),
             MountCount = (uint)places.Length,
             Directory = memory.Add(options.Directory),
             Args = memory.AddList(options.Arguments),

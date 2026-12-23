@@ -253,7 +253,8 @@ public static class Program
         fullOutput = Memory.LoadInt32(fds + 4);
         listener = (int)Net.Socket(Sockets.AF_INET, Sockets.SOCK_STREAM, 0);
         Check(Net.Bind(listener, address) == 0 && Net.Listen(listener, 1) == 0 && Net.Getsockname(listener, address) == 0, "listen");
-        for (int kind = 0; kind < Kinds; kind++)
+        int kinds = args.Length == 3 ? 10 : Kinds; // emulated threads: none that wait for files
+        for (int kind = 0; kind < kinds; kind++)
         {
             Atomic.Store(Ready, Int64, 0);
             Atomic.Store(Done, Int64, 0);
@@ -282,7 +283,7 @@ public static class Program
 
     public static int Main(string[] args)
     {
-        if (args.Length == 2 && args[1] != "child")
+        if (args.Length >= 2 && args[1] != "child")
             turns = 60;
         else
             return Io.Read(0, Memory.DataOf(new byte[1]), 1) == 0 ? 5 : 6;

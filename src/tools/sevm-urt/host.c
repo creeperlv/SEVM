@@ -151,6 +151,11 @@ static void hook_wake(void* user, void* m) { (void)user; pal_cond_broadcast(((vm
 
 /* ---- Traps ------------------------------------------------------------------------------------ */
 
+static int unless_emulated(const urt* u, const urt_syscall* s)
+{
+    return !u->options.emulate_threads || (s->ns != 6 && (s->ns != 5 || s->fn != 0x03));
+}
+
 void urt_die(SEVMCpu* cpu, SEVM_Status status, const char* message)
 {
     const urt_thread* t = (const urt_thread*)SEVM_GetUserData(cpu);
@@ -162,6 +167,8 @@ void urt_die(SEVMCpu* cpu, SEVM_Status status, const char* message)
             fprintf(stderr, "in thread %d\n", (int)t->object.handle);
     } else {
         fprintf(stderr, "%s: %s\n", SEVM_StatusName(status), message);
+        if (SEVM_GetThreadId(cpu))
+            fprintf(stderr, "in thread %d\n", (int)SEVM_GetThreadId(cpu));
     }
     SEVM_GetStackTrace(cpu, trace, sizeof trace);
     fputs(trace, stderr);
@@ -205,8 +212,10 @@ int urt_init(urt* u)
     config.mutex_wait = hook_wait;
     config.mutex_wake = hook_wake;
     s = SEVM_CreateVMEx(&config, &u->vm);
+    if (s == SEVM_OK && u->options.emulate_threads)
+        s = urt_emulate_threads(u->vm);
     if (s == SEVM_OK)
-        s = urt_bind(u, tables, sizeof tables / sizeof tables[0], NULL);
+        s = urt_bind(u, tables, sizeof tables / sizeof tables[0], unless_emulated);
     if (s == SEVM_OK && SEVM_EnableGC(u->vm) == SEVM_ERR_OUT_OF_MEMORY)
         return 0; /* a VM without the collector still runs all programs that do not need it */
     if (s != SEVM_OK)

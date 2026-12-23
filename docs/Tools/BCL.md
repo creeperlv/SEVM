@@ -130,11 +130,12 @@ vm.Attach(options);
 | `fs` | All, answered by the file systems. `chown` gives `ENOSYS`, `realpath` the clean path |
 | `process` | `getpid`, the variables and the current directory. The rest needs `SEVMBCL_PROCESS` |
 | `net` | With `SEVMBCL_NET` |
-| `thread`, `ffi` | Not offered, only by `sevm-urt` |
+| `thread` | With `SEVMBCL_THREADS`, as [emulated threads](../DESIGN.md#emulated-threads). `core.exit` then ends all of them. A thread that waits for `io` or `net` holds up the others |
+| `ffi` | Not offered, only by `sevm-urt` |
 
 Syscalls that are not offered do not exist: they trap, and `[SevmSyscallExists]` gives `false`.
 
-`SEVMBCL_NET` and `SEVMBCL_PROCESS` give the guest the rights of the host process. A program that the guest starts sees the real files of the system. On POSIX systems, `SEVMBcl_Attach` with any flag makes the process ignore `SIGPIPE`, unless it already handles it, because otherwise a guest could end the process by writing to a closed pipe.
+`SEVMBCL_NET` and `SEVMBCL_PROCESS` give the guest the rights of the host process. A program that the guest starts sees the real files of the system. On POSIX systems, `SEVMBcl_Attach` with any flag except `SEVMBCL_THREADS` makes the process ignore `SIGPIPE`, unless it already handles it, because otherwise a guest could end the process by writing to a closed pipe.
 
 # Guest library
 

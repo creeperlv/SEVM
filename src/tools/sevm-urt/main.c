@@ -12,6 +12,7 @@ static const char usage[] =
     "  --root <dir>                   the program sees this directory as /, and no other files\n"
     "  --mount <path>=<dir>           also this directory, as <path>; can be repeated\n"
     "  --memory <path>                files at <path> are only in memory; can be repeated\n"
+    "  --emulate-threads              threads take turns on one thread of the system\n"
     "  --allow-unverified-signature   run signed modules without checking the signature\n"
     "  --allow-ffi                    let programs load and call native libraries\n"
     "  --trace                        print every syscall to stderr\n"
@@ -99,6 +100,8 @@ static int run_options(int argc, char** argv, urt_options* o, places* p)
         }
         if (!strcmp(a, "--trace"))
             o->trace = pal_trace = 1;
+        else if (!strcmp(a, "--emulate-threads"))
+            o->emulate_threads = 1;
         else if (!strcmp(a, "--allow-ffi"))
             o->allow_ffi = 1;
         else if (!strcmp(a, "--allow-unverified-signature"))
@@ -131,6 +134,8 @@ static int run_options(int argc, char** argv, urt_options* o, places* p)
         return fail("no program given", "");
     if (p->count && o->allow_ffi) /* native code sees everything */
         return fail("--allow-ffi cannot be used with ", "--root, --mount and --memory");
+    if (o->emulate_threads && o->allow_ffi) /* native code can start threads and call back */
+        return fail("--allow-ffi cannot be used with ", "--emulate-threads");
     o->mounts = p->mounts;
     o->mount_count = p->count;
     o->no_processes = p->count != 0;

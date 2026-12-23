@@ -10,6 +10,17 @@ public sealed class FileTests : IDisposable
     private readonly string directory = Directory.CreateTempSubdirectory("sevm-bcl-").FullName;
     public void Dispose() => Directory.Delete(directory, true);
 
+    [Fact]
+    public void Threads()
+    {
+        using var without = new SevmVm();
+        without.Attach(new SevmBclOptions());
+        Assert.Throws<SevmException>(() => without.RunThreads());
+        using var with = new SevmVm();
+        with.Attach(new SevmBclOptions { Threads = true });
+        Assert.Equal(SevmStatus.Halted, with.RunThreads());
+    }
+
     private static int Run(SevmBclOptions options)
     {
         using var vm = new SevmVm();

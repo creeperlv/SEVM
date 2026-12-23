@@ -35,7 +35,9 @@ static call calls[] = {
     { 3, 20, 1, "umask", 0 },    { 4, 1, 0, "getpid", 0 },     { 4, 3, 4, "getenv", 0 },
     { 4, 4, 4, "setenv", 0 },    { 4, 5, 2, "unsetenv", 0 },   { 4, 6, 0, "env_count", 0 },
     { 4, 7, 3, "env_get", 0 },   { 4, 8, 2, "getcwd", 0 },     { 4, 9, 2, "chdir", 0 },
-    { 4, 10, 1, "spawn", 0 },    { 5, 1, 2, "clock", 0 },      { 6, 4, 0, "thread_self", 0 },
+    { 4, 10, 1, "spawn", 0 },    { 5, 1, 2, "clock", 0 },      { 5, 3, 1, "sleep", 0 },
+    { 6, 20, 1, "mutex_unlock", 0 }, { 6, 19, 2, "mutex_timedlock", 0 }, { 6, 16, 1, "mutex_create", 0 },
+         { 6, 4, 0, "thread_self", 0 },
     { 8, 1, 3, "socket", 0 },    { 9, 7, 2, "version", 0 }
 };
 #define CALLS (sizeof calls / sizeof calls[0])
@@ -862,6 +864,36 @@ static void test_threads(void)
     SEVMBcl_FreeFileSystem(w.fs[1]);
 }
 
+#ifndef SEVM_NO_SCHEDULER
+/* What SEVMBCL_THREADS adds. tests/vm/test_sched.c and the programs of sevm-urt test the threads. */
+static void test_emulated_threads(void)
+{
+    SEVMBcl_Config c;
+    int64_t before, m;
+    memset(&c, 0, sizeof c);
+    c.struct_size = sizeof c;
+    CHECK_EQ(start(&M, &c), SEVM_OK);
+    CHECK_EQ(SYS0("thread_self"), TRAPPED);
+    CHECK_EQ(SYS("sleep", 0), 0);
+    stop(&M);
+    c.flags = SEVMBCL_THREADS;
+    CHECK_EQ(start(&M, &c), SEVM_OK);
+    CHECK_EQ(SYS0("thread_self"), 1);
+    CHECK_EQ(SYS("clock", 1, M.buf), 0);
+    before = SEVM_GetMemValue_int64(M.cpu, M.buf);
+    CHECK_EQ(SYS("sleep", 30000000), 0);
+    CHECK_EQ(SYS("clock", 1, M.buf), 0);
+    CHECK(SEVM_GetMemValue_int64(M.cpu, M.buf) - before >= 30000000);
+    m = SYS("mutex_create", 0);
+    CHECK(m > 1);
+    CHECK_EQ(SYS("mutex_timedlock", m, 5), 0);
+    CHECK_EQ(SYS("mutex_unlock", m), 0);
+    CHECK_EQ(SYS("exit", 9), 9);
+    CHECK_EQ(SYS0("thread_self"), 1); /* the VM still works */
+    stop(&M);
+}
+#endif
+
 int main(void)
 {
     RUN(test_directory);
@@ -872,5 +904,8 @@ int main(void)
     RUN(test_custom);
     RUN(test_program_data);
     RUN(test_threads);
+#ifndef SEVM_NO_SCHEDULER
+    RUN(test_emulated_threads);
+#endif
     return TEST_RESULT();
 }

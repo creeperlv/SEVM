@@ -491,6 +491,18 @@ int main(int argc, char** argv)
     RUN(test_atomics);
     RUN(test_signed_module);
     stop_urt();
+#ifndef SEVM_NO_SCHEDULER
+    /* The same calls with the threads of the VM. */
+    memset(&U, 0, sizeof U);
+    call_count = 0;
+    U.options.emulate_threads = 1;
+    start_urt();
+    buf = mem(65536);
+    RUN(test_time);
+    RUN(test_sync);
+    RUN(test_atomics);
+    stop_urt();
+#endif
     if (args != argv)
         pal_free_list(args);
     return TEST_RESULT();

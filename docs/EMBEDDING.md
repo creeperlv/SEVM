@@ -190,6 +190,31 @@ A host function that blocks should enter a blocking section (`SEVM_EnterBlocking
 
 With the [garbage collector](Tools/GarbageCollector.md#threads), a collection also waits for every host function outside of such a section. A host function that runs *another* CPU of the VM on its thread must therefore enter one first. In C, also set `mutex_wait` and `mutex_wake`, a condition variable for the same mutex, so that waiting threads sleep. The bindings do this.
 
+### Threads of the guest
+
+A program that starts threads needs a host that offers them. The VM can run them all on your thread, in turns:
+
+| Language | Turn on | A loop of your own |
+| :--- | :--- | :--- |
+| C | `SEVM_EnableThreads(vm, &config)` | `SEVM_RunThreads(vm, rounds)` |
+| C++ | `vm.enable_threads()` | `vm.run_threads(rounds)` |
+| C# | `vm.EnableThreads()` | `vm.RunThreads(rounds)` |
+| With `SEVM.Bcl` | `SEVMBCL_THREADS`, `Options::threads`, `SevmBclOptions.Threads` | as above |
+
+A normal call then runs the threads of the guest too, until the function returns. With a loop of your own, begin calls on several CPUs, and each `run_threads(1)` gives every one of them a turn:
+
+```csharp
+using var vm = new SevmVm();
+vm.EnableThreads(slice: 500);
+/* load a module */
+foreach (SevmCpu cpu in actors)
+    cpu.Begin(vm.FindSymbol("think"));
+while (vm.RunThreads(1) != SevmStatus.Halted)
+    DrawFrame();
+```
+
+In C#, `call.Cpu` of a host function that a guest thread calls is valid only until the function returns. `call.EndProgram(code)` ends the program from any thread. All rules are in [DESIGN.md](DESIGN.md#emulated-threads).
+
 ## Running untrusted modules
 
 A module cannot access memory of the host, and an error in it ends only its call. You still have to limit what it uses:

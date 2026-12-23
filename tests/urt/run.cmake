@@ -7,6 +7,7 @@
 #   programs, and the native library of the FFI tests.
 #   ; in: a line                ; out: a line      ; err: a part of stderr
 #   ; expect: exit <n>
+# -DEXTRA= gives another option to sevm-urt, -DMORE_ARGS= another argument to the program.
 cmake_policy(VERSION 3.24)
 file(READ ${SOURCE} text ENCODING UTF-8)
 string(ASCII 1 SEMI)
@@ -41,6 +42,9 @@ if(only AND ((WIN32 AND NOT only STREQUAL "windows") OR (NOT WIN32 AND NOT only 
 endif()
 lines(args args)
 string(REPLACE "|" ";" args "${args}")
+if(MORE_ARGS)
+  list(APPEND args ${MORE_ARGS})
+endif()
 if(NOT NO_OPTIONS)
   lines(options options)
 endif()
@@ -50,6 +54,9 @@ string(REPLACE "@URT@" "${URT}" args "${args}")
 string(REPLACE "@LIB@" "${LIB}" args "${args}")
 string(REPLACE "@BIN@" "${bin}" args "${args}")
 string(REPLACE "@BIN@" "${bin}" options "${options}")
+if(EXTRA)
+  list(PREPEND options ${EXTRA})
+endif()
 set(command "execute_process(COMMAND \"${URT}\"")
 foreach(a IN LISTS options)
   string(APPEND command " [==[${a}]==]")

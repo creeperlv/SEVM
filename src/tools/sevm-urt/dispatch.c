@@ -3,15 +3,40 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static void trace_call(const urt_call* c, const urt_syscall* s, int64_t result)
 {
     char line[512];
-    int n = snprintf(line, sizeof line, "[%d] %s(", c->self ? (int)c->self->object.handle : 0, s->name), i;
+    int n = snprintf(line, sizeof line, "[%d] %s(", c->self ? (int)c->self->object.handle : (int)SEVM_GetThreadId(c->cpu), s->name), i;
     for (i = 0; i < c->argc; i++)
         n += snprintf(line + n, sizeof line - (size_t)n, c->a[i] < 4096 ? "%s%llu" : "%s0x%llX",
                       i ? ", " : "", (unsigned long long)c->a[i]);
     fprintf(stderr, "%s) = %lld\n", line, (long long)result);
+}
+
+static int64_t thread_clock(void* user)
+{
+    int64_t ns = 0;
+    (void)user;
+    pal_clock(1, &ns);
+    return ns;
+}
+
+static void thread_sleep(void* user, int64_t ns)
+{
+    (void)user;
+    pal_sleep(ns);
+}
+
+SEVM_Status urt_emulate_threads(SEVM* vm)
+{
+    SEVM_ThreadConfig c;
+    memset(&c, 0, sizeof c);
+    c.struct_size = sizeof c;
+    c.clock = thread_clock;
+    c.sleep = thread_sleep;
+    return SEVM_EnableThreads(vm, &c);
 }
 
 static SEVM_Status dispatch(SEVMCpu* cpu, uint16_t ns_id, uint16_t fn_id, const uint64_t* args,

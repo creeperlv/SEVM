@@ -25,6 +25,18 @@ if(DOTNET_EXECUTABLE)
       -DPROGRAM=${output} -DLIB=${testlib} -DDIR=${CMAKE_CURRENT_BINARY_DIR}/run/${name} -P ${CMAKE_CURRENT_SOURCE_DIR}/run.cmake)
     set_tests_properties(urt-${name} PROPERTIES SKIP_REGULAR_EXPRESSION "^SKIPPED")
   endforeach()
+  # The same with emulated threads. The others wait for files or sockets, which holds up all threads.
+  set(emulated threads sync thread_trap)
+  if(NOT SEVM_SCHEDULER)
+    set(emulated)
+  endif()
+  foreach(name ${emulated})
+    add_test(NAME urt-emulated-${name} COMMAND ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt> -DEXTRA=--emulate-threads
+      -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/programs/${name}.sevmasm -DPROGRAM=${CMAKE_CURRENT_BINARY_DIR}/${name}.sevm
+      -DDIR=${CMAKE_CURRENT_BINARY_DIR}/run/emulated_${name} -P ${CMAKE_CURRENT_SOURCE_DIR}/run.cmake)
+  endforeach()
+  add_test(NAME urt-emulated-ffi COMMAND sevm-urt --emulate-threads --allow-ffi program.sevm)
+  set_tests_properties(urt-emulated-ffi PROPERTIES PASS_REGULAR_EXPRESSION "sevm-urt: --allow-ffi cannot be used")
   file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/libs)
   sevm_assemble(${CMAKE_CURRENT_BINARY_DIR}/libs/triple.sevm SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/libs/triple.sevmasm)
   list(APPEND outputs ${CMAKE_CURRENT_BINARY_DIR}/libs/triple.sevm)

@@ -6,7 +6,7 @@ This file shows only the newest state. Plan and task definitions: [docs/IMPLEMEN
 
 ## Summary
 
-The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs and signs modules, and runs as a part of `dotnet build`. The NuGet package `Sevm.Sdk` brings this to projects outside of the repository. C# programs can use the [garbage collector](docs/Tools/GarbageCollector.md) of the VM, also with threads. It is off by default. The limited BCL is `SevmCore` for every host and `Sevm.Net.Standard` for `sevm-urt` and hosts with [SEVM.Bcl](docs/Tools/BCL.md). This native library gives a VM files, console and more, and the host decides what is behind every path. It has bindings for C++ (`sevm_bcl.hpp`) and C# (`Sevm.Bcl`). `sevm.hpp` is the C++ wrapper, and `Sevm.Binding` the C# binding, with a NuGet package that contains the native libraries. `sevmjsc` translates JavaScript modules, with the runtime `jsrt` and, for `sevm-urt`, `jsrt-urt`. `samples/files` is a C# host with a directory, a compressed directory and memory as the files of a .NET program. `samples/stdio` shows both sides in C#: a host with its own stdio syscalls, and programs in C# and JavaScript that use them.
+The VM core and the assembler tools work. The VM can run guest threads in turns, without threads of the system. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs and signs modules, and runs as a part of `dotnet build`. The NuGet package `Sevm.Sdk` brings this to projects outside of the repository. C# programs can use the [garbage collector](docs/Tools/GarbageCollector.md) of the VM, also with threads. It is off by default. The limited BCL is `SevmCore` for every host and `Sevm.Net.Standard` for `sevm-urt` and hosts with [SEVM.Bcl](docs/Tools/BCL.md). This native library gives a VM files, console and more, and the host decides what is behind every path. It has bindings for C++ (`sevm_bcl.hpp`) and C# (`Sevm.Bcl`). `sevm.hpp` is the C++ wrapper, and `Sevm.Binding` the C# binding, with a NuGet package that contains the native libraries. `sevmjsc` translates JavaScript modules, with the runtime `jsrt` and, for `sevm-urt`, `jsrt-urt`. `samples/files` is a C# host with a directory, a compressed directory and memory as the files of a .NET program. `samples/stdio` shows both sides in C#: a host with its own stdio syscalls, and programs in C# and JavaScript that use them.
 
 ## Phases
 
@@ -21,7 +21,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 7 Garbage collector, first as a guest module | Done | 7 / 7 |
 | 9 Native collector, before Phase 8 | Done | 9 / 9 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Done | 14 / 14 |
-| 6 .NET BCL as a library for every host | In progress | 7 / 7, then BCL-11 to BCL-18 |
+| 6 .NET BCL as a library for every host | In progress | 7 / 7, BCL-19, then BCL-11 to BCL-18 |
 
 ## Tasks of the current phase
 
@@ -36,7 +36,8 @@ States: `todo`, `doing`, `blocked`, `done`.
 | BCL-04 | done | `Sevm.Bcl` for .NET Standard 2.0 and .NET 10, files as `Stream` |
 | BCL-06 | done | `samples/files`; the NuGet package is built locally and not published |
 | BCL-10 | done | Interfaces, `is`, `as`, casts and boxes, in `sevmciltc` and `SevmCore`. Strings and arrays are in a box while they are an `object` ([D-44](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-spec-gaps)) |
-| BCL-11 | todo | The [design](docs/Tools/Exceptions.md) is written, and D-45 to D-48 wait for the owner. No code yet |
+| BCL-19 | done | [Emulated threads](docs/DESIGN.md#emulated-threads): the VM runs its CPUs in turns on one thread of the host. In `sevmbcl`, `sevm-urt --emulate-threads` and both bindings |
+| BCL-11 | todo | The [design](docs/Tools/Exceptions.md) is written, and D-45 to D-48 wait for the owner. `lock` can be ignored where a host has no threads, as the owner wants. No code yet |
 | BCL-12 to BCL-18 | todo | Language features and the rest of .NET, see the [plan](docs/IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs) |
 | JS-01 | done | `sevmciltc`: function pointers, `[SevmTagged]`, `[SevmReinterpret]`, exports without a check for the initialisation |
 | JS-02 | done | `jsrt` in C#: values, strings, exact conversion of numbers to text and back |
@@ -80,6 +81,7 @@ Full text: [section 2 of the plan](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-sp
 | D-34 | After it, a JavaScript compiler with a limited runtime library `jsrt` |
 | D-35 | JavaScript modules can be bundled or separate |
 | D-37 | `sevmjsc` parses JavaScript with the NuGet package Acornima |
+| D-49 | The VM can emulate threads by running its CPUs in turns |
 | D-28 | In the limited BCL, string length and indexing count UTF-8 bytes |
 | D-30 | FFI passing rules: the transpiler, not the runtime, skips length headers; native pointers are mapped explicitly with a length; closures can be freed |
 | – | No GitHub Actions workflow. Windows x64 and Linux x64 (WSL) are verified for every task, Linux arm64 and macOS arm64 from time to time |
