@@ -16,7 +16,7 @@ public sealed class Uses
 }
 
 /// <summary>Translates everything that can be reached from the entry point and the exports.</summary>
-public sealed class ModuleCompiler
+public sealed partial class ModuleCompiler
 {
     private readonly ModuleDefinition module;
     private readonly Diagnostics diagnostics;
@@ -27,8 +27,6 @@ public sealed class ModuleCompiler
     private readonly Dictionary<string, int> exported = []; /* functions with their address taken, before their code exists */
     private readonly Dictionary<string, (int Symbol, FieldDefinition Field)> fields = [];
     private readonly Dictionary<string, int> literals = [], named = [];
-    private readonly Dictionary<TypeDefinition, int> instantiated = [];
-    private readonly HashSet<MethodDefinition> calledRoots = [];
     private readonly Dictionary<MethodDefinition, Uses> uses = [];
     private readonly Queue<MethodDefinition> queue = new();
     private TypeDefinition? runtime;
@@ -99,8 +97,7 @@ public sealed class ModuleCompiler
             ExportMethod(name, m, direct ? -1 : init);
         if (entry != null)
             EntryThunk(entry, init);
-        foreach (var (type, symbol) in instantiated)
-            FillVTable(type, symbol);
+        FillTypes();
         if (Collected)
         {
             var stack = new ShadowStack(this);
@@ -378,45 +375,6 @@ public sealed class ModuleCompiler
 
     private void AddRelocation(int at, int symbol) => file.Relocations.Add(new SefRelocation((uint)at, (uint)symbol, 0));
 
-    /* ---- Virtual methods --------------------------------------------------- */
-
-    /// <summary>Symbol of the table of a class that the program creates.
-    /// The name of the class, which Object.ToString returns, is in front of slot 0.</summary>
-    public int VTableOf(TypeDefinition d)
-    {
-        if (instantiated.TryGetValue(d, out int symbol))
-            return symbol;
-        VTable table = Types.Virtuals(d);
-        AddData($"{d.FullName.Replace('/', '.')}::$name", 8, 8, SymbolFlags.Local);
-        symbol = AddData($"{d.FullName.Replace('/', '.')}::$vtable", table.Slots.Count * 8, 8, SymbolFlags.Local);
-        instantiated[d] = symbol;
-        AddRelocation((int)file.Symbols[symbol].Offset - 8, Literal(d.FullName.Replace('/', '+')));
-        foreach (var slot in table.Slots.Where(s => calledRoots.Contains(s.Root)))
-            Function(slot.Implementation);
-        return symbol;
-    }
-
-    public void CallsVirtual(MethodDefinition root)
-    {
-        if (!calledRoots.Add(root))
-            return;
-        foreach (TypeDefinition d in instantiated.Keys.ToList())
-            foreach (var slot in Types.Virtuals(d).Slots.Where(s => s.Root == root))
-                Function(slot.Implementation);
-    }
-
-    /* Slots that nothing calls stay 0. */
-    private void FillVTable(TypeDefinition d, int symbol)
-    {
-        int at = (int)file.Symbols[symbol].Offset;
-        foreach (var slot in Types.Virtuals(d).Slots)
-        {
-            if (calledRoots.Contains(slot.Root))
-                AddRelocation(at, Function(slot.Implementation));
-            at += 8;
-        }
-    }
-
     /* ---- Static constructors ----------------------------------------------- */
 
     public static MethodDefinition? StaticConstructor(TypeDefinition d) => d.Methods.FirstOrDefault(m => m is { IsConstructor: true, IsStatic: true });
@@ -436,9 +394,9 @@ public sealed class ModuleCompiler
             foreach (MethodDefinition c in u.Calls)
                 Visit(c, seen);
             foreach (MethodDefinition root in u.Virtuals)
-                foreach (TypeDefinition d in instantiated.Keys)
-                    foreach (var slot in Types.Virtuals(d).Slots.Where(s => s.Root == root))
-                        Visit(slot.Implementation, seen);
+                foreach (RuntimeType t in created)
+                    foreach (MethodDefinition implementation in Implementations(t, root))
+                        Visit(implementation, seen);
         }
 
         void Run(TypeDefinition t)
@@ -555,5 +513,5 @@ public static class Extensions
         index < a.ConstructorArguments.Count ? a.ConstructorArguments[index].Value as string : null;
 
     /// <summary>Cecil's HasBody is also true for `extern` methods.</summary>
-    public static bool HasCode(this MethodDefinition m) => m.HasBody && m.RVA != 0;
+    public static bool HasCode(this MethodDefinition m) => m.HasBody && (m.RVA != 0 || Synthesizer.IsMade(m));
 }

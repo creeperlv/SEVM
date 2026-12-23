@@ -125,6 +125,7 @@ Entries marked **★** change an on-disk format or a documented API and deserve 
 | D-41 ★ | With the native collector, `sevmgc.sevm` is slower in everything and allows no threads. Its only use is a host without the collector. Keeping it means two collectors and two kinds of code to maintain and test. | Decided by the owner, before anyone used it: **remove `sevmgc.sevm`** and portable code. The collector is a part of the VM, and programs that need it do not run on hosts without it. Registers are always roots. Hosts get functions for handles, collections and shadow stacks, which they reached through the module before. |
 | D-42 ★ | SEVM-URT.md describes the .NET library as a feature of `sevm-urt`, so other hosts could not run .NET programs with files. | Decided by the owner: a **portable extension library** with bindings, which `sevm-urt` uses too. It offers the existing syscalls under their numbers instead of a new interface, so all compiled programs and the libraries for C# and JavaScript work in every host without changes. |
 | D-43 ★ | Hosts need other paths, and other storage such as compressed files or memory. | Decided by the owner: IO can be replaced completely. The host mounts file systems, which are tables of functions; the library passes them clean absolute paths. An embedded program gets nothing from the process by default: no files, variables or streams. |
+| D-44 | `object`, interfaces and casts need to know the type of a value, but strings and arrays have no vtable, because hosts read their layout. | The transpiler writes the type information in front of the vtables, and `SevmCore` has the functions for tests and casts, as the owner proposed. The VM and `sevmbcl` do not change. Strings and arrays keep their layout and get a box when they become an `object` or an interface. Array types are therefore only as exact as the code that converts them. |
 
 ---
 
@@ -591,11 +592,11 @@ Design: [BCL.md](Tools/BCL.md). Decided by the owner on 2026-12-24: the .NET lib
 
 ### 10.2 The language features that the rest of .NET needs
 
-`System.Collections.Generic`, `System.Threading.Tasks`, `Regex` and `HttpClient` cannot be written before `sevmciltc` supports what they are made of. Proposed order, not started:
+`System.Collections.Generic`, `System.Threading.Tasks`, `Regex` and `HttpClient` cannot be written before `sevmciltc` supports what they are made of. Proposed order:
 
 | ID | Task |
 | :--- | :--- |
-| BCL-10 | Interfaces, `is`, `as`, casts and boxing |
+| BCL-10 | Interfaces, `is`, `as`, casts and boxing. Done when a program that uses them prints the same as with .NET, also with a collection at every allocation |
 | BCL-11 | Exceptions: `try`, `catch`, `finally`, `using`, `lock`. The library then throws where it now ends the program |
 | BCL-12 | Generic types and methods, one copy for each set of arguments |
 | BCL-13 | Delegates, lambdas and events |

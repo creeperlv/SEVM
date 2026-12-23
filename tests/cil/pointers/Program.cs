@@ -48,6 +48,29 @@ public static class Program
         GC.Collect();
     }
 
+    /* ---- Boxes ------------------------------------------------------------- */
+
+    private struct Boxed { public string Text; [SevmTagged] public ulong Next; public long A, C; }
+    private static object Swap(object a, string s, object b) => a.ToString() + s + b.ToString();
+    private static object Same(object o) => o;
+
+    /* Boxes for the arguments of a call through a pointer, and references inside of boxes */
+    private static unsafe void TestBoxes()
+    {
+        delegate*<object, string, object, object> swap = &Swap;
+        string text = "t" + failures.ToString();
+        object result = swap(text, text, new int[3]);
+        Check(result.ToString() == "t0t0System.Int32[]", "boxes for a call through a pointer");
+        delegate*<object, object> same = &Same;
+        object box = same(new Boxed { Text = "in" + text, Next = New(41), A = 6, C = 7 });
+        object array = same(new object[] { "a" + text, 5, new[] { "b" + text } });
+        Churn(20);
+        Boxed value = (Boxed)box;
+        Check(value.Text == "int0" && Untag(value.Next).Number == 41 && value.A + value.C == 13, "references in a box");
+        object[] items = (object[])array;
+        Check((string)items[0] == "at0" && (int)items[1] == 5 && ((string[])items[2])[0] == "bt0", "boxes in an array");
+    }
+
     /* ---- Functions --------------------------------------------------------- */
 
     private static long Sixteen(long a, int b, short c, byte d, double e, float f, ulong g, bool h, long i, long j, long k, long l, long m, long n, string o, long p)
@@ -183,6 +206,7 @@ public static class Program
         Pointers();
         Tagged();
         Released();
+        TestBoxes();
         Console.WriteLine(failures == 0 ? "ok" : "failed");
         return failures;
     }

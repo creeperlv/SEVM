@@ -3,15 +3,25 @@ using sevmciltcore;
 
 namespace System
 {
-    public struct SByte
+    public struct SByte : IComparable
     {
         public const sbyte MaxValue = 127;
         public const sbyte MinValue = -128;
 
         public override string ToString() => Number.Format(this < 0 ? 0 - (ulong)this : (ulong)this, this < 0);
         public bool Equals(sbyte other) => this == other;
+        public override bool Equals(object obj) => obj is sbyte other && this == other;
         public override int GetHashCode() => this;
         public int CompareTo(sbyte other) => this < other ? -1 : this > other ? 1 : 0;
+
+        public int CompareTo(object obj)
+        {
+            if (obj == null)
+                return 1;
+            if (!(obj is sbyte))
+                SevmRuntime.FailFast("System.ArgumentException: Object must be of type SByte.");
+            return CompareTo((sbyte)obj);
+        }
 
         public static sbyte Parse(string s)
         {
@@ -33,15 +43,25 @@ namespace System
         }
     }
 
-    public struct Byte
+    public struct Byte : IComparable
     {
         public const byte MaxValue = 255;
         public const byte MinValue = 0;
 
         public override string ToString() => Number.Format(this, false);
         public bool Equals(byte other) => this == other;
+        public override bool Equals(object obj) => obj is byte other && this == other;
         public override int GetHashCode() => this;
         public int CompareTo(byte other) => this < other ? -1 : this > other ? 1 : 0;
+
+        public int CompareTo(object obj)
+        {
+            if (obj == null)
+                return 1;
+            if (!(obj is byte))
+                SevmRuntime.FailFast("System.ArgumentException: Object must be of type Byte.");
+            return CompareTo((byte)obj);
+        }
 
         public static byte Parse(string s)
         {
@@ -63,15 +83,25 @@ namespace System
         }
     }
 
-    public struct Int16
+    public struct Int16 : IComparable
     {
         public const short MaxValue = 32767;
         public const short MinValue = -32768;
 
         public override string ToString() => Number.Format(this < 0 ? 0 - (ulong)this : (ulong)this, this < 0);
         public bool Equals(short other) => this == other;
+        public override bool Equals(object obj) => obj is short other && this == other;
         public override int GetHashCode() => this;
         public int CompareTo(short other) => this < other ? -1 : this > other ? 1 : 0;
+
+        public int CompareTo(object obj)
+        {
+            if (obj == null)
+                return 1;
+            if (!(obj is short))
+                SevmRuntime.FailFast("System.ArgumentException: Object must be of type Int16.");
+            return CompareTo((short)obj);
+        }
 
         public static short Parse(string s)
         {
@@ -93,15 +123,25 @@ namespace System
         }
     }
 
-    public struct UInt16
+    public struct UInt16 : IComparable
     {
         public const ushort MaxValue = 65535;
         public const ushort MinValue = 0;
 
         public override string ToString() => Number.Format(this, false);
         public bool Equals(ushort other) => this == other;
+        public override bool Equals(object obj) => obj is ushort other && this == other;
         public override int GetHashCode() => this;
         public int CompareTo(ushort other) => this < other ? -1 : this > other ? 1 : 0;
+
+        public int CompareTo(object obj)
+        {
+            if (obj == null)
+                return 1;
+            if (!(obj is ushort))
+                SevmRuntime.FailFast("System.ArgumentException: Object must be of type UInt16.");
+            return CompareTo((ushort)obj);
+        }
 
         public static ushort Parse(string s)
         {
@@ -123,15 +163,25 @@ namespace System
         }
     }
 
-    public struct Int32
+    public struct Int32 : IComparable
     {
         public const int MaxValue = 2147483647;
         public const int MinValue = -2147483648;
 
         public override string ToString() => Number.Format(this < 0 ? 0 - (ulong)this : (ulong)this, this < 0);
         public bool Equals(int other) => this == other;
+        public override bool Equals(object obj) => obj is int other && this == other;
         public override int GetHashCode() => this;
         public int CompareTo(int other) => this < other ? -1 : this > other ? 1 : 0;
+
+        public int CompareTo(object obj)
+        {
+            if (obj == null)
+                return 1;
+            if (!(obj is int))
+                SevmRuntime.FailFast("System.ArgumentException: Object must be of type Int32.");
+            return CompareTo((int)obj);
+        }
 
         public static int Parse(string s)
         {
@@ -153,15 +203,25 @@ namespace System
         }
     }
 
-    public struct UInt32
+    public struct UInt32 : IComparable
     {
         public const uint MaxValue = 4294967295;
         public const uint MinValue = 0;
 
         public override string ToString() => Number.Format(this, false);
         public bool Equals(uint other) => this == other;
+        public override bool Equals(object obj) => obj is uint other && this == other;
         public override int GetHashCode() => (int)this;
         public int CompareTo(uint other) => this < other ? -1 : this > other ? 1 : 0;
+
+        public int CompareTo(object obj)
+        {
+            if (obj == null)
+                return 1;
+            if (!(obj is uint))
+                SevmRuntime.FailFast("System.ArgumentException: Object must be of type UInt32.");
+            return CompareTo((uint)obj);
+        }
 
         public static uint Parse(string s)
         {
@@ -183,15 +243,25 @@ namespace System
         }
     }
 
-    public struct Int64
+    public struct Int64 : IComparable
     {
         public const long MaxValue = 9223372036854775807;
         public const long MinValue = -9223372036854775808;
 
         public override string ToString() => Number.Format(this < 0 ? 0 - (ulong)this : (ulong)this, this < 0);
         public bool Equals(long other) => this == other;
+        public override bool Equals(object obj) => obj is long other && this == other;
         public override int GetHashCode() => (int)this ^ (int)(this >> 32);
         public int CompareTo(long other) => this < other ? -1 : this > other ? 1 : 0;
+
+        public int CompareTo(object obj)
+        {
+            if (obj == null)
+                return 1;
+            if (!(obj is long))
+                SevmRuntime.FailFast("System.ArgumentException: Object must be of type Int64.");
+            return CompareTo((long)obj);
+        }
 
         public static long Parse(string s)
         {
@@ -213,15 +283,25 @@ namespace System
         }
     }
 
-    public struct UInt64
+    public struct UInt64 : IComparable
     {
         public const ulong MaxValue = 18446744073709551615;
         public const ulong MinValue = 0;
 
         public override string ToString() => Number.Format(this, false);
         public bool Equals(ulong other) => this == other;
+        public override bool Equals(object obj) => obj is ulong other && this == other;
         public override int GetHashCode() => (int)this ^ (int)(this >> 32);
         public int CompareTo(ulong other) => this < other ? -1 : this > other ? 1 : 0;
+
+        public int CompareTo(object obj)
+        {
+            if (obj == null)
+                return 1;
+            if (!(obj is ulong))
+                SevmRuntime.FailFast("System.ArgumentException: Object must be of type UInt64.");
+            return CompareTo((ulong)obj);
+        }
 
         public static ulong Parse(string s)
         {
@@ -243,14 +323,25 @@ namespace System
         }
     }
 
-    public struct Boolean
+    public struct Boolean : IComparable
     {
         public static readonly string TrueString = "True";
         public static readonly string FalseString = "False";
 
         public override string ToString() => this ? "True" : "False";
         public bool Equals(bool other) => this == other;
+        public override bool Equals(object obj) => obj is bool other && this == other;
         public override int GetHashCode() => this ? 1 : 0;
+        public int CompareTo(bool other) => this == other ? 0 : this ? 1 : -1;
+
+        public int CompareTo(object obj)
+        {
+            if (obj == null)
+                return 1;
+            if (!(obj is bool))
+                SevmRuntime.FailFast("System.ArgumentException: Object must be of type Boolean.");
+            return CompareTo((bool)obj);
+        }
 
         public static bool Parse(string s)
         {
@@ -286,7 +377,7 @@ namespace System
     }
 
     /// <summary>A UTF-16 code unit. Characters of a string are bytes, see String.</summary>
-    public struct Char
+    public struct Char : IComparable
     {
         public const char MaxValue = '\uFFFF';
         public const char MinValue = '\0';
@@ -295,8 +386,18 @@ namespace System
         public override string ToString() => String.Create(this, 1);
         public static string ToString(char c) => String.Create(c, 1);
         public bool Equals(char other) => this == other;
+        public override bool Equals(object obj) => obj is char other && this == other;
         public override int GetHashCode() => this | this << 16;
         public int CompareTo(char other) => this - other;
+
+        public int CompareTo(object obj)
+        {
+            if (obj == null)
+                return 1;
+            if (!(obj is char))
+                SevmRuntime.FailFast("System.ArgumentException: Object must be of type Char.");
+            return CompareTo((char)obj);
+        }
 
         /* Classification knows ASCII only. */
         public static bool IsDigit(char c) => c >= '0' && c <= '9';
@@ -311,9 +412,38 @@ namespace System
         public static char ToLower(char c) => ToLowerInvariant(c);
     }
 
-    /* Formatting these needs an algorithm that does not exist here yet. */
-    public struct Single
+    public struct Single : IComparable
     {
+        public override string ToString()
+        {
+            /* STUB(S-005): Formatting floating-point numbers is implemented in BCL-16 */
+            SevmRuntime.FailFast("System.NotImplementedException: Formatting floating-point numbers is not implemented (S-005)");
+            return null;
+        }
+
+        /// <summary>NaN equals NaN here, unlike with ==.</summary>
+        public bool Equals(float other) => this == other || (IsNaN(this) && IsNaN(other));
+        public override bool Equals(object obj) => obj is float other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            if (this == 0 || IsNaN(this))
+                return IsNaN(this) ? 1 : 0; /* one hash for 0 and -0, and for every NaN */
+            return MathOps.BitsOf(this).GetHashCode();
+        }
+
+        /// <summary>NaN comes before all numbers.</summary>
+        public int CompareTo(float other) => this < other ? -1 : this > other ? 1 : this == other ? 0 : IsNaN(this) ? (IsNaN(other) ? 0 : -1) : 1;
+
+        public int CompareTo(object obj)
+        {
+            if (obj == null)
+                return 1;
+            if (!(obj is float))
+                SevmRuntime.FailFast("System.ArgumentException: Object must be of type Single.");
+            return CompareTo((float)obj);
+        }
+
         public const float MaxValue = 3.40282346638528859e+38f;
         public const float MinValue = -3.40282346638528859e+38f;
         public const float Epsilon = 1.4e-45f;
@@ -326,8 +456,38 @@ namespace System
         public static bool IsInfinity(float f) => f == PositiveInfinity || f == NegativeInfinity;
     }
 
-    public struct Double
+    public struct Double : IComparable
     {
+        public override string ToString()
+        {
+            /* STUB(S-005): Formatting floating-point numbers is implemented in BCL-16 */
+            SevmRuntime.FailFast("System.NotImplementedException: Formatting floating-point numbers is not implemented (S-005)");
+            return null;
+        }
+
+        /// <summary>NaN equals NaN here, unlike with ==.</summary>
+        public bool Equals(double other) => this == other || (IsNaN(this) && IsNaN(other));
+        public override bool Equals(object obj) => obj is double other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            if (this == 0 || IsNaN(this))
+                return IsNaN(this) ? 1 : 0; /* one hash for 0 and -0, and for every NaN */
+            return MathOps.BitsOf(this).GetHashCode();
+        }
+
+        /// <summary>NaN comes before all numbers.</summary>
+        public int CompareTo(double other) => this < other ? -1 : this > other ? 1 : this == other ? 0 : IsNaN(this) ? (IsNaN(other) ? 0 : -1) : 1;
+
+        public int CompareTo(object obj)
+        {
+            if (obj == null)
+                return 1;
+            if (!(obj is double))
+                SevmRuntime.FailFast("System.ArgumentException: Object must be of type Double.");
+            return CompareTo((double)obj);
+        }
+
         public const double MaxValue = 1.7976931348623157E+308;
         public const double MinValue = -1.7976931348623157E+308;
         public const double Epsilon = 4.9406564584124654E-324;

@@ -13,6 +13,7 @@ public static class Program
         Calls.Run();
         Strings.Run();
         Io.Run();
+        TypeTests.ObjectTypes.Run();
         Library.Run(args);
         return 42;
     }

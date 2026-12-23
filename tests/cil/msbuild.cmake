@@ -102,8 +102,8 @@ execute_process(COMMAND ${DOTNET} clean ${DIR}/app -c Release -o "${DIR}/app/out
 check("NOT EXISTS [[${program}]]" "clean left the module")
 
 # Errors have the position in the source, and fail the build.
-file(WRITE ${DIR}/app/App.cs "public static class App\n{\n    public static void Main() { System.Console.WriteLine((object)5); }\n}\n")
+file(WRITE ${DIR}/app/App.cs "public static class App\n{\n    public static void Main() { System.Console.WriteLine(new int[2, 2].Length); }\n}\n")
 build(app)
-check("NOT result EQUAL 0 AND log MATCHES \"App[.]cs[(]3[)]: error SCIL006\"" "the error is not reported")
+check("NOT result EQUAL 0 AND log MATCHES \"App[.]cs[(]3[)]: error SCIL013\"" "the error is not reported")
 build(app -p:SevmModule=false)
 check("result EQUAL 0" "SevmModule=false still translates")

@@ -204,6 +204,13 @@ public sealed partial class MethodCompiler
             case CecilCode.Ldftn: LoadFunction(MethodScanner.Method((MethodReference)i.Operand)); break;
             case CecilCode.Newobj: New(MethodScanner.Method((MethodReference)i.Operand)); break;
 
+            /* Types */
+            case CecilCode.Box: Box((TypeReference)i.Operand); break;
+            case CecilCode.Unbox: Unbox((TypeReference)i.Operand, false); break;
+            case CecilCode.Unbox_Any: Unbox((TypeReference)i.Operand, true); break;
+            case CecilCode.Isinst: TypeTest((TypeReference)i.Operand, false); break;
+            case CecilCode.Castclass: TypeTest((TypeReference)i.Operand, true); break;
+
             default:
                 throw new CilException(Codes.Unsupported, $"the CIL instruction {i.OpCode.Name} is not supported");
         }
@@ -321,6 +328,11 @@ public sealed partial class MethodCompiler
                 throw new CilException(Codes.Unsupported, $"the comparison of {Describe(a)} with {Describe(b)} is not supported");
             Use(a);
             Use(b);
+            if (op is CmpOp.Eq or CmpOp.Neq && MayBeSameContent(a, b))
+            {
+                CompareContent(a, b, target);
+                return op == CmpOp.Neq;
+            }
             type = DType.UInt64;
         }
         else
@@ -351,6 +363,12 @@ public sealed partial class MethodCompiler
         var target = (Mono.Cecil.Cil.Instruction)i.Operand;
         Val b = Pop(), a = Pop();
         Flush();
+        if (joins.Any(j => j.Item1 == target))
+        {
+            /* Record puts values into boxes. These may be copies of them. */
+            GoHome(b);
+            GoHome(a);
+        }
         Record(target);
         bool invert = EmitCompare(op, unsigned, a, b, S0);
         code.JumpIf(S0, invert, labels[target]);
@@ -417,7 +435,7 @@ public sealed partial class MethodCompiler
         int register = 0;
         if (!method.ReturnType.IsVoid())
         {
-            Val v = Pop();
+            Val v = BoxFor(Pop(), method.ReturnType);
             if (result != null)
                 StoreTo(result.Reg, 0, method.ReturnType, v);
             else
@@ -470,7 +488,7 @@ public sealed partial class MethodCompiler
 
     private void StoreField(FieldDefinition f)
     {
-        Val v = Pop(), o = Pop();
+        Val v = BoxFor(Pop(), f.FieldType), o = Pop();
         int offset = Types.FieldOffset(f);
         if (o.Kind == Kind.Local)
             StoreLeaves(o.Var!, o.Offset + offset, f.FieldType, v);
@@ -502,7 +520,7 @@ public sealed partial class MethodCompiler
 
     private void StoreStatic(FieldDefinition f)
     {
-        Val v = Pop();
+        Val v = BoxFor(Pop(), f.FieldType);
         if (f.Attribute("ReadOnly") == null || f.Attribute("Import") != null)
         {
             int symbol = Static(f);
@@ -562,6 +580,7 @@ public sealed partial class MethodCompiler
     {
         Val v = Pop(), a = Pop();
         type ??= a.Kind == Kind.Local ? a.Type! : a.Type is ByReferenceType r ? r.ElementType : Element(10);
+        v = BoxFor(v, type);
         if (a.Kind == Kind.Local)
         {
             bool known = Matches(a, type);
@@ -662,6 +681,7 @@ public sealed partial class MethodCompiler
     {
         Val v = Pop(), index = Pop(), array = Pop();
         type = ElementOf(array, type);
+        v = BoxFor(v, type);
         Address(array, index, Types.SizeOf(type).Size);
         if (v.InMemory)
         {

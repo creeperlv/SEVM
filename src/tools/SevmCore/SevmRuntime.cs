@@ -3,7 +3,7 @@ using sevmciltcore;
 namespace System
 {
     /// <summary>Called by generated code. The transpiler finds these methods by name.</summary>
-    internal static class SevmRuntime
+    internal static partial class SevmRuntime
     {
         /* The only syscall of SevmCore. sevm-urt has it, and other hosts can provide it to get the
          * message. In a host without it, the syscall itself traps, so the call ends in any case. */

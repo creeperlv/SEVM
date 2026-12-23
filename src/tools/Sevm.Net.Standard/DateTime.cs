@@ -8,7 +8,7 @@ namespace System
     public enum DayOfWeek { Sunday = 0, Monday = 1, Tuesday = 2, Wednesday = 3, Thursday = 4, Friday = 5, Saturday = 6 }
 
     /// <summary>A date of the Gregorian calendar with a time in units of 100 ns. Text uses the invariant culture.</summary>
-    public struct DateTime
+    public struct DateTime : IComparable
     {
         private const long MaxTicks = 3155378975999999999;
         private const long UnixTicks = 621355968000000000;
@@ -207,9 +207,17 @@ namespace System
         public static bool operator >=(DateTime a, DateTime b) => a.ticks >= b.ticks;
         public static int Compare(DateTime a, DateTime b) => a.CompareTo(b);
         public int CompareTo(DateTime value) => ticks < value.ticks ? -1 : ticks > value.ticks ? 1 : 0;
+
+        public int CompareTo(object value)
+        {
+            if (value == null)
+                return 1;
+            if (!(value is DateTime))
+                Environment.FailFast("System.ArgumentException: Object must be of type DateTime.");
+            return CompareTo((DateTime)value);
+        }
         public bool Equals(DateTime value) => ticks == value.ticks;
-        /// <summary>Objects that are not DateTime cannot be recognised.</summary>
-        public override bool Equals(object value) => false;
+        public override bool Equals(object value) => value is DateTime other && ticks == other.ticks;
         public override int GetHashCode() => (int)ticks ^ (int)(ticks >> 32);
 
         public override string ToString() => ToString("MM/dd/yyyy HH:mm:ss");

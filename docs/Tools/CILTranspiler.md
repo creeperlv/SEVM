@@ -27,8 +27,7 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 * `try` / `catch` / `finally` / `throw` exception blocks (use return codes or host trap syscalls).
 * Unresolved `System.*` BCL calls outside the limited BCL in `SevmCore` and `Sevm.Net.Standard`.
 * Runtime reflection (`typeof`, `GetType()`), `dynamic`, `async`/`await` state machines requiring `Task` BCL types, and multi-dimensional arrays (`T[,]`).
-* Interfaces (`interface` dispatch) in v1 (use `abstract` / `virtual` base classes).
-* Generics, delegates and lambdas, boxing, `isinst` / `castclass`, `checked` arithmetic, finalizers, `stackalloc`, unmanaged function pointers.
+* Generics, delegates and lambdas, `checked` arithmetic, finalizers, `stackalloc`, unmanaged function pointers.
 * `using` and `lock` statements, because they compile to `try` / `finally`.
 
 ### Semantics
@@ -36,7 +35,10 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 * **Object lifetime:** Without `--gc`, there is no garbage collector: memory is released when the process ends, or with `sevmciltcore.Memory.Free(object)`. With `--gc`, the [garbage collector](GarbageCollector.md) of the VM releases what nothing refers to.
 * **Structs as arguments** are passed as a pointer to a copy owned by the caller. **Struct return values** are written to caller-owned storage, passed as a hidden argument after `this`.
 * **`volatile`** is rejected; `Sevm.Net.Standard.Posix.Atomic` has sequentially consistent operations.
-* **Strings and arrays are not objects:** they have no vtable, so they cannot be converted to `object`, except to compare references or to pass them to `sevmciltcore.Memory`.
+* **Strings and arrays have no vtable,** because hosts read their layout. Where the program converts one to `object` or an interface, it gets a box (section 5.3). `==` and `ReferenceEquals` see through these boxes, and so does `RuntimeHelpers.GetHashCode`. `sevmciltcore.Memory` does not: a method that takes an `object` and passes it on gives it the box. A syscall with an `object` parameter also receives the box.
+* **An array does not know its element type.** Its box has the type that the code knows where it converts the array. So a `Dog[]` in a variable of type `Animal[]` is an `Animal[]` from there on, a cast between array types is rejected, and storing an element does not check its type. `string[]` and `int[][]` cannot be used as `object[]`, and `is object[]` is false for them, because their elements are not in boxes. A `System.Array` cannot be converted to `object`.
+* **Type identity** is the address of a vtable, and every module has its own. A cast fails for an object from another module.
+* **Enums and structs:** `ToString` of enums, and `Equals` and `GetHashCode` of structs without their own, are generated as code that compares the fields in order. The hash codes differ from those of .NET.
 * **Array access** checks the index and calls `panic` (`0x0001:0x0002`) if it is out of range. Null references trap. A host without `panic` traps at this syscall instead, with the message `unknown syscall 0x0001:0x0002`; the stack trace names the reason.
 * **Strings** are UTF-8. `Length` and the indexer count bytes, so they match .NET only for ASCII text.
 
@@ -51,12 +53,12 @@ All errors in reachable code are reported, as `File.cs(line): error SCILnnn: mes
 | `SCIL003` | `using` or `lock` statement |
 | `SCIL004` | Generics |
 | `SCIL005` | Delegates, lambdas, function pointers with a native calling convention |
-| `SCIL006` | Boxing |
-| `SCIL007` | `is`, `as` and casts between classes |
+| `SCIL006` | No longer used |
+| `SCIL007` | `is`, `as` and casts from one array type to another |
 | `SCIL008` | `checked` arithmetic |
 | `SCIL009` | Finalizers |
 | `SCIL010` | Native pointers, `stackalloc` |
-| `SCIL011` | Calls of interface methods |
+| `SCIL011` | No longer used |
 | `SCIL012` | Reflection |
 | `SCIL013` | Multi-dimensional arrays |
 | `SCIL014` | A type or member that is not available |
@@ -64,7 +66,7 @@ All errors in reachable code are reported, as `File.cs(line): error SCILnnn: mes
 | `SCIL016` | Anything else that is not supported, such as `volatile` |
 | `SCIL017` | The method needs too many registers |
 | `SCIL018` | Explicit layout, or a type that is too large |
-| `SCIL019` | A string or array used as `object` |
+| `SCIL019` | A `System.Array` used as `object`, or an array of strings or arrays used as `object[]` |
 
 ---
 
@@ -144,7 +146,8 @@ To preserve namespaces, classes, and overloaded methods in SEVM's flat Symbol Ta
   * Example: `Game.AI.Bot::Move(single,single)`
 * **Static Fields:** `<Namespace>.<Class>::<FieldName>`
 * Primitive types have their SEVM names (`int32`, `single`), and `bool`, `char`, `string`, `object`, `memptr`. Conversion operators append `:<ReturnType>`.
-* **VTables:** `<Namespace>.<Class>::$vtable`. The 8 bytes before it, `<Namespace>.<Class>::$name`, point to the name of the class, which `Object.ToString` returns.
+* **VTables:** `<Namespace>.<Class>::$vtable`. The 32 bytes before it, `<Namespace>.<Class>::$type`, describe the type (section 5.3).
+* **Interfaces:** `<Namespace>.<Interface>::$interface`, `<Type>::$interfaces` and `<Type>::$as_<Interface>` (section 5.4). Functions that open a box have the name of the method and `$boxed`.
 
 ### 5.2 Virtual Dispatch (`virtual` / `override`)
 For each class hierarchy defining `virtual` methods, `sevmciltc` assigns each virtual slot a 0-based index:
@@ -159,6 +162,25 @@ For each class hierarchy defining `virtual` methods, `sevmciltc` assigns each vi
    * `LOAD memptr r_fn, [r_vtbl + slot_index * 8]` (`0x13`)
    * Place `r_obj` in `r0`, `a` in `r1`, `b` in `r2`
    * `CALL_PTR arg_count=3, ret_reg=..., fn_ptr_reg=r_fn` (`0x24`)
+
+### 5.3 Type Information, Casts & Boxes
+Classes, structs and array types that the program creates, boxes or tests for have a description in front of their vtable. The address of the vtable is the identity of the type.
+
+| Offset | Content |
+| :--- | :--- |
+| `-32` | `uint64`: bits 0–7: `0` class, `1` struct or enum, `2` string or array. For structs, bits 8–15: kind of number, which is the same for an enum and its underlying type, or `0`; bits 16 and up: size in bytes |
+| `-24` | Address of the list of interfaces, or `0` |
+| `-16` | VTable of the base type, or `0`. For an array of a class: the array of the base class |
+| `-8` | Address of the name as a string. `Object.ToString` returns it |
+
+* **`isinst`, `castclass`** call functions of `SevmCore` (`System.SevmRuntime`), which follow the base types or search the list of interfaces. A wrong cast ends the program with `System.InvalidCastException`. A cast to the type that a value has anyway needs no code.
+* **`box`** allocates `8 + sizeof(T)` bytes: the vtable of the struct, then the value. `unbox` compares the types and gives the address of the value.
+* **Strings and arrays** are put into a box of 16 bytes, the vtable and the reference, when an argument, variable, field, element or result of the type `object` or an interface receives them. `null` stays `null`. A cast to `string` or an array type takes the reference out again.
+* In the vtables and interface tables of structs and strings, a small function `…$boxed` passes the content of the box to the method.
+* Without `--gc`, boxes stay in memory like all objects.
+
+### 5.4 Interface Dispatch
+The list of interfaces has pairs of `<Interface>::$interface` and the address of a table with the methods of the type in the order of the interface, and ends with 8 zero bytes. It contains only interfaces that the program uses, and only slots that it calls. A `callvirt` through an interface searches the list in a loop at the call site, loads the method, and uses `CALL_PTR`. Its cost grows with the number of interfaces of the type. If the class of the object is sealed and known, the call is direct.
 
 ---
 
@@ -291,6 +313,7 @@ Following `INSTRUCTIONS.md`'s 16-register calling convention:
 | `newobj <Ctor>` | `ALLOC` (`0x15`), `LOAD_SYM` (`0x12`) vtable, `STORE` (`0x14`) at `+0`, `CALL_SYM` (`0x23`) ctor |
 | `call <Method>` | Marshal args into `r0..r14` (+ overflow buffer in `r15` if $>16$), emit `CALL_SYM` (`0x23`) or `SYSCALL` (`0x26`), `FREE` (`0x16`) overflow buffer if used |
 | `callvirt <Method>` | Load `vtable_ptr` at `[obj + 0]`, load method `MemPtr` at `[vtable + slot * 8]`, marshal args, emit `CALL_PTR` (`0x24`) |
+| `box`, `unbox`, `isinst`, `castclass` | See section 5.3 |
 | `ret` | If non-void, `MOV r0, r[--eval_sp]`; free any local stack-allocated struct/ref slots; emit `RET r0` (`0x25`) |
 
 ---

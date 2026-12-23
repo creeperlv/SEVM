@@ -9,8 +9,29 @@ namespace System
     /// </summary>
     public sealed class String : Collections.IEnumerable
     {
-        /* The C# compiler wants this for foreach, but generates a loop. Interface calls are rejected. */
-        [SevmIntrinsic] extern Collections.IEnumerator Collections.IEnumerable.GetEnumerator();
+        Collections.IEnumerator Collections.IEnumerable.GetEnumerator() => new Enumerator(this);
+
+        /* The C# compiler makes foreach over a string a loop with an index. This is for IEnumerable. */
+        private sealed class Enumerator : Collections.IEnumerator
+        {
+            private readonly string text;
+            private int at = -1;
+
+            public Enumerator(string text) { this.text = text; }
+
+            public object Current
+            {
+                get
+                {
+                    if (at < 0 || at >= text.Length)
+                        SevmRuntime.FailFast("System.InvalidOperationException: Enumeration has either not started or has already finished.");
+                    return text[at];
+                }
+            }
+
+            public bool MoveNext() => at < text.Length && ++at < text.Length;
+            public void Reset() { at = -1; }
+        }
 
         public static readonly string Empty = "";
 
@@ -86,6 +107,20 @@ namespace System
         public static bool IsNullOrEmpty(string value) => value == null || value.Length == 0;
 
         public static bool IsNullOrWhiteSpace(string value) => value == null || value.Trim().Length == 0;
+
+        public static string Concat(object a) => a == null ? "" : a.ToString();
+        public static string Concat(object a, object b) => Concat(Concat(a), Concat(b));
+        public static string Concat(object a, object b, object c) => Concat(Concat(a), Concat(b), Concat(c));
+
+        public static string Concat(params object[] args)
+        {
+            if (args == null)
+                SevmRuntime.ArgumentNull("args");
+            Text.StringBuilder b = new Text.StringBuilder(16);
+            for (int i = 0; i < args.Length; i++)
+                b.Append(args[i]);
+            return b.ToString();
+        }
 
         public static string Concat(string a, string b)
         {
@@ -170,7 +205,7 @@ namespace System
         public bool Equals(string value) => Equals(this, value);
 
         /// <summary>Objects that are not strings cannot be recognised, so this compares addresses.</summary>
-        public override bool Equals(object obj) => (object)this == obj;
+        public override bool Equals(object obj) => obj is string other && Equals(this, other);
 
         public override int GetHashCode()
         {

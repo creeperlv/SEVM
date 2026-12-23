@@ -24,6 +24,7 @@ public static class Rejected
     private static object something;
     [SevmReadOnly] private static readonly int computed = Once(); //! SCIL015
     private static int Once() => x + 1;
+    [SevmExport] public static int Fine() => x; /* The static constructor runs only for code without errors */
 
     [SevmExport] public static void TryCatch() { try { x++; } catch (Exception) { x--; } } //! SCIL002
     [SevmExport] public static void TryFinally() { try { x++; } finally { x--; } } //! SCIL002
@@ -61,11 +62,9 @@ public static class Rejected
 
     private static int Use(Function f) => 0; //! SCIL005
 
-    [SevmExport] public static void Boxing() { something = x; } //! SCIL006
-    [SevmExport] public static string NoOverride(Plain p) => p.ToString(); //! SCIL006
-
-    [SevmExport] public static bool Is(Thing t) => t is Other; //! SCIL007
-    [SevmExport] public static Other Cast(Thing t) => (Other)t; //! SCIL007
+    [SevmExport] public static bool Is(Thing[] t) => t is Other[]; //! SCIL007
+    [SevmExport] public static Other[] Cast(Thing[] t) => (Other[])t; //! SCIL007
+    [SevmExport] public static string Float(double d) => d.ToString(); //! SCIL014
 
     [SevmExport] public static int Checked(int a) => checked(a + 1); //! SCIL008
     [SevmExport] public static byte CheckedCast(int a) => checked((byte)a); //! SCIL008
@@ -73,8 +72,6 @@ public static class Rejected
     [SevmExport] public static void Finalizer() { new WithFinalizer(); } //! SCIL009
 
     [SevmExport] public static unsafe void Stackalloc() { int* p = stackalloc int[3]; } //! SCIL010
-
-    [SevmExport] public static int Interface(IThing t) => t.Do(); //! SCIL011
 
     [SevmExport] public static void TypeOf() { something = typeof(int); } //! SCIL012
 
@@ -108,8 +105,8 @@ public static class Rejected
 
     [SevmExport] public static float Explicit() { var u = new Union(); return u.B; } //! SCIL018
 
-    [SevmExport] public static void StringObject() { something = "text"; } //! SCIL019
-    [SevmExport] public static void ArrayObject() { something = new int[1]; } //! SCIL019
+    [SevmExport] public static object[] StringsAsObjects(string[] s) => s; //! SCIL019
+    [SevmExport] public static void AnyArray(Array a) { something = a; } //! SCIL019
 
     /* An error in a method that another method with errors calls */
     [SevmExport] public static void Outer() { Inner(); throw new Exception(); } //! SCIL002

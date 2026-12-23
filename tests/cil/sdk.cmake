@@ -102,6 +102,6 @@ endif()
 # Without UseSevmNetStandard, there is no Console.
 project(embedded "<OutputType>Exe</OutputType>" "" "public static class P { public static void Main() => System.Console.WriteLine(1); }")
 build(embedded "error CS0234")
-project(rejected "<OutputType>Exe</OutputType>" "" "public static class P { public static string Main2(object o) => o.ToString(); public static void Main() { Main2(5); } }")
-build(rejected "rejected[.]cs[(]1[)]: error SCIL006")
+project(rejected "<OutputType>Exe</OutputType>" "" "public static class P { public static int Main() => new int[2, 2].Length; }")
+build(rejected "rejected[.]cs[(]1[)]: error SCIL013")
 message(STATUS "Sevm.Sdk ${VERSION} works")

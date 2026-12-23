@@ -2,7 +2,7 @@ using sevmciltcore;
 
 namespace System
 {
-    public struct TimeSpan
+    public struct TimeSpan : IComparable
     {
         public const long TicksPerMillisecond = 10000;
         public const long TicksPerSecond = 10000000;
@@ -94,10 +94,18 @@ namespace System
         public static bool operator >=(TimeSpan a, TimeSpan b) => a.ticks >= b.ticks;
 
         public bool Equals(TimeSpan obj) => ticks == obj.ticks;
-        /// <summary>Objects that are not TimeSpan cannot be recognised.</summary>
-        public override bool Equals(object obj) => false;
+        public override bool Equals(object obj) => obj is TimeSpan other && ticks == other.ticks;
         public override int GetHashCode() => (int)ticks ^ (int)(ticks >> 32);
         public int CompareTo(TimeSpan value) => ticks < value.ticks ? -1 : ticks > value.ticks ? 1 : 0;
+
+        public int CompareTo(object value)
+        {
+            if (value == null)
+                return 1;
+            if (!(value is TimeSpan))
+                SevmRuntime.FailFast("System.ArgumentException: Object must be of type TimeSpan.");
+            return CompareTo((TimeSpan)value);
+        }
 
         /// <summary>[-][d.]hh:mm:ss[.fffffff]</summary>
         public override string ToString()

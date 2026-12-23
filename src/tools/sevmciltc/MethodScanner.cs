@@ -82,10 +82,6 @@ public static class MethodScanner
                     Types.Check(p.ParameterType);
                 Types.Check(site.ReturnType);
                 return;
-            case CecilCode.Box or CecilCode.Unbox or CecilCode.Unbox_Any:
-                throw new CilException(Codes.Boxing, $"boxing of {((TypeReference)i.Operand).FullName} is not supported");
-            case CecilCode.Isinst or CecilCode.Castclass:
-                throw new CilException(Codes.Casts, $"a type test or cast to {((TypeReference)i.Operand).FullName} is not supported");
             case CecilCode.Localloc or CecilCode.Cpblk or CecilCode.Initblk:
                 throw new CilException(Codes.Pointers, "stackalloc and raw memory are not supported; use arrays or sevmciltcore.Memory");
             case CecilCode.Volatile:
@@ -115,8 +111,6 @@ public static class MethodScanner
                 MethodDefinition d = Method(r);
                 if (i.OpCode.Code == CecilCode.Newobj && Types.IsDelegate(d.DeclaringType))
                     throw new CilException(Codes.Delegates, "delegates and lambdas are not supported; use virtual methods or pointers to static methods");
-                if (d.DeclaringType.IsInterface && i.Previous?.OpCode.Code != CecilCode.Constrained)
-                    throw new CilException(Codes.Interfaces, $"the call of the interface method {Names.Method(d)} is not supported; use an abstract class");
                 if (d.Name == "GetType" && d.DeclaringType.FullName == "System.Object")
                     throw new CilException(Codes.Reflection, "GetType is not supported");
                 if (i.OpCode.Code == CecilCode.Newobj && !d.DeclaringType.IsValueType)

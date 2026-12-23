@@ -66,6 +66,7 @@ public static class Types
     private static readonly Dictionary<TypeDefinition, StructLayout?> structs = [];
     private static readonly Dictionary<TypeDefinition, ClassLayout> classes = [];
     private static readonly Dictionary<TypeDefinition, VTable> vtables = [];
+    private static readonly Dictionary<TypeDefinition, HashSet<TypeDefinition>> interfaces = [];
 
     /// <summary>Removes modifiers such as that of an `in` parameter.</summary>
     public static TypeReference Strip(this TypeReference t)
@@ -301,6 +302,51 @@ public static class Types
             if (d == ancestor)
                 return true;
         return false;
+    }
+
+    /// <summary>Strings and arrays: hosts read them, so they have no virtual table. As an object of any type, they are in a box.</summary>
+    public static bool IsBare(TypeReference? t) => t is ArrayType || t?.FullName is "System.String" or "System.Array";
+
+    /// <summary>References to objects with a virtual table.</summary>
+    public static bool IsObject(TypeReference? t) =>
+        t is not (null or TypeSpecification or GenericParameter) && t.Scope != null && t.FullName != MemPtr && !IsBare(t) && Definition(t) is { IsValueType: false };
+
+    /// <summary>Object and interfaces, which may refer to boxes.</summary>
+    public static bool HoldsAny(TypeReference? t) => t?.Strip() is { } s && IsObject(s) && (s.FullName == "System.Object" || Definition(s).IsInterface);
+
+    /// <summary>All interfaces of a class or struct, also those of its base classes and of other interfaces.</summary>
+    public static HashSet<TypeDefinition> Interfaces(TypeDefinition d)
+    {
+        if (interfaces.TryGetValue(d, out var known))
+            return known;
+        HashSet<TypeDefinition> all = [];
+        foreach (InterfaceImplementation i in d.Interfaces.Where(i => i.InterfaceType is not GenericInstanceType))
+        {
+            TypeDefinition t = Definition(i.InterfaceType);
+            all.Add(t);
+            all.UnionWith(Interfaces(t));
+        }
+        if (d.BaseType != null)
+            all.UnionWith(Interfaces(Definition(d.BaseType)));
+        return interfaces[d] = all;
+    }
+
+    /// <summary>The method that a class or struct has for a method of an interface.</summary>
+    public static MethodDefinition InterfaceMethod(TypeDefinition d, MethodDefinition wanted)
+    {
+        TypeDefinition? c = d;
+        /* The class that names the interface decides, and not one that is derived from it. */
+        while (c != null && !c.Interfaces.Any(i => i.InterfaceType is not GenericInstanceType && Definition(i.InterfaceType) is var t
+                   && (t == wanted.DeclaringType || Interfaces(t).Contains(wanted.DeclaringType))))
+            c = c.BaseType == null ? null : Definition(c.BaseType);
+        for (; c != null; c = c.BaseType == null ? null : Definition(c.BaseType))
+        {
+            MethodDefinition? m = c.Methods.FirstOrDefault(m => m.Overrides.Any(o => o.Resolve() == wanted))
+                ?? c.Methods.FirstOrDefault(m => m is { IsVirtual: true, IsPublic: true } && SameSignature(m, wanted) && m.ReturnType.FullName == wanted.ReturnType.FullName);
+            if (m != null)
+                return HasSlot(m) ? Virtuals(d).Slots.First(s => s.Root == Root(m)).Implementation : m;
+        }
+        throw new CilException(Codes.Unresolved, $"{d.FullName} has no method for {Names.Method(wanted)}");
     }
 
     public static CustomAttribute? Attribute(this ICustomAttributeProvider p, string name) =>

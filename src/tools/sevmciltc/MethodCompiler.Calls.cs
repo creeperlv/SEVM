@@ -93,7 +93,9 @@ public sealed partial class MethodCompiler
         List<Val> values = PopArguments(m);
         Val? self = m.HasThis ? Pop() : null;
         if (constraint != null)
-            (m, isVirtual, self) = Constrain(m, constraint, self!);
+            (m, isVirtual, self) = Constrain(m, constraint, self!, values);
+        if (m is { Name: "ToString", DeclaringType.FullName: "System.Single" or "System.Double" })
+            throw new CilException(Codes.Unresolved, "formatting floating-point numbers is not available yet");
 
         if (m.Attribute("Reinterpret") != null)
         {
@@ -113,15 +115,15 @@ public sealed partial class MethodCompiler
         if (!direct)
         {
             root = Types.Root(m);
-            /* Strings have no table, and sealed classes do not need it. */
-            if (self!.Type is ArrayType)
-                throw new CilException(Codes.StringAsObject, $"{m.Name} of an array is not supported, because arrays have no virtual methods");
-            if (self.Type != null && self.Type is not NullType && Types.Definition(self.Type) is { IsSealed: true } type)
-            {
-                m = Types.Virtuals(type).Slots.First(s => s.Root == root).Implementation;
-                direct = true;
-            }
+            /* Sealed classes do not need their table. */
+            if (Types.IsObject(self!.Type) || self.Type?.FullName == "System.String")
+                if (Types.Definition(self.Type!) is { IsSealed: true } type)
+                {
+                    m = root.DeclaringType.IsInterface ? Types.InterfaceMethod(type, root) : Types.Virtuals(type).Slots.First(s => s.Root == root).Implementation;
+                    direct = true;
+                }
         }
+        BoxArguments(values, m.Parameters, ref self, self != null && Types.IsBare(self.Type) && !Types.IsBare(m.DeclaringType));
 
         var operands = new List<Operand>();
         if (self != null)
@@ -129,17 +131,13 @@ public sealed partial class MethodCompiler
             TypeReference type = m.DeclaringType.IsValueType ? new ByReferenceType(m.DeclaringType) : m.DeclaringType;
             if (self.Kind != Kind.Local && self.Kind != Kind.Ref)
                 throw new CilException(Codes.Unsupported, $"{Names.Method(m)} is called on {Describe(self)}");
-            if (type.Is("System.Object"))
-                type = self.Type is null or NullType ? type : self.Type; /* no complaint about strings here */
             if (isVirtual && direct && !self.IsThis && !m.DeclaringType.IsValueType)
                 code.Emit(Ins.Load(DType.UInt8, (byte)Use(self), S0)); /* traps for null */
             operands.Add(new Operand(self, type, -1));
         }
         int returned = AddResult(m, operands);
-        /* These only look at the address. */
-        bool anyObject = m.DeclaringType.FullName == "System.Runtime.CompilerServices.RuntimeHelpers" || m.Name == "ReferenceEquals";
         for (int i = 0; i < values.Count; i++)
-            operands.Add(new Operand(anyObject ? Untyped(values[i]) : values[i], m.Parameters[i].ParameterType, -1));
+            operands.Add(new Operand(values[i], m.Parameters[i].ParameterType, -1));
 
         if (m.Attribute("Syscall") is { } syscall)
         {
@@ -168,6 +166,16 @@ public sealed partial class MethodCompiler
         {
             module.CallsVirtual(root!);
             uses.Virtuals.Add(root!);
+            if (root!.DeclaringType.IsInterface)
+            {
+                int function = Above([.. values, self!]);
+                FindInterfaceMethod(self!, root, function);
+                int count = PlaceArguments(operands);
+                code.Emit(Ins.CallPtr((byte)count, (byte)ResultRegister(m), (byte)function));
+                FreeOverflow(operands.Count);
+                PushResult(m, returned);
+                return;
+            }
             int slot = Types.Virtuals(m.DeclaringType).IndexOf(root!);
             int argc = PlaceArguments(operands);
             code.Emit(Ins.Load(DType.MemPtr, 0, S0));
@@ -196,6 +204,14 @@ public sealed partial class MethodCompiler
         var values = new Val[site.Parameters.Count];
         for (int i = values.Length - 1; i >= 0; i--)
             values[i] = Pop();
+        List<Val> arguments = [.. values];
+        if (arguments.Where((v, i) => NeedsBox(v, site.Parameters[i].ParameterType)).Any())
+        {
+            Val? none = null;
+            GoHome(pointer);
+            BoxArguments(arguments, site.Parameters, ref none, false);
+            values = [.. arguments];
+        }
         var operands = new List<Operand>();
         bool isStruct = Types.Primitive(site.ReturnType) == null;
         int returned = -1;
@@ -220,25 +236,20 @@ public sealed partial class MethodCompiler
         Push(new Val { Kind = KindOf(to), Reg = Use(values[0]), Repr = to, Type = m.ReturnType.Strip() });
     }
 
-    private static Val Untyped(Val v)
-    {
-        Val copy = Copy(v);
-        if (v.Kind == Kind.Ref)
-            copy.Type = null;
-        return copy;
-    }
-
     /// <summary>A call through `constrained.`: the receiver is the address of a T.</summary>
-    private (MethodDefinition, bool, Val) Constrain(MethodDefinition m, TypeReference constraint, Val self)
+    private (MethodDefinition, bool, Val) Constrain(MethodDefinition m, TypeReference constraint, Val self, List<Val> values)
     {
         if (!constraint.IsValueType || constraint.Is(Types.MemPtr))
             throw new CilException(Codes.Unsupported, $"a constrained call on {constraint.FullName} is not supported");
         TypeDefinition type = Types.Definition(constraint);
+        module.Synthesizer.Complete(type);
         MethodDefinition? found = type.Methods.FirstOrDefault(x => x.Overrides.Any(o => o.FullName == m.FullName))
             ?? type.Methods.FirstOrDefault(x => x.IsVirtual && Types.SameSignature(x, m));
-        return found == null
-            ? throw new CilException(Codes.Boxing, $"{type.FullName} does not override {m.Name}, so the call would need boxing, which is not supported")
-            : (found, false, self);
+        if (found != null)
+            return (found, false, self);
+        /* A method of Object that the type does not override */
+        MakeIndependent(values);
+        return (m, true, BoxAt(self, constraint));
     }
 
     /// <summary>Adds the hidden argument for a struct result. Returns where the result will be, or -1.</summary>
@@ -352,6 +363,8 @@ public sealed partial class MethodCompiler
             return;
         }
         TriggersCall(type);
+        Val? none = null;
+        BoxArguments(values, constructor.Parameters, ref none, false);
         bool isStruct = type.IsValueType;
         int temp = -1;
         var operands = new List<Operand>();
@@ -370,28 +383,8 @@ public sealed partial class MethodCompiler
         if (!isStruct)
         {
             int home = NextHome();
-            if (Collected)
-            {
-                /* The arguments are in r1 to r15 already, and gc_alloc may use all registers but these. */
-                code.Emit(Ins.LoadSym(0, (uint)module.Layout(Types.ObjectReferences(type), Types.Class(type).Size, [], 0)));
-                if (argc > 1)
-                    code.Emit(Ins.Mov(1, S1));
-                code.Emit(Ins.Set(1, (ulong)Types.Class(type).Size));
-                code.Emit(module.Collector("gc_alloc", 2, 0));
-                if (argc > 1)
-                    code.Emit(Ins.Mov(S1, 1));
-            }
-            else
-            {
-                code.Emit(Ins.Set(0, (ulong)Types.Class(type).Size));
-                code.Emit(Ins.Alloc(0, 0));
-            }
-            int allocated = code.NewLabel();
-            code.JumpIf(0, false, allocated);
-            code.Emit(Ins.CallSym(0, S0, (uint)RuntimeFunction("OutOfMemory")));
-            code.Mark(allocated);
-            code.Emit(Ins.LoadSym(S0, (uint)module.VTableOf(type)));
-            code.Emit(Ins.Store(DType.MemPtr, 0, S0));
+            /* The arguments are in r1 to r15 already. The rest of the registers is free for the allocation. */
+            Allocate(type, Types.ObjectReferences(type), Types.Class(type).Size, argc > 1);
             code.Emit(Ins.Mov(0, (byte)home));
         }
         if (!empty)

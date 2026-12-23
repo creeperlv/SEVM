@@ -17,10 +17,37 @@ namespace System
     }
 
     public abstract class ValueType : Object { }
-    public abstract class Enum : ValueType { }
+
+    /// <summary>The transpiler adds the methods to every enum.</summary>
+    public abstract class Enum : ValueType, IComparable
+    {
+        /* Every enum overrides it. */
+        public virtual int CompareTo(object target)
+        {
+            SevmRuntime.WrongEnum();
+            return 0;
+        }
+
+        public bool HasFlag(Enum flag) => SevmRuntime.HasFlag(Memory.AddressOf(this), Memory.AddressOf(flag));
+    }
+
     public struct Void { }
-    public struct IntPtr { }
-    public struct UIntPtr { }
+
+    public struct IntPtr
+    {
+        [SevmReinterpret] private static extern long Value(IntPtr p);
+        public override string ToString() => Value(this).ToString();
+        public override bool Equals(object obj) => obj is IntPtr other && Value(this) == Value(other);
+        public override int GetHashCode() => Value(this).GetHashCode();
+    }
+
+    public struct UIntPtr
+    {
+        [SevmReinterpret] private static extern ulong Value(UIntPtr p);
+        public override string ToString() => Value(this).ToString();
+        public override bool Equals(object obj) => obj is UIntPtr other && Value(this) == Value(other);
+        public override int GetHashCode() => Value(this).GetHashCode();
+    }
 
     public abstract class Array
     {
@@ -30,6 +57,11 @@ namespace System
     public interface IDisposable
     {
         void Dispose();
+    }
+
+    public interface IComparable
+    {
+        int CompareTo(object obj);
     }
 
     public delegate void Action();
@@ -97,7 +129,7 @@ namespace System.Runtime.CompilerServices
         /// <summary>Of the address, so it does not change.</summary>
         public static int GetHashCode(object o)
         {
-            ulong address = (ulong)Memory.AddressOf(o);
+            ulong address = SevmRuntime.Identity(Memory.AddressOf(o));
             return (int)(address >> 32) * 31 + (int)address;
         }
     }

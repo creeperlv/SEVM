@@ -65,6 +65,10 @@ foreach(case
     "parse|System.FormatException" "overflow|System.OverflowException" "parsenull|System.ArgumentNullException"
     "substring|System.ArgumentOutOfRangeException.*length" "missing|System.IO.FileNotFoundException.*does-not-exist"
     "size|System.OverflowException" "memory|System.OutOfMemoryException" "abs|System.OverflowException"
+    "cast|InvalidCastException.*'Cat' to type 'Dog'" "castinterface|InvalidCastException.*'Dog' to type 'ICat'"
+    "caststring|InvalidCastException.*'System.Int32\\[\\]' to type 'System.String'" "castarray|InvalidCastException.*'System.String' to"
+    "unbox|InvalidCastException.*'System.Int32' to type 'System.Int64'" "unboxnull|System.NullReferenceException" "nullinterface|null"
+    "compare|System.ArgumentException" "float|S-005"
     "failfast|own message" "recursion|stack overflow")
   string(REPLACE "|" ";" case "${case}")
   list(GET case 0 argument)
@@ -148,7 +152,7 @@ foreach(mode gc gc-stress)
   endforeach()
 
   sevm_cil_again(panics_${mode} ${dir}/panics.sevm panics OPTIONS ${options})
-  foreach(case "index|IndexOutOfRangeException" "nullvirtual|null" "missing|FileNotFoundException.*does-not-exist"
+  foreach(case "index|IndexOutOfRangeException" "nullvirtual|null" "nullinterface|null" "cast|InvalidCastException" "missing|FileNotFoundException.*does-not-exist"
       "memory|OutOfMemoryException" "recursion|overflow")
     string(REPLACE "|" ";" case "${case}")
     list(GET case 0 argument)

@@ -1,0 +1,220 @@
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+using Sevm.Format;
+using Instruction = Mono.Cecil.Cil.Instruction;
+
+namespace Sevm.Cil;
+
+/// <summary>
+/// Methods that .NET implements with reflection, as CIL: ToString of enums, and Equals and GetHashCode of structs
+/// that do not override them. They are translated only if something calls them.
+/// </summary>
+public sealed class Synthesizer(ModuleCompiler module)
+{
+    private static readonly HashSet<MethodDefinition> made = [];
+    private readonly HashSet<TypeDefinition> done = [];
+
+    public static bool IsMade(MethodDefinition m) => made.Contains(m);
+
+    public void Complete(TypeDefinition d)
+    {
+        if (!d.IsValueType || !done.Add(d) || d.HasGenericParameters)
+            return;
+        if (d.IsEnum)
+        {
+            if (Has(d, "ToString", 0))
+                return;
+            EnumToString(d);
+            EnumCompare(d);
+        }
+        else if (Types.Primitive(d) == null)
+        {
+            if (!Has(d, "Equals", 1))
+                StructEquals(d);
+            if (!Has(d, "GetHashCode", 0))
+                StructHash(d);
+        }
+    }
+
+    private static bool Has(TypeDefinition d, string name, int parameters) => d.Methods.Any(m => m is { IsVirtual: true, IsNewSlot: false }
+        && m.Name == name && m.Parameters.Count == parameters && (parameters == 0 || m.Parameters[0].ParameterType.Is("System.Object")));
+
+    private ILProcessor Add(TypeDefinition d, string name, string result, params string[] parameters)
+    {
+        var m = new MethodDefinition(name, MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig, module.Core(result));
+        foreach (string p in parameters)
+            m.Parameters.Add(new ParameterDefinition(module.Core(p)));
+        made.Add(m);
+        d.Methods.Add(m);
+        return m.Body.GetILProcessor();
+    }
+
+    private static bool IsInteger(TypeReference t) => t.Strip() is not TypeSpecification && Types.Definition(t).IsValueType && !t.Is(Types.MemPtr)
+        && Types.Primitive(t) is { } p && p.IsInteger();
+
+    /* Addresses, which nothing but == can compare */
+    private static bool IsPointer(TypeReference t) => t.Strip() is FunctionPointerType || t.Is(Types.MemPtr);
+
+    /// <summary>Whether a field needs a box to become an object.</summary>
+    private static bool IsStruct(TypeReference t) =>
+        t.Strip() is not TypeSpecification && Types.Definition(t.Strip()).IsValueType && !IsInteger(t) && !IsPointer(t);
+
+    private void StructEquals(TypeDefinition d)
+    {
+        ILProcessor il = Add(d, "Equals", "System.Boolean", "System.Object");
+        Instruction no = il.Create(OpCodes.Ldc_I4_0);
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Isinst, d);
+        il.Emit(OpCodes.Brfalse, no);
+        MethodDefinition equals = module.Core("System.Object").Methods.First(m => m is { Name: "Equals", IsStatic: true });
+        foreach (FieldDefinition f in d.Fields.Where(f => !f.IsStatic))
+        {
+            bool boxed = IsStruct(f.FieldType);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldfld, f);
+            if (boxed)
+                il.Emit(OpCodes.Box, f.FieldType);
+            il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Unbox, d);
+            il.Emit(OpCodes.Ldfld, f);
+            if (boxed)
+                il.Emit(OpCodes.Box, f.FieldType);
+            if (IsInteger(f.FieldType) || IsPointer(f.FieldType))
+                il.Emit(OpCodes.Bne_Un, no);
+            else
+            {
+                il.Emit(OpCodes.Call, equals);
+                il.Emit(OpCodes.Brfalse, no);
+            }
+        }
+        il.Emit(OpCodes.Ldc_I4_1);
+        il.Emit(OpCodes.Ret);
+        il.Append(no);
+        il.Emit(OpCodes.Ret);
+    }
+
+    private void StructHash(TypeDefinition d)
+    {
+        ILProcessor il = Add(d, "GetHashCode", "System.Int32");
+        il.Emit(OpCodes.Ldc_I4, 17);
+        foreach (FieldDefinition f in d.Fields.Where(f => !f.IsStatic && !IsPointer(f.FieldType)))
+        {
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldfld, f);
+            if (IsInteger(f.FieldType))
+                il.Emit(OpCodes.Conv_I8);
+            else if (IsStruct(f.FieldType))
+                il.Emit(OpCodes.Box, f.FieldType);
+            il.Emit(OpCodes.Call, module.Runtime(IsInteger(f.FieldType) ? "AddHash" : "AddObjectHash"));
+        }
+        il.Emit(OpCodes.Ret);
+    }
+
+    /* Equals, GetHashCode and CompareTo, with those of the number */
+    private void EnumCompare(TypeDefinition d)
+    {
+        TypeDefinition number = Types.Definition(d.Fields.First(f => !f.IsStatic).FieldType);
+        MethodDefinition Of(string name, params string[] parameters) => number.Methods.First(m => m.Name == name
+            && m.Parameters.Select(p => p.ParameterType.FullName).SequenceEqual(parameters));
+
+        ILProcessor il = Add(d, "Equals", "System.Boolean", "System.Object");
+        Instruction no = il.Create(OpCodes.Ldc_I4_0);
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Isinst, d);
+        il.Emit(OpCodes.Brfalse, no);
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldobj, d);
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Unbox_Any, d);
+        il.Emit(OpCodes.Ceq);
+        il.Emit(OpCodes.Ret);
+        il.Append(no);
+        il.Emit(OpCodes.Ret);
+
+        il = Add(d, "GetHashCode", "System.Int32");
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Call, Of("GetHashCode"));
+        il.Emit(OpCodes.Ret);
+
+        il = Add(d, "CompareTo", "System.Int32", "System.Object");
+        Instruction other = il.Create(OpCodes.Ldarg_1), same = il.Create(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Brtrue, other);
+        il.Emit(OpCodes.Ldc_I4_1);
+        il.Emit(OpCodes.Ret);
+        il.Append(other);
+        il.Emit(OpCodes.Isinst, d);
+        il.Emit(OpCodes.Brtrue, same);
+        il.Emit(OpCodes.Call, module.Runtime("WrongEnum"));
+        il.Append(same);
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Unbox_Any, number);
+        il.Emit(OpCodes.Call, Of("CompareTo", number.FullName));
+        il.Emit(OpCodes.Ret);
+    }
+
+    private void EnumToString(TypeDefinition d)
+    {
+        TypeReference number = d.Fields.First(f => !f.IsStatic).FieldType;
+        bool signed = Types.Primitive(number)!.Value.ToString().StartsWith("Int");
+        bool flags = d.CustomAttributes.Any(a => a.AttributeType.FullName == "System.FlagsAttribute");
+        var values = new List<(ulong Value, string Name)>();
+        foreach (FieldDefinition f in d.Fields.Where(f => f is { IsStatic: true, HasConstant: true }))
+        {
+            ulong v = signed ? (ulong)Convert.ToInt64(f.Constant) : Convert.ToUInt64(f.Constant);
+            if (values.All(x => x.Value != v))
+                values.Add((v, f.Name));
+        }
+        ILProcessor il = Add(d, "ToString", "System.String");
+
+        void Value()
+        {
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldobj, d);
+            il.Emit(signed ? OpCodes.Conv_I8 : OpCodes.Conv_U8);
+        }
+
+        /* One value with a name, also in an enum with flags */
+        foreach (var (value, name) in values)
+        {
+            Instruction next = il.Create(OpCodes.Nop);
+            Value();
+            il.Emit(OpCodes.Ldc_I8, (long)value);
+            il.Emit(OpCodes.Bne_Un, next);
+            il.Emit(OpCodes.Ldstr, name);
+            il.Emit(OpCodes.Ret);
+            il.Append(next);
+        }
+        if (flags && values.Any(v => v.Value != 0))
+        {
+            var rest = new VariableDefinition(module.Core("System.UInt64"));
+            var text = new VariableDefinition(module.Core("System.String"));
+            il.Body.Variables.Add(rest);
+            il.Body.Variables.Add(text);
+            Value();
+            il.Emit(OpCodes.Stloc, rest);
+            il.Emit(OpCodes.Ldnull);
+            il.Emit(OpCodes.Stloc, text);
+            foreach (var (value, name) in values.Where(v => v.Value != 0).OrderByDescending(v => v.Value))
+            {
+                il.Emit(OpCodes.Ldloca, rest);
+                il.Emit(OpCodes.Ldloc, text);
+                il.Emit(OpCodes.Ldc_I8, (long)value);
+                il.Emit(OpCodes.Ldstr, name);
+                il.Emit(OpCodes.Call, module.Runtime("AddFlag"));
+                il.Emit(OpCodes.Stloc, text);
+            }
+            Instruction unknown = il.Create(OpCodes.Nop);
+            il.Emit(OpCodes.Ldloc, rest);
+            il.Emit(OpCodes.Brtrue, unknown);
+            il.Emit(OpCodes.Ldloc, text);
+            il.Emit(OpCodes.Brfalse, unknown);
+            il.Emit(OpCodes.Ldloc, text);
+            il.Emit(OpCodes.Ret);
+            il.Append(unknown);
+        }
+        Value();
+        il.Emit(OpCodes.Call, module.Runtime(signed ? "SignedText" : "UnsignedText"));
+        il.Emit(OpCodes.Ret);
+    }
+}

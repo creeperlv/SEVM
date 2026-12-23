@@ -446,6 +446,9 @@ public sealed partial class MethodCompiler
     /// <summary>Remembers the types on the stack for a branch target. All values are at home.</summary>
     private void Record(Mono.Cecil.Cil.Instruction target)
     {
+        for (int i = 0; i < stack.Count; i++)
+            if (joins.Contains((target, i)) && Types.IsBare(stack[i].Type))
+                stack[i] = BoxReference(stack[i]);
         if (!states.TryGetValue(target, out var known))
         {
             states[target] = stack.Select(v => new Val
@@ -462,10 +465,7 @@ public sealed partial class MethodCompiler
             if (a.Home != b.Home || a.Width != b.Width || a.Kind != (b.Kind == Kind.Local ? Kind.Ref : b.Kind)
                 || (a.Kind == Kind.Struct && a.Type!.FullName != b.Type!.FullName))
                 throw new CilException(Codes.Unsupported, "branches join with different types on the stack");
-            if (a.Type is NullType)
-                a.Type = b.Type;
-            else if (a.Type?.FullName != b.Type?.FullName && b.Type is not NullType)
-                a.Type = null;
+            a.Type = Join(a.Type, b.Type, target, i);
         }
     }
 
@@ -600,6 +600,7 @@ public sealed partial class MethodCompiler
 
     private void StoreVar(Var v, Val value)
     {
+        value = BoxFor(value, v.Type);
         if (v.InMemory)
             StoreTo(v.Pointer ? v.Reg : Frame, v.Pointer ? 0 : v.FrameOffset, v.Type, value);
         else
@@ -657,8 +658,10 @@ public sealed partial class MethodCompiler
         DType to = Types.Primitive(type) ?? throw new CilException(Codes.Unsupported, $"a primitive value is used as {type.FullName}");
         int from = Use(v);
         Kind target = KindOf(to);
-        if (target == Kind.Ref && type.Is("System.Object") && v.Type is { } t && (t is ArrayType || t.Is("System.String")))
-            throw new CilException(Codes.StringAsObject, "strings and arrays cannot be used as object, because they have no virtual methods");
+        if (NeedsBox(v, type))
+            throw new CilException(Codes.StringAsObject, $"{v.Type!.FullName} cannot be used as {type.FullName} here");
+        if (v.Type is ArrayType { ElementType: var e } && Types.IsBare(e) && type.Strip() is ArrayType { ElementType: var x } && Types.HoldsAny(x))
+            throw new CilException(Codes.StringAsObject, $"{v.Type.FullName} cannot be used as {type.FullName}, because its elements are not in boxes; copy them");
         if (v.Kind == Kind.I8 && type.Strip() is FunctionPointerType)
             return from; /* made from a number */
         if (v.Kind is Kind.Ref or Kind.Local ? target is Kind.Ref : v.Kind == target && target is Kind.R4 or Kind.R8 or Kind.I8)
