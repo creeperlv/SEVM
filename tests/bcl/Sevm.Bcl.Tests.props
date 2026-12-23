@@ -1,0 +1,12 @@
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)../bindings/Sevm.Binding.Tests.props" />
+  <PropertyGroup>
+    <SevmBclNative>$(SevmNative.Replace('/libsevm.', '/libsevmbcl.').Replace('/sevm.dll', '/sevmbcl.dll'))</SevmBclNative>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)../../samples/files/host/GzipFileSystem.cs" Link="GzipFileSystem.cs" />
+    <None Include="$(SevmBclNative);$(SevmBuildDir)tests/samples/files_visits.sevm;$(MSBuildThisFileDirectory)../../src/tools/sevm-urt/include/sevm_bcl.h"
+      CopyToOutputDirectory="PreserveNewest" Visible="false" Link="%(Filename)%(Extension)" />
+    <None Include="$(MSBuildThisFileDirectory)exports.txt" CopyToOutputDirectory="PreserveNewest" Visible="false" Link="bcl-exports.txt" />
+  </ItemGroup>
+</Project>

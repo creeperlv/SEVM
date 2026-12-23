@@ -1,12 +1,12 @@
 # SEVM Status
 
-**Last updated:** 2026-12-24 · **Current phase:** 6, .NET BCL · **Next task:** BCL-04
+**Last updated:** 2026-12-24 · **Current phase:** 6, .NET BCL · **Next task:** BCL-10
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
 ## Summary
 
-The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs and signs modules, and runs as a part of `dotnet build`. The NuGet package `Sevm.Sdk` brings this to projects outside of the repository. C# programs can use the [garbage collector](docs/Tools/GarbageCollector.md) of the VM, also with threads. It is off by default. The limited BCL is `SevmCore` for every host and `Sevm.Net.Standard` for `sevm-urt`. `sevm.hpp` is the C++ wrapper, and `Sevm.Binding` the C# binding, with a NuGet package that contains the native libraries. `sevmjsc` translates JavaScript modules, with the runtime `jsrt` and, for `sevm-urt`, `jsrt-urt`. `samples/stdio` shows both sides in C#: a host with its own stdio syscalls, and programs in C# and JavaScript that use them.
+The VM core and the assembler tools work. `sevmasm` assembles, links, disassembles and inspects modules, and its programs run in the real VM. `sevm-urt` runs programs with files, processes, threads and sockets. It calls native libraries through libffi when started with `--allow-ffi`. `sevmciltc` translates C# programs and signs modules, and runs as a part of `dotnet build`. The NuGet package `Sevm.Sdk` brings this to projects outside of the repository. C# programs can use the [garbage collector](docs/Tools/GarbageCollector.md) of the VM, also with threads. It is off by default. The limited BCL is `SevmCore` for every host and `Sevm.Net.Standard` for `sevm-urt` and hosts with [SEVM.Bcl](docs/Tools/BCL.md). This native library gives a VM files, console and more, and the host decides what is behind every path. It has bindings for C++ (`sevm_bcl.hpp`) and C# (`Sevm.Bcl`). `sevm.hpp` is the C++ wrapper, and `Sevm.Binding` the C# binding, with a NuGet package that contains the native libraries. `sevmjsc` translates JavaScript modules, with the runtime `jsrt` and, for `sevm-urt`, `jsrt-urt`. `samples/files` is a C# host with a directory, a compressed directory and memory as the files of a .NET program. `samples/stdio` shows both sides in C#: a host with its own stdio syscalls, and programs in C# and JavaScript that use them.
 
 ## Phases
 
@@ -21,7 +21,7 @@ The VM core and the assembler tools work. `sevmasm` assembles, links, disassembl
 | 7 Garbage collector, first as a guest module | Done | 7 / 7 |
 | 9 Native collector, before Phase 8 | Done | 9 / 9 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Done | 14 / 14 |
-| 6 .NET BCL as a library for every host | In progress | 4 / 6, then BCL-10 to BCL-18 |
+| 6 .NET BCL as a library for every host | In progress | 6 / 6, then BCL-10 to BCL-18 |
 
 ## Tasks of the current phase
 
@@ -33,7 +33,9 @@ States: `todo`, `doing`, `blocked`, `done`.
 | BCL-02 | done | `sevm-urt --root`, `--mount`, `--memory` |
 | BCL-05 | done | `System.IO`, `StringBuilder`, dates and more; compared with .NET, and one program runs in several hosts |
 | BCL-03 | done | `sevm_bcl.hpp` |
-| BCL-04, BCL-06 | todo | |
+| BCL-04 | done | `Sevm.Bcl` for .NET Standard 2.0 and .NET 10, files as `Stream` |
+| BCL-06 | done | `samples/files`; the NuGet package is built locally and not published |
+| BCL-10 to BCL-18 | todo | Language features and the rest of .NET, see the [plan](docs/IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs) |
 | JS-01 | done | `sevmciltc`: function pointers, `[SevmTagged]`, `[SevmReinterpret]`, exports without a check for the initialisation |
 | JS-02 | done | `jsrt` in C#: values, strings, exact conversion of numbers to text and back |
 | JS-03 | done | Objects, functions, operators |
@@ -50,7 +52,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 ## Next steps
 
-BCL-04 and BCL-06. After them, BCL-10 to BCL-18 bring the language features that collections, tasks and the rest of .NET need.
+BCL-10 to BCL-18 bring the language features that collections, tasks and the rest of .NET need.
 
 Not done since Phase 8 began: basic tests on Linux arm64 and macOS arm64.
 

@@ -9,10 +9,13 @@
   <Project Path="tests/asm/Sevm.Asm.Tests/Sevm.Asm.Tests.csproj" />
   <Project Path="tests/cil/Sevm.Cil.Tests/Sevm.Cil.Tests.csproj" />
   <Project Path="src/bindings/csharp/Sevm/Sevm.csproj" />
+  <Project Path="src/bindings/csharp/Sevm.Bcl/Sevm.Bcl.csproj" />
   <Project Path="src/tools/jsrt/jsrt.csproj" />
   <Project Path="src/tools/jsrt-urt/jsrt-urt.csproj" />
   <Project Path="src/tools/sevmjsc/sevmjsc.csproj" />
   <Project Path="tests/js/Sevm.Js.Tests/Sevm.Js.Tests.csproj" />
   <Project Path="tests/bindings/Sevm.Binding.Tests/Sevm.Binding.Tests.csproj" />
   <Project Path="tests/bindings/Sevm.Binding.Tests.NetStandard/Sevm.Binding.Tests.NetStandard.csproj" />
+  <Project Path="tests/bcl/Sevm.Bcl.Tests/Sevm.Bcl.Tests.csproj" />
+  <Project Path="tests/bcl/Sevm.Bcl.Tests.NetStandard/Sevm.Bcl.Tests.NetStandard.csproj" />
 </Solution>

@@ -9,6 +9,7 @@ namespace Sevm;
 internal sealed class VmHandle : SafeHandleZeroOrMinusOneIsInvalid
 {
     private readonly List<GCHandle> weak = [];
+    private readonly List<Action> afterwards = [];
 
     public VmHandle(IntPtr vm) : base(true) => SetHandle(vm);
 
@@ -23,9 +24,15 @@ internal sealed class VmHandle : SafeHandleZeroOrMinusOneIsInvalid
         return GCHandle.ToIntPtr(h);
     }
 
+    /// <summary>Runs after the VM is destroyed, perhaps on the thread of the finalizers. It must not throw.</summary>
+    public void AddRelease(Action action) => afterwards.Add(action);
+
     protected override bool ReleaseHandle()
     {
         NativeMethods.SEVM_DestroyVM(handle);
+        foreach (Action action in afterwards)
+            action();
+        afterwards.Clear(); /* so that a disposed VM does not hold what they use */
         foreach (GCHandle h in weak)
             h.Free();
         return true;

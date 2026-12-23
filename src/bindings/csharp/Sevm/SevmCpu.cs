@@ -12,6 +12,8 @@ public sealed unsafe class SevmCpu : IDisposable
 {
     private readonly CpuHandle handle;
     internal Exception? Pending; /* of a host function; the failing call reports it */
+    /* The same from native code that does not know the CPU: the files of Sevm.Bcl. They run on the thread of the call. */
+    [ThreadStatic] internal static Exception? PendingOnThread;
 
     internal SevmCpu(SevmVm vm, CpuHandle handle)
     {
@@ -104,7 +106,7 @@ public sealed unsafe class SevmCpu : IDisposable
     /// <summary>Prepares a call for <see cref="Step"/> and <see cref="Run"/>. Set its arguments before.</summary>
     public void Begin(ulong function)
     {
-        Pending = null;
+        Pending = PendingOnThread = null;
         Check(NativeMethods.SEVM_BeginCall(handle, function));
     }
 
@@ -150,7 +152,7 @@ public sealed unsafe class SevmCpu : IDisposable
     private ulong SetArguments(SevmValue[] arguments)
     {
         ulong* registers = stackalloc ulong[16];
-        Pending = null;
+        Pending = PendingOnThread = null;
         ulong overflow = Place(arguments, registers, out byte count);
         for (int i = 0; i < count; i++)
             NativeMethods.SEVM_SetRegValue_uint64(handle, (byte)i, registers[i]);
@@ -184,8 +186,8 @@ public sealed unsafe class SevmCpu : IDisposable
     private SevmException Error(SevmStatus status)
     {
         string message = Text.FromNative(NativeMethods.SEVM_GetLastErrorCPU(handle));
-        Exception? inner = Pending;
-        Pending = null;
+        Exception? inner = Pending ?? PendingOnThread;
+        Pending = PendingOnThread = null;
         return new SevmException(status, message, StackTrace, inner);
     }
 

@@ -13,7 +13,7 @@ Rules for every agent (and human) working in this repository. Instructions from 
 | [docs/DESIGN.md](docs/DESIGN.md) | Memory model, binary format, C API |
 | [docs/INSTRUCTIONS.md](docs/INSTRUCTIONS.md) | Opcodes and calling convention |
 | [docs/ASSEMBLY.md](docs/ASSEMBLY.md) | Assembly language |
-| [docs/EMBEDDING.md](docs/EMBEDDING.md) | Use of the C API and the bindings by host programs, and the NuGet package |
+| [docs/EMBEDDING.md](docs/EMBEDDING.md) | Use of the C API and the bindings by host programs, and the NuGet packages |
 | [docs/Tools/](docs/Tools/) | Runtime and transpiler. `Sevm.Sdk` is the NuGet package for building guest projects, `sevmciltcore` is the transpiler SDK, `SevmCore` the basic `System.*` types for every host, `Sevm.Net.Standard` the part of the limited BCL that needs `sevm-urt` |
 | [docs/Tools/GarbageCollector.md](docs/Tools/GarbageCollector.md), [docs/Tools/JSCompiler.md](docs/Tools/JSCompiler.md) | The garbage collector, and the JavaScript compiler with its runtime |
 | [docs/Tools/BCL.md](docs/Tools/BCL.md) | The .NET library for guests, its native library `sevmbcl`, and file systems of the host |

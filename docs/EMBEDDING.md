@@ -1,6 +1,6 @@
 # Embedding SEVM
 
-How to run SEVM modules inside a C, C++ or .NET program. The exact rules are in [DESIGN.md](DESIGN.md#apis) and in the comments of [sevm.h](../src/SEVM/include/sevm.h). [samples/embedding](../samples/embedding) has one complete program per language, which all run the same module. [samples/stdio](../samples/stdio) is a C# host with its own `fopen`, `fread`, `fwrite` and `fclose`, and C# programs that use them.
+How to run SEVM modules inside a C, C++ or .NET program. The exact rules are in [DESIGN.md](DESIGN.md#apis) and in the comments of [sevm.h](../src/SEVM/include/sevm.h). [samples/embedding](../samples/embedding) has one complete program per language, which all run the same module. [samples/stdio](../samples/stdio) is a C# host with its own `fopen`, `fread`, `fwrite` and `fclose`, and C# programs that use them. [samples/files](../samples/files) is a C# host that runs .NET programs and decides where their files are.
 
 ## Adding SEVM to your project
 
@@ -16,11 +16,12 @@ target_link_libraries(my_cpp_program PRIVATE sevm_static sevm_cpp)
 | :--- | :--- |
 | `sevm_static` | The VM as a static library, with `sevm.h` |
 | `sevm` | The VM as a shared library, with `sevm.h` |
-| `sevm_cpp` | The header `sevm.hpp` for C++17. Link it together with one of the two above |
+| `sevm_cpp` | The header `sevm.hpp` for C++17, and `sevm_bcl.hpp`. Link it together with one of the two above |
+| `sevm_bcl_static`, `sevm_bcl` | [SEVM.Bcl](#running-net-programs-with-files) with `sevm_bcl.h`, static with `sevm_static`, shared with `sevm`. Leave it out with `SEVM_BUILD_BCL=OFF` |
 
 Without CMake, compile the files in `src/SEVM/source` as C99 with `SEVM_STATIC` defined and `src/SEVM/include` as include directory. They need only the standard library and libm.
 
-**.NET.** The package `Sevm` supports .NET Standard 2.0 and .NET 10, and contains the native library for Windows x64 and Linux x64 (glibc 2.38 or newer). It is not published. Build it as described [below](#building-the-nuget-package), then add the directory as a package source.
+**.NET.** The package `Sevm` supports .NET Standard 2.0 and .NET 10, and contains the native library for Windows x64 and Linux x64 (glibc 2.38 or newer). `Sevm.Bcl` adds [files and more](#running-net-programs-with-files) for .NET programs in the VM, and brings `Sevm` with it. They are not published. Build them as described [below](#building-the-nuget-packages), then add the directory as a package source.
 
 ## The steps of a host
 
@@ -132,7 +133,7 @@ ulong name = cpu.NewString("World");
 int length = cpu.Call<int>("greet", name);
 ```
 
-Such a module uses `SevmCore` and `sevmciltcore`, which need nothing from the host. `Console`, `File` and `Environment` are in `Sevm.Net.Standard`, which works only in `sevm-urt`. See [CSHARP-GUIDE.md](Tools/CSHARP-GUIDE.md#which-libraries-to-use) for how to build the module. With the package `Sevm.Sdk`, a library project with `SevmModule` set to `true` is enough.
+Such a module uses `SevmCore` and `sevmciltcore`, which need nothing from the host. `Console`, `File` and `Environment` are in `Sevm.Net.Standard`, which needs `sevm-urt` or [SEVM.Bcl](#running-net-programs-with-files) in your host. See [CSHARP-GUIDE.md](Tools/CSHARP-GUIDE.md#which-libraries-to-use) for how to build the module. With the package `Sevm.Sdk`, a library project with `SevmModule` set to `true` is enough.
 
 An error in the module, such as an index out of range, ends the call. To get its .NET message as well, provide the syscall `0x0001:0x0002`, which gets the address and length of the text:
 
@@ -140,6 +141,23 @@ An error in the module, such as an index out of range, ends the call. To get its
 vm.SetSyscall(0x0001, 2, call => throw new SevmException(SevmStatus.Trap,
     call.Cpu.ReadText(call.Argument<ulong>(0), call.Argument<int>(1))));
 ```
+
+### Running .NET programs with files
+
+SEVM.Bcl gives a VM the syscalls behind `Console`, `File`, `Directory`, `Environment` and so on. Your host decides what the program finds: a directory, files in memory, or a file system of your own, each at a path of the guest. Attach it before any CPU runs:
+
+| C | C++ | C# |
+| :--- | :--- | :--- |
+| `SEVMBcl_Attach(vm, &config, &bcl)` in `sevm_bcl.h` | `sevm::bcl::attach(vm, options)` in `sevm_bcl.hpp` | `vm.Attach(options)` in the package `Sevm.Bcl` |
+
+```csharp
+var options = new SevmBclOptions { InheritStdio = true };
+options.Mounts["/"] = new SevmDirectoryFileSystem("/home/me/.app/vm/instance"); // "/test" is "test" in it
+options.Mounts["/tmp"] = new SevmMemoryFileSystem(limit: 16 << 20);
+vm.Attach(options);
+```
+
+The program gets nothing else of your process. [BCL.md](Tools/BCL.md) explains file systems and all rules.
 
 ### With the garbage collector
 
@@ -180,16 +198,19 @@ A module cannot access memory of the host, and an error in it ends only its call
 - **Memory.** Set `memory_limit` of `SEVM_Config`, `Config::memory_limit` in C++, or `SevmConfig.MemoryLimit` in C#. It limits the blocks that the guest and the host allocate in the memory of the guest. Beyond it, `ALLOC` and `REALLOC` give a null pointer, which ends a C# program with `System.OutOfMemoryException`. Modules, stacks and call frames do not count.
 - **Origin.** Signed modules load only if a signature verifier accepts them, or you allow unverified ones. Unsigned modules always load, so check for yourself whether a file must be signed.
 
-## Building the NuGet package
+## Building the NuGet packages
 
-Each platform builds its native library. Then one of them makes the package in `build/packages`:
+Each platform builds its native libraries. Then one of them makes the packages in `build/packages`:
 
 ```text
 cmake -P scripts/package-native.cmake
 wsl -- cmake -P scripts/package-native.cmake
 dotnet pack src/bindings/csharp/Sevm -c Release -o build/packages
+dotnet pack src/bindings/csharp/Sevm.Bcl -c Release -o build/packages
 ```
 
-`scripts/test-package.cmake` installs the package into a fresh project and runs the sample with it. Its first lines show how to run it on both platforms.
+`scripts/test-package.cmake` installs the packages into fresh projects and runs the samples with them. Its first lines show how to run it on both platforms.
 
-The assembly is named `Sevm.Binding.dll`, because Windows cannot hold `Sevm.dll` and the native `sevm.dll` in one directory.
+`Sevm.Bcl` needs exactly the version of `Sevm` that it was built with.
+
+The assembly of `Sevm` is named `Sevm.Binding.dll`, because Windows cannot hold `Sevm.dll` and the native `sevm.dll` in one directory.

@@ -1,4 +1,4 @@
-// Runs in sevm-urt, and in hosts in C, C++ and C#, with the same files: / is a directory of the host,
+// Runs in sevm-urt, and in hosts in C++ and C#, with the same files: / is a directory of the host,
 // /tmp and /packed are other file systems.
 //; options: --root|.|--memory|/tmp|--memory|/packed
 //; args: one|two words

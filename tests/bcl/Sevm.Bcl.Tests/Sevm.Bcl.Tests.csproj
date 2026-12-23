@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../Sevm.Bcl.Tests.props" />
+  <ItemGroup>
+    <ProjectReference Include="../../../src/bindings/csharp/Sevm.Bcl/Sevm.Bcl.csproj" />
+  </ItemGroup>
+</Project>

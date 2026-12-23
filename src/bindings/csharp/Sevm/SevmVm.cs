@@ -63,6 +63,8 @@ public sealed unsafe class SevmVm : IDisposable
         self = handle.AddWeak(this);
     }
 
+    internal VmHandle Handle => handle;
+
     /// <summary>The version of the native library.</summary>
     public static string Version => Text.FromNative(NativeMethods.SEVM_GetVersion());
 

@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
+    <RootNamespace>Sevm</RootNamespace>
+    <PackageId>Sevm.Bcl</PackageId>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <IsAotCompatible Condition="'$(TargetFramework)' == 'net10.0'">true</IsAotCompatible>
+    <Authors>SEVM contributors</Authors>
+    <Description>Files, console and other services for .NET programs that run inside SEVM. The host decides what is behind every path.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/creeperlv/SEVM</RepositoryUrl>
+    <!-- scripts/package-native.cmake fills this directory on each platform. -->
+    <SevmRuntimes>$(MSBuildThisFileDirectory)../../../../build/runtimes-bcl/</SevmRuntimes>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Sevm/Sevm.csproj" />
+    <InternalsVisibleTo Include="Sevm.Bcl.Tests" />
+    <InternalsVisibleTo Include="Sevm.Bcl.Tests.NetStandard" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="$(SevmRuntimes)**" Pack="true" PackagePath="runtimes/" Visible="false" />
+    <RequiredRuntime Include="win-x64/native/sevmbcl.dll;linux-x64/native/libsevmbcl.so" />
+  </ItemGroup>
+  <!-- This assembly uses internals of the other one, so the package needs exactly the version it was built with. -->
+  <Target Name="ExactVersion" AfterTargets="_GetProjectReferenceVersions">
+    <ItemGroup>
+      <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)" ProjectVersion="[%(ProjectVersion)]" />
+    </ItemGroup>
+  </Target>
+  <Target Name="CheckRuntimes" BeforeTargets="GenerateNuspec">
+    <Error Condition="!Exists('$(SevmRuntimes)%(RequiredRuntime.Identity)')"
+      Text="%(RequiredRuntime.Identity) is missing. Run scripts/package-native.cmake on that platform." />
+  </Target>
+</Project>

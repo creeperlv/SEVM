@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Your program: <PackageReference Include="Sevm.Bcl" Version="0.1.0" />, which includes the native libraries. -->
+    <ProjectReference Include="../../../src/bindings/csharp/Sevm.Bcl/Sevm.Bcl.csproj" />
+  </ItemGroup>
+</Project>

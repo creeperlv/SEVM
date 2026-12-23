@@ -30,7 +30,7 @@ endif()
 function(sevm_native_library target dll)
   get_filename_component(dir ${dll} DIRECTORY)
   add_custom_target(${target}_all ALL
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:sevm> ${dir} DEPENDS ${target} sevm)
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:sevm> ${ARGN} ${dir} DEPENDS ${target} sevm)
 endfunction()
 sevm_dotnet_tool(embedding_csharp ${embedding}/csharp/embedding.csproj embedding.dll SOURCES ${CMAKE_SOURCE_DIR}/src/bindings/csharp)
 sevm_native_library(embedding_csharp ${embedding_csharp_DLL})
@@ -52,7 +52,24 @@ foreach(program ${stdio}/hello/hello ${stdio}/echo/echo ${CMAKE_CURRENT_SOURCE_D
     -DDIR=${CMAKE_CURRENT_BINARY_DIR}/run/stdio_${name} -P ${CMAKE_SOURCE_DIR}/tests/urt/run.cmake)
 endforeach()
 
-# The same in JavaScript. The programs are next to jsrt.sevm, where the host looks for modules.
+# The files sample: a C# host with the .NET library and its own file systems. It also runs the program of tests/bcl.
+if(TARGET sevm_bcl)
+  set(files ${CMAKE_SOURCE_DIR}/samples/files)
+  sevm_dotnet_tool(files_host ${files}/host/host.csproj host.dll SOURCES ${CMAKE_SOURCE_DIR}/src/bindings/csharp)
+  sevm_native_library(files_host ${files_host_DLL} $<TARGET_FILE:sevm_bcl>)
+  add_dependencies(files_host_all sevm_bcl)
+  set(output ${CMAKE_CURRENT_BINARY_DIR}/files_visits.sevm)
+  sevm_cil(files_visits ${output} ${files}/visits/visits.csproj)
+  function(files_test name source program)
+    add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} -DURT=${DOTNET_EXECUTABLE} -DNO_OPTIONS=1
+      "-Doptions=${files_host_DLL}|--instance|.|--packed|../${name}-packed" -DSOURCE=${source} -DPROGRAM=${program}
+      -DDIR=${CMAKE_CURRENT_BINARY_DIR}/run/${name} -P ${CMAKE_SOURCE_DIR}/tests/urt/run.cmake)
+  endfunction()
+  files_test(sample-files ${files}/visits/Program.cs ${output})
+  files_test(bcl-guest-csharp ${CMAKE_SOURCE_DIR}/tests/bcl/guest/Program.cs ${CMAKE_BINARY_DIR}/tests/bcl/guest.sevm)
+endif()
+
+# The stdio sample in JavaScript. The programs are next to jsrt.sevm, where the host looks for modules.
 if(TARGET sevmjsc)
   foreach(name hello echo)
     set(source ${stdio}/javascript/${name}.js)

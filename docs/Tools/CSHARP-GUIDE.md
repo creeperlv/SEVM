@@ -1,6 +1,6 @@
 # Writing programs in C#
 
-How to write a C# program for SEVM, and what differs from .NET. The exact rules are in [CILTranspiler.md](CILTranspiler.md). Working examples are in [samples/csharp](../../samples/csharp), and in [samples/stdio](../../samples/stdio) for a host of your own.
+How to write a C# program for SEVM, and what differs from .NET. The exact rules are in [CILTranspiler.md](CILTranspiler.md). Working examples are in [samples/csharp](../../samples/csharp), and in [samples/stdio](../../samples/stdio) for a host of your own. [samples/files](../../samples/files) runs a program with files in a host of its own.
 
 ## First program
 

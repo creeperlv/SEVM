@@ -81,6 +81,32 @@ sevm::bcl::attach(vm, std::move(options)).value();
 
 The VM keeps the file systems until it is destroyed. `std::bad_alloc` gives the guest `ENOMEM`. Any other exception ends the program, and `sevm::bcl::last_exception()` has its text.
 
+## In C#
+
+The package `Sevm.Bcl` adds `Attach` to `SevmVm`. The host derives from `SevmFileSystem`, and its files are ordinary .NET streams:
+
+```csharp
+class LowerCase(SevmFileSystem inner) : SevmFileSystem
+{
+    public override Stream Open(string path, SevmOpenFlags flags, int permissions) =>
+        inner.Open(path.ToLowerInvariant(), flags, permissions);
+    // GetInfo, List and so on in the same way; those that are left out give ENOSYS
+}
+
+var options = new SevmBclOptions { InheritStdio = true };
+options.Mounts["/"] = new LowerCase(new SevmDirectoryFileSystem("instance"));
+options.Mounts["/tmp"] = new SevmMemoryFileSystem(limit: 16 << 20);
+vm.Attach(options);
+```
+
+- The library closes a stream when the guest closes the file. It does not close `In`, `Out` and `Error` of the options.
+- `SevmOpenFlags.Append` needs no work: the library moves the stream to its end before every write.
+- `File.Exists`, `Directory` and `File.Move` of the guest need `GetInfo`. Implement at least `Open` and `GetInfo`.
+- Exceptions become errors of the guest: `FileNotFoundException`, `DirectoryNotFoundException`, `UnauthorizedAccessException`, `PathTooLongException`, `NotSupportedException`, `OutOfMemoryException`, `InvalidDataException`, `IOException`, and `SevmFileException` with a number of your choice. All others end the program, and are the inner exception of the `SevmException`.
+- The VM keeps the file systems. The two built-in ones can be disposed at any time, and are released when nothing uses them.
+
+[samples/files](../../samples/files) is a complete host, with a file system that compresses files with gzip.
+
 ## Built-in file systems
 
 **`SEVMBcl_NewDirectoryFileSystem`**: the files below a directory of the host. The guest cannot leave it:

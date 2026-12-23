@@ -21,6 +21,7 @@
     <SevmRuntimes>$(MSBuildThisFileDirectory)../../../../build/runtimes/</SevmRuntimes>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Sevm.Bcl" />
     <InternalsVisibleTo Include="Sevm.Binding.Tests" />
     <InternalsVisibleTo Include="Sevm.Binding.Tests.NetStandard" />
   </ItemGroup>
