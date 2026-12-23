@@ -8,13 +8,13 @@
 
 | | A: check after every call | B: the VM unwinds |
 | :--- | :--- | :--- |
-| Change of the VM | None | Two instructions |
+| Change of the VM | None | One opcode with two operations |
 | After a call that did not throw | 3 more instructions | Nothing |
 | Null references and division by zero | Need a check before every access | The VM delivers them |
 | Code size | Grows with every call | Grows with every `try` |
 | Runs on VMs from before the change | Yes | Modules that throw or catch: no |
 
-Measured with a prototype of B, in nanoseconds for a loop with one small call. The numbers of three runs differ by about 10%.
+Measured with a prototype of B that had two opcodes, in nanoseconds for a loop with one small call. The numbers of three runs differ by about 10%.
 
 | Loop | MSVC | GCC |
 | :--- | :--- | :--- |
@@ -29,12 +29,22 @@ Measured with a prototype of B, in nanoseconds for a loop with one small call. T
 
 ## 2. The VM
 
-Two new instructions. The file format, the C API and the ABI version do not change. A VM without them traps with `unknown opcode`.
+One new opcode, `EXC` (`0x2A`). Byte 1 selects the operation, as in `MATH2`, so that other operations for exceptions need no opcode of their own later. An unknown operation traps. The file format, the C API and the ABI version do not change. A VM without the opcode traps with `unknown opcode`.
 
-| Instruction | Bytes | Meaning |
+| Byte | Name | Desc |
 | :--- | :--- | :--- |
-| `HANDLER reg, offset32` (`0x2A`) | `0` opcode, `1` `reg`, `2..3` zero, `4..7` `int32` offset from this instruction | From now on, exceptions in this frame, or in calls that it makes, continue at the target, with the exception in `reg`. Offset 0: this frame has no handler. A new frame has none |
-| `THROW reg` (`0x2B`) | `0` opcode, `1` `reg`, `2..7` zero | Searches from this frame outwards for a frame with a handler, drops the frames inside of it, removes its handler, and continues there. If there is none, execution goes on after `THROW` |
+| `0` | `opcode` | `0x2A` |
+| `1` | `op` | `0x01` handler, `0x02` throw |
+| `2` | `reg` | Register that receives the exception, or that has it |
+| `3` | `padding` | `0x00` |
+| `4..7` | `offset32` | `int32`. Handler: distance from this instruction, or 0. Throw: `0` |
+
+In assembly: `exc handler $20 .catch`, `exc handler none` and `exc throw $20`. This document calls the operations `HANDLER` and `THROW`.
+
+| Operation | Bytes used | Meaning |
+| :--- | :--- | :--- |
+| `HANDLER reg, offset32` | `reg`, `offset32` | From now on, exceptions in this frame, or in calls that it makes, continue at the target, with the exception in `reg`. Offset 0: this frame has no handler. A new frame has none |
+| `THROW reg` | `reg` | Searches from this frame outwards for a frame with a handler, drops the frames inside of it, removes its handler, and continues there. If there is none, execution goes on after `THROW` |
 
 - **One handler for each frame.** The compiler knows the nesting. When an inner `try` ends, it sets the outer handler again.
 - **A handler works once.** An exception inside of a `catch` goes outwards, unless the code sets a handler again.
@@ -69,6 +79,36 @@ L_catch:
     if (!IsClass(e, X)) THROW e ; the next catch, or outwards
     ...
 ```
+
+### Nested `try`
+
+Between methods, the VM takes the handler of the innermost frame that has one. Inside a method, the compiler switches the handler at the borders of each `try`:
+
+```text
+    HANDLER e, L_outer        ; try {
+    call a
+    HANDLER e, L_inner        ;     try {
+    call b
+    HANDLER e, L_outer        ;     }
+    JMP L_after
+L_inner:                      ;     catch (X) {
+    HANDLER e, L_outer        ;         an exception from here on goes to L_outer
+    if (!IsClass(e, X)) THROW e
+    call c
+L_after:                      ;     }
+    call d
+    HANDLER -, 0              ; }
+    JMP L_end
+L_outer:                      ; catch (Y) {
+    HANDLER -, 0
+    if (!IsClass(e, Y)) THROW e        ; to the calling method
+    ...                       ; }
+L_end:
+```
+
+A jump out of several levels runs the `finally` blocks from the inside out, each with the handler of the level around it, and then sets the handler that belongs to its target.
+
+### Rules
 
 - **Variables:** every assignment is complete before the next instruction that can throw. Values of an expression that are not stored yet are lost, as in .NET, where the evaluation stack is empty at a handler.
 - **`finally`** exists once in the code. A register says where to go on after it: to the target of one of the `leave` instructions, or outwards with the exception. The same code runs `fault` blocks.
@@ -126,7 +166,7 @@ Each step builds, passes all tests on Windows and Linux, and is at least one com
 
 | Step | Content | Done when |
 | :--- | :--- | :--- |
-| BCL-11.1 | `HANDLER`, `THROW`, traps 1 and 2 in the VM. Specs, golden files, assembler, disassembler, C and C# constants, fuzzers | C and assembly tests: nested handlers, a handler that throws, borders of host calls, coroutines, fuel, wrong targets. No loop of `bench_vm` is slower than the noise |
+| BCL-11.1 | `EXC` with its two operations, traps 1 and 2 in the VM. Specs, golden files, assembler, disassembler, C and C# constants, fuzzers | C and assembly tests: nested handlers, a handler that throws, borders of host calls, coroutines, fuel, wrong targets. No loop of `bench_vm` is slower than the noise |
 | BCL-11.2 | `try`, `catch`, `throw`, `throw;`, `when` in the transpiler, exception types of `SevmCore`, exceptions of generated code | A program prints the same as with .NET: normal, Debug, `--gc`, and with a collection at every allocation |
 | BCL-11.3 | `finally`, `using`, `foreach` over `IEnumerable` | The same, with `return`, `break` and `goto` out of nested `finally` blocks, and exceptions inside of them |
 | BCL-11.4 | `SevmCore` and `Sevm.Net.Standard` throw | Every message of the panic tests can also be caught. Hosts in C, C++ and C# get the text of an exception that nothing catches |

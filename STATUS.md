@@ -54,7 +54,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 ## Next steps
 
-BCL-11 starts when the owner has decided on its [design](docs/Tools/Exceptions.md), which adds two instructions to the VM. BCL-11 to BCL-18 bring the language features that collections, tasks and the rest of .NET need.
+BCL-11 starts when the owner has decided on its [design](docs/Tools/Exceptions.md), which adds one opcode to the VM. BCL-11 to BCL-18 bring the language features that collections, tasks and the rest of .NET need.
 
 Not done since Phase 8 began: basic tests on Linux arm64 and macOS arm64.
 
