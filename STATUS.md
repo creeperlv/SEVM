@@ -36,7 +36,8 @@ States: `todo`, `doing`, `blocked`, `done`.
 | BCL-04 | done | `Sevm.Bcl` for .NET Standard 2.0 and .NET 10, files as `Stream` |
 | BCL-06 | done | `samples/files`; the NuGet package is built locally and not published |
 | BCL-10 | done | Interfaces, `is`, `as`, casts and boxes, in `sevmciltc` and `SevmCore`. Strings and arrays are in a box while they are an `object` ([D-44](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-spec-gaps)) |
-| BCL-11 to BCL-18 | todo | Language features and the rest of .NET, see the [plan](docs/IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs) |
+| BCL-11 | todo | The [design](docs/Tools/Exceptions.md) is written, and D-45 to D-48 wait for the owner. No code yet |
+| BCL-12 to BCL-18 | todo | Language features and the rest of .NET, see the [plan](docs/IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs) |
 | JS-01 | done | `sevmciltc`: function pointers, `[SevmTagged]`, `[SevmReinterpret]`, exports without a check for the initialisation |
 | JS-02 | done | `jsrt` in C#: values, strings, exact conversion of numbers to text and back |
 | JS-03 | done | Objects, functions, operators |
@@ -53,7 +54,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 ## Next steps
 
-BCL-11 to BCL-18 bring the language features that collections, tasks and the rest of .NET need.
+BCL-11 starts when the owner has decided on its [design](docs/Tools/Exceptions.md), which adds two instructions to the VM. BCL-11 to BCL-18 bring the language features that collections, tasks and the rest of .NET need.
 
 Not done since Phase 8 began: basic tests on Linux arm64 and macOS arm64.
 

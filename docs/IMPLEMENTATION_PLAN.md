@@ -126,6 +126,10 @@ Entries marked **★** change an on-disk format or a documented API and deserve 
 | D-42 ★ | SEVM-URT.md describes the .NET library as a feature of `sevm-urt`, so other hosts could not run .NET programs with files. | Decided by the owner: a **portable extension library** with bindings, which `sevm-urt` uses too. It offers the existing syscalls under their numbers instead of a new interface, so all compiled programs and the libraries for C# and JavaScript work in every host without changes. |
 | D-43 ★ | Hosts need other paths, and other storage such as compressed files or memory. | Decided by the owner: IO can be replaced completely. The host mounts file systems, which are tables of functions; the library passes them clean absolute paths. An embedded program gets nothing from the process by default: no files, variables or streams. |
 | D-44 | `object`, interfaces and casts need to know the type of a value, but strings and arrays have no vtable, because hosts read their layout. | The transpiler writes the type information in front of the vtables, and `SevmCore` has the functions for tests and casts, as the owner proposed. The VM and `sevmbcl` do not change. Strings and arrays keep their layout and get a box when they become an `object` or an interface. Array types are therefore only as exact as the code that converts them. |
+| D-45 ★ | Exceptions need a way from `throw` to the handler. Checks after every call make small calls about 25–40% slower, and cannot catch null references. | Proposed, waits for the owner: two instructions, `HANDLER` and `THROW`, with which the VM drops call frames. Calls stay as fast as they are. [Exceptions.md](Tools/Exceptions.md) |
+| D-46 | Null references and division by zero are traps, which end the program. | Proposed: with a handler, the VM delivers these two to it. All other traps, and those of the host, cannot be caught |
+| D-47 | A stack trace must survive the search for a handler, but `SevmCore` may use no syscall except `core.panic`. | Proposed: two optional syscalls of the VM itself, `trace` and `symbol` |
+| D-48 | `lock` needs threads and atomic operations, which not every host has. | Proposed: `Monitor` is in `Sevm.Net.Standard`. Without the syscalls, `lock` ends the program instead of doing nothing |
 
 ---
 
@@ -597,7 +601,7 @@ Design: [BCL.md](Tools/BCL.md). Decided by the owner on 2026-12-24: the .NET lib
 | ID | Task |
 | :--- | :--- |
 | BCL-10 | Interfaces, `is`, `as`, casts and boxing. Done when a program that uses them prints the same as with .NET, also with a collection at every allocation |
-| BCL-11 | Exceptions: `try`, `catch`, `finally`, `using`, `lock`. The library then throws where it now ends the program |
+| BCL-11 | Exceptions: `try`, `catch`, `finally`, `using`, `lock`. The library then throws where it now ends the program. Design and steps: [Exceptions.md](Tools/Exceptions.md) |
 | BCL-12 | Generic types and methods, one copy for each set of arguments |
 | BCL-13 | Delegates, lambdas and events |
 | BCL-14 | `System.Collections` and `System.Collections.Generic`, `foreach` over them, iterators, `System.Linq` |
