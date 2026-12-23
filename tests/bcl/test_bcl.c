@@ -865,7 +865,7 @@ static void test_threads(void)
 }
 
 #ifndef SEVM_NO_SCHEDULER
-/* What SEVMBCL_THREADS adds. tests/vm/test_sched.c and the programs of sevm-urt test the threads. */
+/* What SEVMBCL_EMULATED_THREADS adds. tests/vm/test_sched.c and the programs of sevm-urt test the threads. */
 static void test_emulated_threads(void)
 {
     SEVMBcl_Config c;
@@ -876,7 +876,7 @@ static void test_emulated_threads(void)
     CHECK_EQ(SYS0("thread_self"), TRAPPED);
     CHECK_EQ(SYS("sleep", 0), 0);
     stop(&M);
-    c.flags = SEVMBCL_THREADS;
+    c.flags = SEVMBCL_EMULATED_THREADS;
     CHECK_EQ(start(&M, &c), SEVM_OK);
     CHECK_EQ(SYS0("thread_self"), 1);
     CHECK_EQ(SYS("clock", 1, M.buf), 0);

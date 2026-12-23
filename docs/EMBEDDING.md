@@ -196,16 +196,16 @@ A program that starts threads needs a host that offers them. The VM can run them
 
 | Language | Turn on | A loop of your own |
 | :--- | :--- | :--- |
-| C | `SEVM_EnableThreads(vm, &config)` | `SEVM_RunThreads(vm, rounds)` |
-| C++ | `vm.enable_threads()` | `vm.run_threads(rounds)` |
-| C# | `vm.EnableThreads()` | `vm.RunThreads(rounds)` |
-| With `SEVM.Bcl` | `SEVMBCL_THREADS`, `Options::threads`, `SevmBclOptions.Threads` | as above |
+| C | `SEVM_EnableEmulatedThreads(vm, &config)` | `SEVM_RunThreads(vm, rounds)` |
+| C++ | `vm.enable_emulated_threads()` | `vm.run_threads(rounds)` |
+| C# | `vm.EnableEmulatedThreads()` | `vm.RunThreads(rounds)` |
+| With `SEVM.Bcl` | `SEVMBCL_EMULATED_THREADS`, `Options::emulated_threads`, `SevmBclOptions.EmulatedThreads` | as above |
 
 A normal call then runs the threads of the guest too, until the function returns. With a loop of your own, begin calls on several CPUs, and each `run_threads(1)` gives every one of them a turn:
 
 ```csharp
 using var vm = new SevmVm();
-vm.EnableThreads(slice: 500);
+vm.EnableEmulatedThreads(slice: 500);
 /* load a module */
 foreach (SevmCpu cpu in actors)
     cpu.Begin(vm.FindSymbol("think"));

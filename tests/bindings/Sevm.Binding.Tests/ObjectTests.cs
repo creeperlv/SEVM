@@ -62,7 +62,7 @@ public class ObjectTests
         using SevmVm vm = NewVm();
         var order = new List<(int Thread, long Value)>();
         SevmCpu? seen = null;
-        vm.EnableThreads();
+        vm.EnableEmulatedThreads();
         vm.SetSyscall(0x100, 3, c =>
         {
             long n = c.Argument<long>(0);

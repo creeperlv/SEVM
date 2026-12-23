@@ -333,7 +333,7 @@ struct Options {
     bool inherit_stdio = false;         /* streams that are not given: those of this process */
     bool net = false;                   /* sockets */
     bool process = false;               /* starting programs, with all rights of this process */
-    bool threads = false;               /* threads that take turns, see Vm::enable_threads */
+    bool emulated_threads = false;      /* threads that take turns, see Vm::enable_emulated_threads */
 };
 
 /* Gives a VM the syscalls that Console, File and so on use. Call it before any CPU runs. The VM keeps the file systems. */
@@ -372,7 +372,7 @@ inline Result<void> attach(Vm& vm, Options options)
     SEVMBcl_Config c{};
     c.struct_size = sizeof c;
     c.flags = (options.inherit_stdio ? std::uint32_t{SEVMBCL_INHERIT_STDIO} : 0u) | (options.net ? std::uint32_t{SEVMBCL_NET} : 0u) | (options.process ? std::uint32_t{SEVMBCL_PROCESS} : 0u)
-        | (options.threads ? std::uint32_t{SEVMBCL_THREADS} : 0u);
+        | (options.emulated_threads ? std::uint32_t{SEVMBCL_EMULATED_THREADS} : 0u);
     c.mounts = mounts.data();
     c.mount_count = static_cast<std::uint32_t>(mounts.size());
     c.directory = options.directory.c_str();

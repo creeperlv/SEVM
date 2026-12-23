@@ -300,7 +300,7 @@ typedef struct SEVM_ThreadConfig {
  * before any CPU runs. From then on, only one host thread at a time may use the VM, and SEVM_Call and
  * SEVM_CallPtr also run the threads of the guest until the called function returns.
  * Fails with SEVM_ERR_INVALID_ARGUMENT if the library was built without it (SEVM_NO_SCHEDULER). */
-SEVM_API SEVM_Status SEVM_EnableThreads(SEVM* vm, const SEVM_ThreadConfig* config);
+SEVM_API SEVM_Status SEVM_EnableEmulatedThreads(SEVM* vm, const SEVM_ThreadConfig* config);
 /* Goes round all CPUs with an unfinished call, those of SEVM_BeginCall too, and runs one slice of each.
  * 0 rounds: until all are finished. SEVM_OK: can continue. SEVM_HALTED: nothing is left to run.
  * SEVM_YIELDED: every CPU waits. Any other status: a CPU trapped, see SEVM_GetLastError. */

@@ -6,9 +6,9 @@ static void enable_fails(void)
 {
     SEVM* vm;
     SEVMCpu* cpu;
-    CHECK_EQ(SEVM_EnableThreads(NULL, NULL), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_EnableEmulatedThreads(NULL, NULL), SEVM_ERR_INVALID_ARGUMENT);
     CHECK_EQ(SEVM_CreateVM(&vm), SEVM_OK);
-    CHECK_EQ(SEVM_EnableThreads(vm, NULL), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_EnableEmulatedThreads(vm, NULL), SEVM_ERR_INVALID_ARGUMENT);
     CHECK(strstr(SEVM_GetLastError(vm), "without emulated threads") != NULL);
     CHECK_EQ(SEVM_RunThreads(vm, 0), SEVM_ERR_INVALID_ARGUMENT);
     CHECK_EQ(SEVM_PrepareCall(vm, &cpu), SEVM_OK);

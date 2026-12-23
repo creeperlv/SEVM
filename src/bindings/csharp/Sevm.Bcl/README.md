@@ -17,7 +17,7 @@ using SevmCpu cpu = vm.CreateCpu();
 int exitCode = cpu.Call<int>(program.EntryPoint);
 ```
 
-The guest finds nothing else: no other files, no variables of the process, no network. `Threads = true` lets it start threads, which take turns on the thread of the host.
+The guest finds nothing else: no other files, no variables of the process, no network. `EmulatedThreads = true` lets it start threads, which take turns on the thread of the host.
 
 For everything else, derive from `SevmFileSystem`. Files are ordinary streams, so `GZipStream`, `CryptoStream` or an archive can be behind them:
 

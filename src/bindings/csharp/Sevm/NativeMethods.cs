@@ -53,7 +53,7 @@ internal static unsafe class NativeMethods
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_SetSyscall(VmHandle vm, ushort nsId, ushort fnId, IntPtr handler, void* user);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_RegisterNative(VmHandle vm, byte* library, byte* name, IntPtr handler, void* user);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_EnableGC(VmHandle vm);
-    [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_EnableThreads(VmHandle vm, NativeThreadConfig* config);
+    [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_EnableEmulatedThreads(VmHandle vm, NativeThreadConfig* config);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_RunThreads(VmHandle vm, ulong rounds);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern int SEVM_GetThreadId(CpuHandle cpu);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_EndThreads(CpuHandle cpu, long exitCode);

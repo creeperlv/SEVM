@@ -177,7 +177,7 @@ The authoritative declarations are in [sevm.h](../src/SEVM/include/sevm.h). Hand
 | Memory | `SEVM_AllocMem`, `SEVM_ReAllocMem`, `SEVM_FreeMem`, `SEVM_GetMemSize`, `SEVM_MemMap`, `SEVM_GetMemSlotCount`, `SEVM_GetMemNextSlotID` |
 | Memory access | `SEVM_GetMemValuePtr` (read only), `SEVM_GetMemValuePtrMut`, `SEVM_GetMemValuePtrWrite` (copy out), `SEVM_WriteMemValuePtr` (copy in), `SEVM_GetMemValue_<T>`, `SEVM_SetMemValue_<T>` |
 | [Garbage collector](Tools/GarbageCollector.md#hosts), can be left out of the build | `SEVM_EnableGC`, `SEVM_AllocGCObject`, `SEVM_CollectGarbage`, `SEVM_ResetGCStack`, `SEVM_NewGCHandle`, `SEVM_GetGCHandle`, `SEVM_FreeGCHandle`, `SEVM_GetGCInfo` |
-| [Emulated threads](#emulated-threads), can be left out of the build | `SEVM_EnableThreads`, `SEVM_RunThreads`, `SEVM_GetThreadId`, `SEVM_EndThreads` |
+| [Emulated threads](#emulated-threads), can be left out of the build | `SEVM_EnableEmulatedThreads`, `SEVM_RunThreads`, `SEVM_GetThreadId`, `SEVM_EndThreads` |
 | Concurrency | `SEVM_PinMem`, `SEVM_UnpinMem`, `SEVM_EnterBlocking`, `SEVM_ExitBlocking` |
 
 ### ABI
@@ -205,13 +205,13 @@ With the mutex hooks set, different CPUs of one VM can run on different threads.
 
 ### Emulated threads
 
-A host without threads of its own, or that does not want them, can let the VM emulate them: `SEVM_EnableThreads(vm, &config)` before any CPU runs. All CPUs then take turns on the one thread of the host that calls the VM. Each runs a *slice* of instructions, 1000 by default, and then the next one in the list goes on. The guest is not asked, so a loop without end does not stop the others.
+A host without threads of its own, or that does not want them, can let the VM emulate them: `SEVM_EnableEmulatedThreads(vm, &config)` before any CPU runs. All CPUs then take turns on the one thread of the host that calls the VM. Each runs a *slice* of instructions, 1000 by default, and then the next one in the list goes on. The guest is not asked, so a loop without end does not stop the others.
 
 ```c
 SEVM_ThreadConfig config = { sizeof config };
 config.clock = nanoseconds; /* optional, for sleeping and waiting with a limit */
 config.sleep = sleep_for;   /* optional, called when every thread waits */
-SEVM_EnableThreads(vm, &config);
+SEVM_EnableEmulatedThreads(vm, &config);
 ```
 
 Guests get the syscalls `0x0006` (threads, locks, thread-local values), `0x0007` (atomic operations) and, if there is a clock, `0x0005:0x03` (`nanosleep`), with the numbers and results of [`sevm-urt`](Tools/URT-SYSCALLS.md#0x0006-thread). A compiled program runs with both. The VM itself uses no function of the operating system.
@@ -233,7 +233,7 @@ There are two ways to run the threads:
 - **One thread of the host at a time** may use the VM. For work on several processors, use the mutex hooks instead.
 - **Limits:** 256 threads (`max_threads`), 16 MiB of stack for each, 65536 locks and other objects.
 
-The CMake option `SEVM_SCHEDULER=OFF`, which defines `SEVM_NO_SCHEDULER`, leaves the scheduler out. `SEVM_EnableThreads` then fails with `SEVM_ERR_INVALID_ARGUMENT`.
+The CMake option `SEVM_SCHEDULER=OFF`, which defines `SEVM_NO_SCHEDULER`, leaves the scheduler out. `SEVM_EnableEmulatedThreads` then fails with `SEVM_ERR_INVALID_ARGUMENT`.
 
 # Tools
 

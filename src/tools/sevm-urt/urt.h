@@ -158,7 +158,7 @@ struct urt_call {
 SEVM_Status urt_bind(urt* u, const urt_syscall* const* tables, size_t count,
                      int (*wanted)(const urt* u, const urt_syscall* s));
 
-/* SEVM_EnableThreads with the clock of the system. */
+/* SEVM_EnableEmulatedThreads with the clock of the system. */
 SEVM_Status urt_emulate_threads(SEVM* vm);
 
 /* ---- host.c --------------------------------------------------------------------------- */

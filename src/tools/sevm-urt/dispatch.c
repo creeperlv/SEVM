@@ -36,7 +36,7 @@ SEVM_Status urt_emulate_threads(SEVM* vm)
     c.struct_size = sizeof c;
     c.clock = thread_clock;
     c.sleep = thread_sleep;
-    return SEVM_EnableThreads(vm, &c);
+    return SEVM_EnableEmulatedThreads(vm, &c);
 }
 
 static SEVM_Status dispatch(SEVMCpu* cpu, uint16_t ns_id, uint16_t fn_id, const uint64_t* args,

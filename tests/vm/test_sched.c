@@ -170,7 +170,7 @@ static void open_host(Host* h, Mod* m, uint32_t slice, int with_clock)
     memset(h, 0, sizeof *h);
     m->name = "guest";
     CHECK_EQ(SEVM_CreateVM(&h->vm), SEVM_OK);
-    CHECK_EQ(SEVM_EnableThreads(h->vm, &c), SEVM_OK);
+    CHECK_EQ(SEVM_EnableEmulatedThreads(h->vm, &c), SEVM_OK);
     CHECK_EQ(SEVM_SetSyscall(h->vm, 0x100, 1, host_note, h), SEVM_OK);
     CHECK_EQ(SEVM_SetSyscall(h->vm, 0x100, 2, host_nested, h), SEVM_OK);
     CHECK_EQ(SEVM_SetSyscall(h->vm, 0x100, 3, host_exit, h), SEVM_OK);
@@ -785,7 +785,7 @@ static void out_of_memory(void)
         t.struct_size = sizeof t;
         s = SEVM_CreateVMEx(&c, &h.vm);
         if (s == SEVM_OK) {
-            s = SEVM_EnableThreads(h.vm, &t);
+            s = SEVM_EnableEmulatedThreads(h.vm, &t);
             if (s == SEVM_OK)
                 s = mod_load(h.vm, &m, NULL);
             if (s == SEVM_OK)
@@ -806,12 +806,12 @@ static void wrong_use(void)
 {
     SEVM* vm;
     SEVM_ThreadConfig c = { 0 };
-    CHECK_EQ(SEVM_EnableThreads(NULL, NULL), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_EnableEmulatedThreads(NULL, NULL), SEVM_ERR_INVALID_ARGUMENT);
     CHECK_EQ(SEVM_RunThreads(NULL, 0), SEVM_ERR_INVALID_ARGUMENT);
     CHECK_EQ(SEVM_CreateVM(&vm), SEVM_OK);
     CHECK_EQ(SEVM_RunThreads(vm, 0), SEVM_ERR_INVALID_ARGUMENT);
-    CHECK_EQ(SEVM_EnableThreads(vm, &c), SEVM_ERR_INVALID_ARGUMENT);
-    CHECK_EQ(SEVM_EnableThreads(vm, NULL), SEVM_OK);
+    CHECK_EQ(SEVM_EnableEmulatedThreads(vm, &c), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_EnableEmulatedThreads(vm, NULL), SEVM_OK);
     CHECK_EQ(SEVM_RunThreads(vm, 0), SEVM_HALTED);
     CHECK_EQ(SEVM_GetThreadId(NULL), 0);
     SEVM_DestroyVM(vm);

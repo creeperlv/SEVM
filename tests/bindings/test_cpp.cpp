@@ -417,7 +417,7 @@ static void emulated_threads()
 {
     Vm vm = new_vm();
     std::vector<int> order;
-    CHECK_OK(vm.enable_threads());
+    CHECK_OK(vm.enable_emulated_threads());
     CHECK_OK(vm.set_syscall(0x100, 3, [&order](CpuView cpu, std::int64_t n) -> Result<std::int64_t> {
         CHECK((SEVM_GetThreadId(cpu.handle()) > 0) == (n < 3)); /* those of the host have asked for no number */
         order.push_back(static_cast<int>(n));

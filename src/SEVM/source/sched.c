@@ -11,7 +11,7 @@
 
 #ifdef SEVM_NO_SCHEDULER
 
-SEVM_Status SEVM_EnableThreads(SEVM* vm, const SEVM_ThreadConfig* config)
+SEVM_Status SEVM_EnableEmulatedThreads(SEVM* vm, const SEVM_ThreadConfig* config)
 {
     (void)config;
     if (!vm)
@@ -488,7 +488,7 @@ SEVM_Status SEVM_RunThreads(SEVM* vm, uint64_t rounds)
     if (!vm)
         return SEVM_ERR_INVALID_ARGUMENT;
     if (!vm->threads.enabled)
-        return sevm_vm_error(vm, SEVM_ERR_INVALID_ARGUMENT, "call SEVM_EnableThreads first");
+        return sevm_vm_error(vm, SEVM_ERR_INVALID_ARGUMENT, "call SEVM_EnableEmulatedThreads first");
     vm->threads.loops++;
     for (i = 0; s == SEVM_OK && (!rounds || i < rounds); i++) {
         s = run_round(vm, NULL, &r);
@@ -963,7 +963,7 @@ static SEVM_Status atomic_call(SEVMCpu* cpu, uint16_t ns_id, uint16_t fn, const 
 
 /* ---- Turning it on --------------------------------------------------------------------------------------------- */
 
-SEVM_Status SEVM_EnableThreads(SEVM* vm, const SEVM_ThreadConfig* config)
+SEVM_Status SEVM_EnableEmulatedThreads(SEVM* vm, const SEVM_ThreadConfig* config)
 {
     SEVM_ThreadConfig c;
     SEVM_Status s = SEVM_OK;

@@ -325,7 +325,7 @@ public sealed unsafe class SevmVm : IDisposable
     /// </summary>
     /// <param name="slice">Instructions until the next thread has its turn; 0 for 1000.</param>
     /// <param name="maxThreads">Threads of the guest that exist at the same time; 0 for 256.</param>
-    public void EnableThreads(uint slice = 0, uint maxThreads = 0)
+    public void EnableEmulatedThreads(uint slice = 0, uint maxThreads = 0)
     {
         var config = new NativeThreadConfig
         {
@@ -335,7 +335,7 @@ public sealed unsafe class SevmVm : IDisposable
             Clock = Marshal.GetFunctionPointerForDelegate(clockFunc),
             Sleep = Marshal.GetFunctionPointerForDelegate(sleepFunc)
         };
-        Check(NativeMethods.SEVM_EnableThreads(handle, &config));
+        Check(NativeMethods.SEVM_EnableEmulatedThreads(handle, &config));
     }
 
     /// <summary>

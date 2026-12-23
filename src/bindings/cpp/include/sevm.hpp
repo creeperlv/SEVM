@@ -935,7 +935,7 @@ public:
     /* Threads of the guest that take turns on the thread that calls the VM, which must be only one at a
      * time from then on. Call it before any CPU runs. Cpu::call also runs them until the function
      * returns. `slice`: instructions until the next one has its turn. 0: the defaults. */
-    Result<void> enable_threads(std::uint32_t slice = 0, std::uint32_t max_threads = 0)
+    Result<void> enable_emulated_threads(std::uint32_t slice = 0, std::uint32_t max_threads = 0)
     {
         SEVM_ThreadConfig c{};
         c.struct_size = sizeof c;
@@ -945,7 +945,7 @@ public:
             return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
         };
         c.sleep = [](void*, std::int64_t ns) { std::this_thread::sleep_for(std::chrono::nanoseconds(ns)); };
-        SEVM_Status s = SEVM_EnableThreads(state_->vm, &c);
+        SEVM_Status s = SEVM_EnableEmulatedThreads(state_->vm, &c);
         if (s != SEVM_OK)
             return state_->error(s);
         return {};

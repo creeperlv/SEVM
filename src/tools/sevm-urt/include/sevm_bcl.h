@@ -152,9 +152,9 @@ enum {
     SEVMBCL_INHERIT_STDIO = 1, /* descriptors 0 to 2 that are not given: those of this process */
     SEVMBCL_NET = 2,           /* sockets, with all networks this process can reach */
     SEVMBCL_PROCESS = 4,       /* starting programs and sending signals, with all rights of this process */
-    /* Threads, which take turns on the thread that calls the VM: SEVM_EnableThreads with the clock of this
+    /* Threads, which take turns on the thread that calls the VM: SEVM_EnableEmulatedThreads with the clock of this
      * system. A thread that waits for a file or a socket holds up all others. */
-    SEVMBCL_THREADS = 8
+    SEVMBCL_EMULATED_THREADS = 8
 };
 
 /* Put at `path`, for example "/tmp". The longest match wins. "/" is the root file system. */

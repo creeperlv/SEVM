@@ -31,7 +31,7 @@ static int wanted(const urt* u, const urt_syscall* s)
     if (s->ns == 4)
         return s->fn == 0x01 || (s->fn >= 0x03 && s->fn <= 0x09) || (u->features & SEVMBCL_PROCESS);
     if (s->ns == 5 && s->fn == 0x03) /* nanosleep of the scheduler lets other threads run */
-        return !(u->features & SEVMBCL_THREADS);
+        return !(u->features & SEVMBCL_EMULATED_THREADS);
     return s->ns != 8 || (u->features & SEVMBCL_NET);
 }
 
@@ -41,7 +41,7 @@ static SEVM_Status start(urt* u, const SEVMBcl_Config* config)
                                                  urt_time_calls, urt_atomic_calls, urt_net_calls, urt_info_calls };
     int i, r;
     char** args;
-    if (config->flags & ~(uint32_t)(SEVMBCL_INHERIT_STDIO | SEVMBCL_NET | SEVMBCL_PROCESS | SEVMBCL_THREADS))
+    if (config->flags & ~(uint32_t)(SEVMBCL_INHERIT_STDIO | SEVMBCL_NET | SEVMBCL_PROCESS | SEVMBCL_EMULATED_THREADS))
         return SEVM_ERR_INVALID_ARGUMENT;
     if (!(u->env_lock = pal_mutex_new()) || !(u->children_lock = pal_mutex_new()))
         return SEVM_ERR_OUT_OF_MEMORY;
@@ -60,7 +60,7 @@ static SEVM_Status start(urt* u, const SEVMBcl_Config* config)
         return r == -U_EINVAL ? SEVM_ERR_INVALID_ARGUMENT : SEVM_ERR_OUT_OF_MEMORY;
     if ((config->flags & (SEVMBCL_INHERIT_STDIO | SEVMBCL_NET | SEVMBCL_PROCESS)) && pal_init_shared((config->flags & SEVMBCL_NET) != 0) < 0)
         return SEVM_ERR_TRAP;
-    if (config->flags & SEVMBCL_THREADS) {
+    if (config->flags & SEVMBCL_EMULATED_THREADS) {
         SEVM_Status s = urt_emulate_threads(u->vm);
         if (s != SEVM_OK)
             return s;

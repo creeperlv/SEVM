@@ -55,7 +55,7 @@ public sealed unsafe class SevmCpu : IDisposable
     internal void Report(Exception e) => Pending = PendingOnThread = e;
 
     /// <summary>
-    /// The number that the guest knows its thread by, after <see cref="SevmVm.EnableThreads"/>; 0 if it has none yet.
+    /// The number that the guest knows its thread by, after <see cref="SevmVm.EnableEmulatedThreads"/>; 0 if it has none yet.
     /// </summary>
     public int ThreadId => NativeMethods.SEVM_GetThreadId(handle);
 

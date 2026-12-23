@@ -152,7 +152,11 @@ The index check, casts, `newarr` and unboxing call functions of `SevmRuntime` th
 
 **Decision D-48 (proposed):** `Monitor.Enter`, `TryEnter` and `Exit` are in `Sevm.Net.Standard`, for any object, and the same thread can enter again. The state is in a table next to the objects, because objects have no space for it, and exists only while a lock is held. It needs the thread and atomic syscalls. `Wait` and `Pulse` are part of BCL-15.
 
-Not every host has these syscalls. Most hosts can get them with one call, see [emulated threads](../DESIGN.md#emulated-threads). For all others, an option of the compiler, wanted by the owner, says what `lock` does there:
+| Host | `lock` |
+| :--- | :--- |
+| Threads of the system, such as `sevm-urt` | Locks |
+| [Emulated threads](../DESIGN.md#emulated-threads), which nearly every host can turn on with one call | Locks in the same way. A turn can end in the middle of a `lock` block, so the lock is needed there too. A thread that waits for it is skipped until it is free |
+| Neither, so the syscalls do not exist | An option of the compiler decides, as the owner wants |
 
 | `sevmciltc` | In a project | `lock` in a host without threads |
 | :--- | :--- | :--- |
@@ -160,7 +164,7 @@ Not every host has these syscalls. Most hosts can get them with one call, see [e
 | `--lock-without-threads ignore` | `<SevmLockWithoutThreads>ignore</SevmLockWithoutThreads>` | Does nothing, and the program goes on. `TryEnter` gives `true` |
 
 - `ignore` is right where only one thread exists, which a program without the thread syscalls can rely on. It is wrong if the host itself runs several CPUs on the same data, so the default does not hide it.
-- In a host that has the syscalls, both settings lock.
+- The option changes nothing in the other two kinds of hosts: both settings lock.
 - `Monitor` is compiled into every module, so each module has its own setting. No call checks an option at run time: `Monitor` asks once with `[SevmSyscallExists]`.
 
 A string or array as the object of a `lock` uses its own address, not that of its box.

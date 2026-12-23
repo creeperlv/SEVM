@@ -17,7 +17,7 @@ public sealed class FileTests : IDisposable
         without.Attach(new SevmBclOptions());
         Assert.Throws<SevmException>(() => without.RunThreads());
         using var with = new SevmVm();
-        with.Attach(new SevmBclOptions { Threads = true });
+        with.Attach(new SevmBclOptions { EmulatedThreads = true });
         Assert.Equal(SevmStatus.Halted, with.RunThreads());
     }
 
