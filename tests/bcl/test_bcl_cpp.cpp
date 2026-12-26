@@ -226,6 +226,7 @@ int host(int argc, char** argv)
     o.args.assign(argv + 2, argv + argc);
     o.inherit_stdio = true;
     o.emulated_threads = o.args.back() == "emulated";
+    o.net = o.args.front() == "network";
     Vm vm = Vm::create().value();
     (void)vm.enable_gc(); /* Programs that were translated without it do not use it, and the build can leave it out. */
     auto r = run(std::move(vm), std::move(o));

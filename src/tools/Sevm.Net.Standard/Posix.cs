@@ -181,6 +181,7 @@ namespace Sevm.Net.Standard.Posix
         [SevmSyscall(0x0009, 0x05)] public static extern long TotalMemory();
         [SevmSyscall(0x0009, 0x06)] public static extern long OsVersion(MemPtr buf, long cap);
         [SevmSyscall(0x0009, 0x07)] public static extern long UrtVersion(MemPtr buf, long cap);
+        [SevmSyscall(0x0009, 0x0A)] public static extern long Threads();
         [SevmSyscall(0x0009, 0x08)] public static extern long SlotCount();
         [SevmSyscall(0x0009, 0x09)] public static extern long StackSize();
     }

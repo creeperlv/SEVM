@@ -226,6 +226,7 @@ All take `(ptr, dtype, …)`, with `int32`, `uint32`, `int64`, `uint64` or `memp
 | `0x07` | `urt_version(buf, cap)` |
 | `0x08` | `slot_count()`: memory slots in use |
 | `0x09` | `stack_size()`: bytes of this thread's slot 1 |
+| `0x0A` | `threads()`: 0 without threads, 1 with threads of the system, 2 with emulated ones, which a blocking call holds up |
 
 # 0x0010 FFI
 

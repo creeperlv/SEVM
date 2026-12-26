@@ -23,7 +23,7 @@ sevm_cil(library ${out}/libs/library.sevm ${CMAKE_CURRENT_SOURCE_DIR}/library/ci
 sevm_assemble(${out}/libs/bridge.sevm SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/bridge.sevmasm)
 sevm_assemble(${out}/libs/triple.sevm SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../urt/libs/triple.sevmasm)
 add_custom_target(cil_libraries ALL DEPENDS ${out}/libs/bridge.sevm ${out}/libs/triple.sevm)
-foreach(name system threads locks tasks imports)
+foreach(name system threads locks tasks tls imports)
   run_program(${name} SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/${name}/Program.cs PROJECT ${CMAKE_CURRENT_SOURCE_DIR}/${name}/cil-${name}.csproj)
 endforeach()
 
@@ -49,6 +49,19 @@ foreach(config Release Debug)
   add_test(NAME cil-differential-${config} COMMAND ${CMAKE_COMMAND} -DDOTNET=${DOTNET_EXECUTABLE} -DNET=${cil_differential_net_DLL}
     -DURT=$<TARGET_FILE:sevm-urt> -DSEVM=${out}/differential_${config}.sevm -DDIR=${out}/run/differential_${config}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/diff.cmake)
+  # Sockets and HTTP
+  add_test(NAME cil-network-${config} COMMAND ${CMAKE_COMMAND} -DDOTNET=${DOTNET_EXECUTABLE} -DNET=${cil_differential_net_DLL}
+    -DURT=$<TARGET_FILE:sevm-urt> -DSEVM=${out}/differential_${config}.sevm -DARGS=network -DDIR=${out}/run/network_${config}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/diff.cmake)
+endforeach()
+add_test(NAME cil-differential-emulated COMMAND ${CMAKE_COMMAND} -DDOTNET=${DOTNET_EXECUTABLE} -DNET=${cil_differential_net_DLL}
+  -DURT=$<TARGET_FILE:sevm-urt> -DEXTRA=--emulate-threads -DSEVM=${out}/differential_Release.sevm -DDIR=${out}/run/differential_emulated
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/diff.cmake)
+# The same in a host of its own, without threads and with emulated ones
+foreach(threads alone emulated)
+  add_test(NAME cil-network-${threads} COMMAND ${CMAKE_COMMAND} -DDOTNET=${DOTNET_EXECUTABLE} -DNET=${cil_differential_net_DLL}
+    -DURT=$<TARGET_FILE:bcl_cpp> -DSEVM=${out}/differential_Release.sevm "-DARGS=network|${threads}"
+    -DDIR=${out}/run/network_${threads} -P ${CMAKE_CURRENT_SOURCE_DIR}/diff.cmake)
 endforeach()
 
 # The translation as a part of dotnet build.
@@ -142,6 +155,7 @@ foreach(mode gc gc-stress)
   run_collected(threads ${CMAKE_CURRENT_SOURCE_DIR}/threads/Program.cs)
   run_collected(locks ${CMAKE_CURRENT_SOURCE_DIR}/locks/Program.cs)
   run_collected(tasks ${CMAKE_CURRENT_SOURCE_DIR}/tasks/Program.cs)
+  run_collected(tls ${CMAKE_CURRENT_SOURCE_DIR}/tls/Program.cs)
   sevm_cil_again(locks_ignored_${mode} ${dir}/locks_ignored.sevm locks OPTIONS ${options} --lock-without-threads ignore)
   add_test(NAME cil-locks-emulated-${mode} COMMAND cil_test_locks ${dir}/locks.sevm ${dir}/locks_ignored.sevm ${dir}/tasks.sevm collected)
   sevm_cil(sample_palindromes_${mode} ${dir}/sample_palindromes.sevm
@@ -168,6 +182,9 @@ foreach(mode gc gc-stress)
     add_test(NAME cil-differential-${config}-${mode} COMMAND ${CMAKE_COMMAND} -DDOTNET=${DOTNET_EXECUTABLE}
       -DNET=${cil_differential_net_DLL} -DURT=$<TARGET_FILE:sevm-urt> -DSEVM=${dir}/differential_${config}.sevm
       -DDIR=${dir}/run/differential_${config} -P ${CMAKE_CURRENT_SOURCE_DIR}/diff.cmake)
+    add_test(NAME cil-network-${config}-${mode} COMMAND ${CMAKE_COMMAND} -DDOTNET=${DOTNET_EXECUTABLE}
+      -DNET=${cil_differential_net_DLL} -DURT=$<TARGET_FILE:sevm-urt> -DSEVM=${dir}/differential_${config}.sevm -DARGS=network
+      -DDIR=${dir}/run/network_${config} -P ${CMAKE_CURRENT_SOURCE_DIR}/diff.cmake)
   endforeach()
 
   sevm_cil_again(panics_${mode} ${dir}/panics.sevm panics OPTIONS ${options})

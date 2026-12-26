@@ -1,18 +1,24 @@
-# cmake -DDOTNET= -DNET= -DURT= -DSEVM= -DDIR= -P diff.cmake
+# cmake -DDOTNET= -DNET= -DURT= -DSEVM= -DDIR= [-DARGS=a|b] [-DEXTRA=] -P diff.cmake
 # Runs the same program on .NET and on SEVM and compares what they print.
 file(REMOVE_RECURSE ${DIR})
 file(MAKE_DIRECTORY ${DIR}/net ${DIR}/sevm)
 file(WRITE ${DIR}/input.txt "first\r\n\nxyz\nlast")
 set(ENV{SEVM_TEST} "a value")
 set(ENV{DOTNET_SYSTEM_GLOBALIZATION_INVARIANT} 1) # SEVM has only the invariant culture
+string(REPLACE "|" ";" ARGS "${ARGS}")
 foreach(side net sevm)
   if(side STREQUAL net)
     set(command ${DOTNET} ${NET})
   else()
-    set(command ${URT} ${SEVM})
+    set(command ${URT} ${EXTRA} ${SEVM})
   endif()
-  execute_process(COMMAND ${command} one "two words" "" WORKING_DIRECTORY ${DIR}/${side} INPUT_FILE ${DIR}/input.txt
-    OUTPUT_FILE ${DIR}/${side}.txt ERROR_VARIABLE error RESULT_VARIABLE result TIMEOUT 120)
+  set(how WORKING_DIRECTORY ${DIR}/${side} INPUT_FILE ${DIR}/input.txt OUTPUT_FILE ${DIR}/${side}.txt
+    ERROR_VARIABLE error RESULT_VARIABLE result TIMEOUT 120)
+  if(ARGS)
+    execute_process(COMMAND ${command} ${ARGS} ${how})
+  else()
+    execute_process(COMMAND ${command} one "two words" "" ${how})
+  endif()
   string(STRIP "${error}" error)
   if(NOT result EQUAL 7 OR NOT error STREQUAL "error")
     message(FATAL_ERROR "${side}: result ${result}, errors: ${error}")

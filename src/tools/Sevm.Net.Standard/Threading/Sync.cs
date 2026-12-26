@@ -61,6 +61,34 @@ namespace System.Threading
         }
     }
 
+    /// <summary>A `bool` that threads read and write without a lock. The atomic operations need at least 4 bytes.</summary>
+    internal struct Flag
+    {
+        private int value;
+
+        internal bool On
+        {
+            get => Volatile.Read(ref value) != 0;
+            set => Volatile.Write(ref this.value, value ? 1 : 0);
+        }
+    }
+
+    /// <summary>`using (new Gate(x))` is `lock (x)` that hosts without threads can run too. Nothing may wait inside.</summary>
+    internal readonly struct Gate : IDisposable
+    {
+        private readonly object target;
+
+        internal Gate(object target)
+        {
+            this.target = target;
+            Monitor.Hold(target);
+        }
+
+        public void Dispose() => Monitor.Release(target);
+    }
+
+    internal enum ThreadKind { None, System, Emulated }
+
     /// <summary>
     /// The one lock around the state of tasks, events, semaphores and the others. It is held for a few instructions only,
     /// and never while code of the program runs. In a host without threads there is nothing to lock. A wait then runs the
@@ -76,10 +104,24 @@ namespace System.Threading
 
         [SevmSyscallExists(0x0006, 0x10)] private static extern bool Exists();
 
+        [SevmSyscallExists(0x0009, 0x0A)] private static extern bool KnowsThreads();
+
+        /// <summary>A thread that waits in a syscall holds up all others if they are emulated.</summary>
+        internal static readonly ThreadKind Kind = !HasThreads ? ThreadKind.None : KnowsThreads() ? (ThreadKind)Info.Threads() : ThreadKind.Emulated;
+
         internal static void Enter()
         {
             if (HasThreads)
                 Threads.MutexLock(mutex);
+        }
+
+        /// <summary>A number that others change with the lock</summary>
+        internal static int Read(ref int location)
+        {
+            Enter();
+            int value = location;
+            Exit();
+            return value;
         }
 
         internal static void Exit()

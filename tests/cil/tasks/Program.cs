@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using sevmciltcore;
@@ -43,6 +44,7 @@ public static class Program
     private static async Task Work(bool clock)
     {
         Check(await Sum(10) == 55, "sum");
+        Check(Regex.IsMatch("ab", "a."), "the cache of Regex");
         int[] all = await Task.WhenAll(Sum(3), Sum(4), Task.FromResult(1));
         Check(all[0] == 6 && all[1] == 10 && all[2] == 1, "all");
         try

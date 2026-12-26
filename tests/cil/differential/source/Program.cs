@@ -5,6 +5,15 @@ public static class Program
 {
     public static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "network")
+        {
+            /* A test of its own, also for hosts that have no threads or files */
+            NetworkTests.Addresses.Run();
+            NetworkTests.Connections.Run();
+            NetworkTests.Web.Run();
+            Console.Error.WriteLine("error");
+            return 7;
+        }
         Numbers.Run();
         Flow.Run();
         Objects.Run();

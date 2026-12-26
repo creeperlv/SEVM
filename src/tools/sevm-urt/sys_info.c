@@ -30,6 +30,14 @@ static int64_t sys_stack_size(urt_call* c)
     return SEVM_GetMemSize(c->cpu, SEVM_MAKE_PTR(SEVM_SLOT_STACK, 0));
 }
 
+/* 0: none, 1: of the system, 2: emulated */
+static int64_t sys_threads(urt_call* c)
+{
+    if (c->u->embedded)
+        return c->u->features & SEVMBCL_EMULATED_THREADS ? 2 : 0;
+    return c->u->options.emulate_threads ? 2 : 1;
+}
+
 const urt_syscall urt_info_calls[] = {
     { 9, 0x01, 0, "info.os", sys_os },
     { 9, 0x02, 0, "info.arch", sys_arch },
@@ -40,5 +48,6 @@ const urt_syscall urt_info_calls[] = {
     { 9, 0x07, 2, "info.urt_version", sys_urt_version },
     { 9, 0x08, 0, "info.slot_count", sys_slot_count },
     { 9, 0x09, 0, "info.stack_size", sys_stack_size },
+    { 9, 0x0A, 0, "info.threads", sys_threads },
     { 0, 0, 0, NULL, NULL }
 };

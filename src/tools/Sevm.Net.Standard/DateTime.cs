@@ -225,8 +225,11 @@ namespace System
         public string ToString(IFormatProvider provider) => ToString();
         public string ToString(string format, IFormatProvider provider) => ToString(format);
 
-        /// <summary>The formats o, s, u, d, D, t, T and g, or a text with d, f, F, H, h, K, M, m, s, t, y, z, quotes and backslashes.</summary>
-        public string ToString(string format)
+        /// <summary>The formats o, s, u, r, d, D, t, T and g, or a text with d, f, F, H, h, K, M, m, s, t, y, z, quotes and backslashes.</summary>
+        public string ToString(string format) => Text(format, Int32.MinValue);
+
+        /* The offset in minutes, or MinValue for the one of the kind */
+        internal string Text(string format, int offset)
         {
             if (String.IsNullOrEmpty(format))
                 format = "MM/dd/yyyy HH:mm:ss";
@@ -252,14 +255,14 @@ namespace System
                     case 't': b.Append(Hour < 12 ? "AM" : "PM", 0, n > 1 ? 2 : 1); break;
                     case 'f':
                     case 'F': Fraction(b, n, c == 'F'); break;
-                    case 'z': Offset(b, n); break;
+                    case 'z': Offset(b, n, offset); break;
                     case 'K':
                         for (int k = 0; k < n; k++)
                         {
-                            if (kind == DateTimeKind.Utc)
+                            if (offset == Int32.MinValue && kind == DateTimeKind.Utc)
                                 b.Append('Z');
-                            else if (kind == DateTimeKind.Local)
-                                Offset(b, 3);
+                            else if (offset != Int32.MinValue || kind == DateTimeKind.Local)
+                                Offset(b, 3, offset);
                         }
                         break;
                     case '\'':
@@ -299,6 +302,8 @@ namespace System
                 case 'O': return "yyyy'-'MM'-'dd'T'HH':'mm':'ss'.'fffffffK";
                 case 's': return "yyyy'-'MM'-'dd'T'HH':'mm':'ss";
                 case 'u': return "yyyy'-'MM'-'dd HH':'mm':'ss'Z'";
+                case 'r':
+                case 'R': return "ddd, dd MMM yyyy HH':'mm':'ss 'GMT'";
                 case 'd': return "MM/dd/yyyy";
                 case 'D': return "dddd, dd MMMM yyyy";
                 case 't': return "HH:mm";
@@ -347,9 +352,9 @@ namespace System
                 b.Length--;
         }
 
-        private void Offset(StringBuilder b, int count)
+        private void Offset(StringBuilder b, int count, int offset)
         {
-            long minutes = kind == DateTimeKind.Utc ? 0 : (ticks - ToUniversalTime().ticks) / TimeSpan.TicksPerMinute;
+            long minutes = offset != Int32.MinValue ? offset : kind == DateTimeKind.Utc ? 0 : (ticks - ToUniversalTime().ticks) / TimeSpan.TicksPerMinute;
             b.Append(minutes < 0 ? '-' : '+');
             if (minutes < 0)
                 minutes = -minutes;

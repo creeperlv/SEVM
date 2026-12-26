@@ -116,6 +116,7 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 - With `Sevm.Net.Standard`: `Console`, `Environment`, files, directories, streams and dates, see the [list](BCL.md#guest-library)
 - `async`, `await`, `await foreach`, `Task`, `Thread` and [the others](#threads-and-tasks), with `Sevm.Net.Standard`. `lock` and `Monitor` in hosts with threads
 - `Regex`, with `Sevm.Net.Standard`, see [Text](#text)
+- [Sockets and `HttpClient`](#network), with `Sevm.Net.Standard`
 - Files, processes, threads, atomic operations and sockets through `Sevm.Net.Standard.Posix`
 
 ## What does not
@@ -125,6 +126,7 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 | Virtual methods and interface methods with type parameters of their own, `T Get<T>()` | Type parameters of the class or interface |
 | Casts from one array type to another, `string[]` as `object[]`, `Cat[]` as `IList<Animal>` | Copy the elements, or use `IEnumerable<Animal>` |
 | `checked`, multi-dimensional arrays, `stackalloc`, `volatile`, `[ThreadStatic]`, reflection | – |
+| TLS, and so `https` without help, see [Network](#network) | A native library |
 | `decimal`, cultures other than the invariant one | `double`, or integers for money |
 
 ## Differences from .NET
@@ -214,6 +216,41 @@ Differences from .NET:
 - An exception that nobody looks at in a failed `Task` is lost, without an event.
 - A chain of calls can be 4096 methods deep. An `async` method that calls itself before its first wait needs three of them for each call.
 - Tasks are objects, and an `async` method that waits also allocates its variables. Turn on the garbage collector in programs that run for long.
+
+## Network
+
+These need `Sevm.Net.Standard`, and a host that allows the network: `sevm-urt`, or [SEVM.Bcl](BCL.md) with its flag for it. In other hosts, a new `Socket` throws a `NotSupportedException`.
+
+| Namespace | Types |
+| :--- | :--- |
+| `System.Net.Sockets` | `Socket`, `NetworkStream`, `TcpClient`, `TcpListener`, `UdpClient` |
+| `System.Net` | `IPAddress`, `IPEndPoint`, `DnsEndPoint`, `Dns`, `Cookie`, `CookieContainer`, `WebUtility` |
+| `System.Net.Http` | `HttpClient` with its messages, contents, headers and handlers |
+| `System` | `Uri`, `Version`, `Convert`, `DateTimeOffset` |
+
+```csharp
+using (var client = new HttpClient())
+    Console.WriteLine(await client.GetStringAsync("http://example.com/"));
+```
+
+`HttpClient` keeps connections open for more requests, follows redirects, stores cookies, and reads and writes bodies in chunks. A test compares it and the sockets with .NET.
+
+**There is no TLS**, so `https` fails with an `HttpRequestException` whose `HttpRequestError` is `SecureConnectionError`. A program that has an implementation, for example a [native library](#other-modules-hosts-and-native-libraries), gives it to `HttpClient`:
+
+```csharp
+Sevm.Net.Standard.Tls.Connect = (stream, serverName, cancellationToken) => MyTls.OpenAsync(stream, serverName, cancellationToken);
+```
+
+The function gets the connection, checks the certificate for the name of the server, and returns a `Task<Stream>` with the stream for the data.
+
+Other differences from .NET:
+
+- Only HTTP/1.1. A request for a newer version uses 1.1, or fails if its `VersionPolicy` forbids that.
+- No proxies, no automatic decompression, no `Credentials` (set the header `Authorization`), no `HttpListener`, no web sockets.
+- No `LingerState`, and only the socket options that `sevm-urt` has.
+- Close sockets and responses, best with `using`. Nothing closes them for you, not even the garbage collector.
+- An asynchronous call uses a thread of the pool until it ends. In a host without threads, other tasks run while one waits for the network.
+- `new Uri("/a")` is always relative. In .NET on Linux, it is a file. A `mailto:` address has only a path.
 
 ## Garbage collector
 

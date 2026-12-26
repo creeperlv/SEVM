@@ -15,7 +15,8 @@ namespace System
         private readonly object guard = new object();
         private T value;
         private Exception error;
-        private bool made, busy;
+        private Flag made;
+        private bool busy;
 
         public Lazy(Func<T> valueFactory) : this(valueFactory, LazyThreadSafetyMode.ExecutionAndPublication) { }
         public Lazy(Func<T> valueFactory, bool isThreadSafe) : this(valueFactory, isThreadSafe ? LazyThreadSafetyMode.ExecutionAndPublication : LazyThreadSafetyMode.None) { }
@@ -28,7 +29,7 @@ namespace System
             this.mode = mode;
         }
 
-        public bool IsValueCreated => Volatile.Read(ref made);
+        public bool IsValueCreated => made.On;
 
         public T Value
         {
@@ -40,10 +41,10 @@ namespace System
                 {
                     T mine = factory();
                     Monitor.Hold(guard);
-                    if (!made)
+                    if (!made.On)
                     {
                         value = mine;
-                        Volatile.Write(ref made, true);
+                        made.On = true;
                     }
                     Monitor.Release(guard);
                     return value;
@@ -53,7 +54,7 @@ namespace System
                     Monitor.Hold(guard);
                 try
                 {
-                    if (made)
+                    if (made.On)
                         return value;
                     if (error != null)
                         Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
@@ -73,7 +74,7 @@ namespace System
                     {
                         busy = false;
                     }
-                    Volatile.Write(ref made, true);
+                    made.On = true;
                     return value;
                 }
                 finally

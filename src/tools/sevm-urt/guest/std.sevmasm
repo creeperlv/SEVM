@@ -128,6 +128,7 @@ export .info_os_version
 export .info_urt_version
 export .info_slot_count
 export .info_stack_size
+export .info_threads
 export .ffi_load_lib
 export .ffi_bind_fn
 export .ffi_create_closure
@@ -518,6 +519,9 @@ syscall 0 $0 9 0x08
 ret $0
 .info_stack_size:
 syscall 0 $0 9 0x09
+ret $0
+.info_threads:
+syscall 0 $0 9 0x0A
 ret $0
 .ffi_load_lib:
 syscall 1 $0 16 0x01

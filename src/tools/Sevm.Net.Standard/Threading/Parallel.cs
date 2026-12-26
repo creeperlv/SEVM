@@ -29,16 +29,28 @@ namespace System.Threading.Tasks
 
     public class ParallelLoopState
     {
-        internal long Broken = Int64.MaxValue; /* the lowest index with Break */
-        internal bool Stopped;
-        internal List<Exception> Errors;
+        private long broken = Int64.MaxValue;
+        internal Flag Stopped;
+        private List<Exception> errors;
+
+        /* Changed with the lock, read without it */
+        internal long Broken /* the lowest index with Break */
+        {
+            get => Volatile.Read(ref broken);
+            private set => Volatile.Write(ref broken, value);
+        }
+        internal List<Exception> Errors
+        {
+            get => Volatile.Read(ref errors);
+            set => Volatile.Write(ref errors, value);
+        }
 
         internal ParallelLoopState() { }
-        public bool IsStopped => Volatile.Read(ref Stopped);
+        public bool IsStopped => Stopped.On;
         public bool IsExceptional => Errors != null;
         public long? LowestBreakIteration => Broken == Int64.MaxValue ? (long?)null : Broken;
         public bool ShouldExitCurrentIteration => IsStopped || IsExceptional || Broken != Int64.MaxValue;
-        public void Stop() => Volatile.Write(ref Stopped, true);
+        public void Stop() => Stopped.On = true;
 
         /* Which index this is, is only known to the thread that runs it. */
         internal Dictionary<Thread, long> Current = new Dictionary<Thread, long>();
@@ -72,7 +84,7 @@ namespace System.Threading.Tasks
                 while (!token.IsCancellationRequested && !state.IsStopped && !state.IsExceptional)
                 {
                     long i = Interlocked.Increment(ref next) - 1;
-                    if (i >= to || i > Interlocked.Read(ref state.Broken))
+                    if (i >= to || i > state.Broken)
                         break;
                     Sync.Enter();
                     state.Current[t] = i;
@@ -108,7 +120,7 @@ namespace System.Threading.Tasks
             if (state.Errors != null)
                 throw new AggregateException(state.Errors.ToArray());
             token.ThrowIfCancellationRequested();
-            return new ParallelLoopResult { IsCompleted = !state.Stopped && state.Broken == Int64.MaxValue, LowestBreakIteration = state.LowestBreakIteration };
+            return new ParallelLoopResult { IsCompleted = !state.Stopped.On && state.Broken == Int64.MaxValue, LowestBreakIteration = state.LowestBreakIteration };
         }
 
         private static void Check(object body, string name = "body")

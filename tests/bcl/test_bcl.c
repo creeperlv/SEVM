@@ -38,7 +38,7 @@ static call calls[] = {
     { 4, 10, 1, "spawn", 0 },    { 5, 1, 2, "clock", 0 },      { 5, 3, 1, "sleep", 0 },
     { 6, 20, 1, "mutex_unlock", 0 }, { 6, 19, 2, "mutex_timedlock", 0 }, { 6, 16, 1, "mutex_create", 0 },
          { 6, 4, 0, "thread_self", 0 },
-    { 8, 1, 3, "socket", 0 },    { 9, 7, 2, "version", 0 }
+    { 8, 1, 3, "socket", 0 },    { 9, 7, 2, "version", 0 },   { 9, 10, 0, "threads", 0 }
 };
 #define CALLS (sizeof calls / sizeof calls[0])
 
@@ -874,11 +874,13 @@ static void test_emulated_threads(void)
     c.struct_size = sizeof c;
     CHECK_EQ(start(&M, &c), SEVM_OK);
     CHECK_EQ(SYS0("thread_self"), TRAPPED);
+    CHECK_EQ(SYS0("threads"), 0);
     CHECK_EQ(SYS("sleep", 0), 0);
     stop(&M);
     c.flags = SEVMBCL_EMULATED_THREADS;
     CHECK_EQ(start(&M, &c), SEVM_OK);
     CHECK_EQ(SYS0("thread_self"), 1);
+    CHECK_EQ(SYS0("threads"), 2);
     CHECK_EQ(SYS("clock", 1, M.buf), 0);
     before = SEVM_GetMemValue_int64(M.cpu, M.buf);
     CHECK_EQ(SYS("sleep", 30000000), 0);

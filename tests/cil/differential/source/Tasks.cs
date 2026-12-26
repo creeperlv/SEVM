@@ -190,6 +190,11 @@ namespace TaskTests
             using (new Timer(_ => { if (Interlocked.Increment(ref ticks) == 3) done.Set(); }, null, 1, 1))
                 done.WaitOne();
             Show.Line("timer", (Volatile.Read(ref ticks) >= 3).ToString());
+            /* Disposed while the time ends: the timer must not throw. */
+            for (int i = 0; i < 40; i++)
+                using (var source = new CancellationTokenSource(1))
+                using (CancellationTokenSource.CreateLinkedTokenSource(source.Token, default(CancellationToken)))
+                    Thread.Sleep(1);
         }
 
         /* ---- Tasks ---- */

@@ -364,6 +364,26 @@ namespace System.Threading
                 Help();
         }
 
+        /// <summary>The same for a thread that waits in a syscall.</summary>
+        internal static void Waits(int change)
+        {
+            Sync.Enter();
+            Blocks(change);
+            Sync.Exit();
+        }
+
+        internal static bool IsEmpty => queue.Count == 0;
+
+        /// <summary>In a host without threads. false: there is no work.</summary>
+        internal static bool TryRunOne()
+        {
+            Timer.RunDue();
+            if (queue.Count == 0)
+                return false;
+            queue.Dequeue().Run();
+            return true;
+        }
+
         /// <summary>Waits in a host without threads: runs work from the queue, or sleeps until the next timer. false: too late.</summary>
         internal static bool RunInstead(long end)
         {

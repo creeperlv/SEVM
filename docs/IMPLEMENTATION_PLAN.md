@@ -135,6 +135,7 @@ Entries marked **★** change an on-disk format or a documented API and deserve 
 | D-51 | Tasks: .NET needs threads, and SEVM also runs in hosts without them. One lock for each object would be faster with many threads. | One mutex and one condition variable for all tasks, events and semaphores. The operations are short, and allocations wait for one lock anyway. In a host without threads, a wait runs the work of the thread pool, so programs with `async` work everywhere. A wait that can never end throws an exception there. |
 | D-52 | `Regex`: .NET counts and matches UTF-16 units, strings here are UTF-8 (D-28). | It matches whole characters and gives positions in bytes, which fit `Substring` and `IndexOf`. A matcher with a stack of its own runs the pattern, so a long text cannot exhaust the calls of the VM. It is in `Sevm.Net.Standard`, because time limits need a clock. The tables of Unicode are in `SevmCore`, made from those of .NET by `scripts/unicode-table.cs`. |
 | D-53 | Strings with UTF-16 would match .NET in `Length` and `s[i]`. BCL-18 asks again. | They stay UTF-8. Hosts read them without a copy, the syscalls take them, files and HTTP contain them, and ASCII text takes half the memory. UTF-16 would need a conversion at every call of the host, and break every existing module and host. What was missing without UTF-16 now exists: `Rune`, `Encoding`, and methods that know all of Unicode. |
+| D-54 | `HttpClient` needs TLS for `https`, and the runtime has none. A TLS library would be a new dependency, and one of our own a security risk. | BCL-17 has HTTP/1.1 without TLS. `https` fails with `SecureConnectionError`, unless the program sets `Sevm.Net.Standard.Tls.Connect` to a function that turns a connection into an encrypted stream. A later task can add syscalls for the TLS of the system: Schannel, OpenSSL, Network.framework. The owner decides whether and when. |
 
 ---
 
@@ -612,7 +613,7 @@ Design: [BCL.md](Tools/BCL.md). Decided by the owner on 2026-12-24: the .NET lib
 | BCL-14 | `System.Collections` and `System.Collections.Generic`, `foreach` over them, iterators, `System.Linq` |
 | BCL-15 | `System.Threading`, `Task`, `async` and `await`. Threads in an embedded VM exist since BCL-19 |
 | BCL-16 | Floating-point formatting, `string.Format`, interpolation, `System.Text.RegularExpressions` |
-| BCL-17 | Sockets and `System.Net.Http` |
+| BCL-17 | Sockets and `System.Net.Http`, without TLS (D-54). Done when a program with servers and clients prints the same as with .NET, in `sevm-urt` and in embedded hosts with emulated threads and without threads |
 | BCL-18 | Decide on UTF-16 strings again (D-28) |
 | BCL-19 | [Emulated threads](DESIGN.md#emulated-threads) in the VM, `sevmbcl`, `sevm-urt` and the bindings. Wanted by the owner before BCL-11. Done when the programs with threads give the same results on emulated ones |
 

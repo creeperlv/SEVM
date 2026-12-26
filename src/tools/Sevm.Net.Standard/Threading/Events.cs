@@ -129,28 +129,28 @@ namespace System.Threading
     public class ManualResetEventSlim : IDisposable
     {
         private readonly ManualResetEvent handle;
-        private bool open;
+        private Flag open;
 
         public ManualResetEventSlim() : this(false) { }
         public ManualResetEventSlim(bool initialState)
         {
-            open = initialState;
+            open.On = initialState;
             handle = new ManualResetEvent(initialState);
         }
         public ManualResetEventSlim(bool initialState, int spinCount) : this(initialState) { }
 
-        public bool IsSet => Volatile.Read(ref open);
+        public bool IsSet => open.On;
         public WaitHandle WaitHandle => handle;
 
         public void Set()
         {
-            Volatile.Write(ref open, true);
+            open.On = true;
             handle.Set();
         }
 
         public void Reset()
         {
-            Volatile.Write(ref open, false);
+            open.On = false;
             handle.Reset();
         }
 
@@ -268,7 +268,7 @@ namespace System.Threading
             maximum = maxCount;
         }
 
-        public int CurrentCount => Volatile.Read(ref count);
+        public int CurrentCount => Sync.Read(ref count);
 
         public void Wait() => Wait(Timeout.Infinite, CancellationToken.None);
         public void Wait(CancellationToken cancellationToken) => Wait(Timeout.Infinite, cancellationToken);
@@ -403,7 +403,7 @@ namespace System.Threading
         }
 
         public int InitialCount { get; private set; }
-        public int CurrentCount => Volatile.Read(ref count);
+        public int CurrentCount => Sync.Read(ref count);
         public bool IsSet => CurrentCount == 0;
         public WaitHandle WaitHandle => zero;
 
@@ -454,7 +454,9 @@ namespace System.Threading
         {
             if (count < 0)
                 UrtRuntime.ArgumentOutOfRange("count");
-            Volatile.Write(ref this.count, count);
+            Sync.Enter();
+            this.count = count;
+            Sync.Exit();
             InitialCount = count;
             if (count == 0)
                 zero.Set();

@@ -9,6 +9,7 @@ namespace System
         public OperationCanceledException(string message, Exception innerException) : base(message, innerException) { }
         public OperationCanceledException(Threading.CancellationToken token) : this() { CancellationToken = token; }
         public OperationCanceledException(string message, Threading.CancellationToken token) : this(message) { CancellationToken = token; }
+        public OperationCanceledException(string message, Exception innerException, Threading.CancellationToken token) : this(message, innerException) { CancellationToken = token; }
         public Threading.CancellationToken CancellationToken { get; }
     }
 
@@ -166,7 +167,7 @@ namespace System.Threading
     {
         internal static readonly CancellationTokenSource Canceled = MakeCanceled();
 
-        private bool canceled, disposed;
+        private Flag canceled, disposed;
         private List<CancellationTokenRegistration.Entry> entries;
         private List<CancellationTokenRegistration> links;
         private Timer timer;
@@ -175,7 +176,7 @@ namespace System.Threading
         private static CancellationTokenSource MakeCanceled()
         {
             var s = new CancellationTokenSource();
-            s.canceled = true;
+            s.canceled.On = true;
             return s;
         }
 
@@ -183,7 +184,7 @@ namespace System.Threading
         public CancellationTokenSource(int millisecondsDelay) { CancelAfter(millisecondsDelay); }
         public CancellationTokenSource(TimeSpan delay) { CancelAfter(delay); }
 
-        public bool IsCancellationRequested => Volatile.Read(ref canceled);
+        public bool IsCancellationRequested => canceled.On;
 
         public CancellationToken Token
         {
@@ -196,14 +197,14 @@ namespace System.Threading
 
         private void Check()
         {
-            if (disposed)
+            if (disposed.On)
                 throw new ObjectDisposedException(null, "The CancellationTokenSource has been disposed.");
         }
 
         internal void Add(CancellationTokenRegistration.Entry entry)
         {
             Sync.Enter();
-            bool now = canceled;
+            bool now = canceled.On;
             if (!now)
             {
                 if (entries == null)
@@ -229,7 +230,7 @@ namespace System.Threading
             {
                 Sync.Enter();
                 if (handle == null)
-                    handle = new ManualResetEvent(canceled);
+                    handle = new ManualResetEvent(canceled.On);
                 Sync.Exit();
                 return handle;
             }
@@ -241,16 +242,23 @@ namespace System.Threading
         public void Cancel(bool throwOnFirstException)
         {
             Check();
+            Notify(throwOnFirstException);
+        }
+
+        /* A timer or another source can come here while this one is disposed. That is no error. */
+        private void Notify(bool throwOnFirstException)
+        {
             Sync.Enter();
-            bool before = canceled;
-            canceled = true;
+            bool before = canceled.On;
+            canceled.On = true;
             List<CancellationTokenRegistration.Entry> run = entries;
             entries = null;
+            ManualResetEvent set = handle;
             Sync.Exit();
             if (before)
                 return;
-            if (handle != null)
-                handle.Set();
+            if (set != null)
+                set.Set();
             if (run == null)
                 return;
             List<Exception> errors = null;
@@ -278,14 +286,14 @@ namespace System.Threading
             Check();
             if (millisecondsDelay < -1)
                 UrtRuntime.ArgumentOutOfRange("millisecondsDelay");
-            if (canceled)
+            if (canceled.On)
                 return;
             if (timer == null)
                 timer = new Timer(s =>
                 {
                     var source = (CancellationTokenSource)s;
-                    if (!source.disposed)
-                        source.Cancel();
+                    if (!source.disposed.On)
+                        source.Notify(false);
                 }, this, millisecondsDelay, -1);
             else
                 timer.Change(millisecondsDelay, -1);
@@ -299,7 +307,7 @@ namespace System.Threading
                 UrtRuntime.ArgumentNull("tokens");
             var result = new CancellationTokenSource { links = new List<CancellationTokenRegistration>() };
             foreach (CancellationToken t in tokens)
-                result.links.Add(t.Register(s => ((CancellationTokenSource)s).Cancel(), result));
+                result.links.Add(t.Register(s => ((CancellationTokenSource)s).Notify(false), result));
             return result;
         }
 
@@ -307,9 +315,9 @@ namespace System.Threading
 
         protected virtual void Dispose(bool disposing)
         {
-            if (disposed)
+            if (disposed.On)
                 return;
-            disposed = true;
+            disposed.On = true;
             if (timer != null)
                 timer.Dispose();
             if (links != null)

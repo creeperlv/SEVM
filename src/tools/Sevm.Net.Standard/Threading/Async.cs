@@ -34,7 +34,7 @@ namespace System.Threading.Tasks.Sources
         private object state;
         private TResult result;
         private Exception error;
-        private bool done;
+        private Flag done;
 
         public bool RunContinuationsAsynchronously { get; set; }
         public short Version { get; private set; }
@@ -46,7 +46,7 @@ namespace System.Threading.Tasks.Sources
             state = null;
             result = default(TResult);
             error = null;
-            done = false;
+            done.On = false;
         }
 
         public void SetResult(TResult result)
@@ -64,8 +64,8 @@ namespace System.Threading.Tasks.Sources
         private void End()
         {
             Sync.Enter();
-            bool again = done;
-            done = true;
+            bool again = done.On;
+            done.On = true;
             Action<object> run = continuation;
             object with = state;
             Sync.Exit();
@@ -88,7 +88,7 @@ namespace System.Threading.Tasks.Sources
         public ValueTaskSourceStatus GetStatus(short token)
         {
             Check(token);
-            if (!Volatile.Read(ref done))
+            if (!done.On)
                 return ValueTaskSourceStatus.Pending;
             return error == null ? ValueTaskSourceStatus.Succeeded : error is OperationCanceledException ? ValueTaskSourceStatus.Canceled : ValueTaskSourceStatus.Faulted;
         }
@@ -96,7 +96,7 @@ namespace System.Threading.Tasks.Sources
         public TResult GetResult(short token)
         {
             Check(token);
-            if (!Volatile.Read(ref done))
+            if (!done.On)
                 throw new InvalidOperationException("Operation is not valid due to the current state of the object.");
             if (error != null)
                 Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
@@ -109,7 +109,7 @@ namespace System.Threading.Tasks.Sources
                 UrtRuntime.ArgumentNull("continuation");
             Check(token);
             Sync.Enter();
-            bool now = done, again = this.continuation != null;
+            bool now = done.On, again = this.continuation != null;
             if (!now && !again)
             {
                 this.continuation = continuation;

@@ -332,14 +332,14 @@ namespace System.Text.RegularExpressions
         {
             if (pattern == null)
                 UrtRuntime.ArgumentNull("pattern");
-            lock (cache)
+            using (new Gate(cache))
             {
                 foreach (Entry e in cache)
                     if (e != null && e.Options == options && e.Pattern == pattern && e.Timeout == timeout)
                         return e.Regex;
             }
             var entry = new Entry { Pattern = pattern, Options = options, Timeout = timeout, Regex = new Regex(pattern, options, timeout) };
-            lock (cache)
+            using (new Gate(cache))
             {
                 cache[cached] = entry;
                 cached = (cached + 1) & 15;

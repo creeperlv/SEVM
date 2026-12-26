@@ -314,6 +314,7 @@ static void test_info(void)
     mem(1);
     CHECK_EQ(SYS0("info.slot_count"), slots + 1);
     CHECK_EQ(SYS0("info.stack_size"), 65536);
+    CHECK_EQ(SYS0("info.threads"), 1);
 }
 
 /* ---- Synchronisation as one thread sees it -------------------------------------------------- */
@@ -498,6 +499,7 @@ int main(int argc, char** argv)
     U.options.emulate_threads = 1;
     start_urt();
     buf = mem(65536);
+    CHECK_EQ(SYS0("info.threads"), 2);
     RUN(test_time);
     RUN(test_sync);
     RUN(test_atomics);

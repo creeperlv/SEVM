@@ -439,7 +439,7 @@ namespace System.Collections.Concurrent
     {
         private readonly IProducerConsumerCollection<T> items;
         private int count, ready; /* with those that a thread is adding or taking, and without them */
-        private bool complete;
+        private Flag complete;
 
         public BlockingCollection() : this(new ConcurrentQueue<T>()) { }
         public BlockingCollection(int boundedCapacity) : this(new ConcurrentQueue<T>(), boundedCapacity) { }
@@ -461,8 +461,8 @@ namespace System.Collections.Concurrent
         }
 
         public int BoundedCapacity { get; }
-        public int Count => Volatile.Read(ref count);
-        public bool IsAddingCompleted => Volatile.Read(ref complete);
+        public int Count => Sync.Read(ref count);
+        public bool IsAddingCompleted => complete.On;
         public bool IsCompleted => IsAddingCompleted && Count == 0;
 
         private static void Wake()
@@ -486,8 +486,8 @@ namespace System.Collections.Concurrent
             bool open;
             try
             {
-                while (!complete && count == BoundedCapacity && !cancellationToken.IsCancellationRequested && Sync.Wait(end)) { }
-                open = !complete && count != BoundedCapacity;
+                while (!complete.On && count == BoundedCapacity && !cancellationToken.IsCancellationRequested && Sync.Wait(end)) { }
+                open = !complete.On && count != BoundedCapacity;
                 if (open)
                     count++;
             }
@@ -515,7 +515,7 @@ namespace System.Collections.Concurrent
         public void CompleteAdding()
         {
             Sync.Enter();
-            complete = true;
+            complete.On = true;
             Sync.Changed();
             Sync.Exit();
         }
@@ -541,7 +541,7 @@ namespace System.Collections.Concurrent
             bool found;
             try
             {
-                while (ready == 0 && !(complete && count == 0) && !cancellationToken.IsCancellationRequested && Sync.Wait(end)) { }
+                while (ready == 0 && !(complete.On && count == 0) && !cancellationToken.IsCancellationRequested && Sync.Wait(end)) { }
                 found = ready != 0;
                 if (found)
                     ready--;
