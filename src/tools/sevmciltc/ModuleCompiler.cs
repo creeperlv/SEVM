@@ -425,26 +425,36 @@ public sealed partial class ModuleCompiler
         var order = new List<MethodDefinition>();
         var started = new HashSet<TypeDefinition>();
 
-        void Visit(MethodDefinition m, HashSet<MethodDefinition> seen)
+        IEnumerable<MethodDefinition> Callees(Uses u) =>
+            u.Calls.Concat(u.Virtuals.SelectMany(root => created.SelectMany(t => Implementations(t, root))));
+
+        /* Depth first. The list replaces recursion, since a chain of calls can be longer than the stack allows. */
+        void Visit(MethodDefinition first)
         {
-            m = Representative(m);
-            if (!seen.Add(m) || !uses.TryGetValue(m, out Uses? u))
-                return;
-            foreach (TypeDefinition t in u.Types)
-                Run(t);
-            foreach (MethodDefinition c in u.Calls)
-                Visit(c, seen);
-            foreach (MethodDefinition root in u.Virtuals)
-                foreach (RuntimeType t in created)
-                    foreach (MethodDefinition implementation in Implementations(t, root))
-                        Visit(implementation, seen);
+            var seen = new HashSet<MethodDefinition>();
+            var open = new Stack<IEnumerator<MethodDefinition>>();
+            open.Push(new[] { first }.AsEnumerable().GetEnumerator());
+            while (open.TryPeek(out IEnumerator<MethodDefinition>? next))
+            {
+                if (!next.MoveNext())
+                {
+                    open.Pop();
+                    continue;
+                }
+                MethodDefinition m = Representative(next.Current);
+                if (!seen.Add(m) || !uses.TryGetValue(m, out Uses? u))
+                    continue;
+                foreach (TypeDefinition t in u.Types)
+                    Run(t);
+                open.Push(Callees(u).GetEnumerator());
+            }
         }
 
         void Run(TypeDefinition t)
         {
             if (StaticConstructor(t) is not { } c || !methods.ContainsKey(c.FullName) || !started.Add(Representative(c).DeclaringType))
                 return;
-            Visit(c, []);
+            Visit(c);
             order.Add(Representative(c));
         }
 
