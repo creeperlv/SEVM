@@ -14,6 +14,12 @@ public static class Program
             Console.Error.WriteLine("error");
             return 7;
         }
+        if (args.Length > 0 && args[0] == "secure")
+        {
+            NetworkTests.Secure.Run(args[1], args[2]);
+            Console.Error.WriteLine("error");
+            return 7;
+        }
         Numbers.Run();
         Flow.Run();
         Objects.Run();

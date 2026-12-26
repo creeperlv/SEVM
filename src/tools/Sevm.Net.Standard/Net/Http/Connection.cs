@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Net.Http.Headers;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,12 +16,14 @@ namespace System.Net.Http
     {
         private readonly SocketsHttpHandler settings;
         private readonly Uri server;
+        private readonly string secureName;
         private readonly List<HttpConnection> free = new List<HttpConnection>(); /* the lock */
         private readonly SemaphoreSlim places; /* null: any number */
         private bool closed;
 
-        internal ConnectionPool(SocketsHttpHandler settings, Uri server)
+        internal ConnectionPool(SocketsHttpHandler settings, Uri server, string secureName)
         {
+            this.secureName = secureName;
             this.settings = settings;
             this.server = server;
             if (settings.MaxConnectionsPerServer != Int32.MaxValue)
@@ -115,8 +119,8 @@ namespace System.Net.Http
                 try
                 {
                     if (Tls.Connect == null)
-                        throw new NotSupportedException("This library has no TLS. A program that needs https sets Sevm.Net.Standard.Tls.Connect.");
-                    return await Tls.Connect(s, host, clock.Token) ?? throw new IOException("Sevm.Net.Standard.Tls.Connect returned no stream.");
+                        return await Encrypt(s, request, clock.Token);
+                    return await Tls.Connect(s, secureName, clock.Token) ?? throw new IOException("Sevm.Net.Standard.Tls.Connect returned no stream.");
                 }
                 catch (Exception e)
                 {
@@ -126,6 +130,23 @@ namespace System.Net.Http
                     throw new HttpRequestException(HttpRequestError.SecureConnectionError, "The SSL connection could not be established, see inner exception.", e);
                 }
             }
+        }
+
+        private async Task<Stream> Encrypt(Stream s, HttpRequestMessage request, CancellationToken token)
+        {
+            SslClientAuthenticationOptions given = settings.SslOptions;
+            Func<HttpRequestMessage, X509Certificate2, X509Chain, SslPolicyErrors, bool> validation = settings.Validation;
+            var options = new SslClientAuthenticationOptions
+            {
+                TargetHost = secureName,
+                EnabledSslProtocols = given.EnabledSslProtocols,
+                CertificateChainPolicy = given.CertificateChainPolicy,
+                RemoteCertificateValidationCallback = validation == null ? given.RemoteCertificateValidationCallback
+                    : (sender, certificate, chain, errors) => validation(request, (X509Certificate2)certificate, chain, errors)
+            };
+            var stream = new SslStream(s);
+            await stream.AuthenticateAsClientAsync(options, token);
+            return stream;
         }
 
         private static async Task<Socket> Dial(string host, int port, CancellationToken token)
@@ -196,7 +217,7 @@ namespace System.Net.Http
                 return false;
             try
             {
-                return !(stream is NetworkStream n) || !n.Socket.Poll(0, SelectMode.SelectRead);
+                return stream is SslStream s ? s.IsQuiet() : !(stream is NetworkStream n) || !n.Socket.Poll(0, SelectMode.SelectRead);
             }
             catch (Exception e) when (e is SocketException || e is ObjectDisposedException)
             {

@@ -129,6 +129,19 @@ export .info_urt_version
 export .info_slot_count
 export .info_stack_size
 export .info_threads
+export .tls_open
+export .tls_close
+export .tls_trust
+export .tls_put
+export .tls_get
+export .tls_handshake
+export .tls_read
+export .tls_write
+export .tls_finish
+export .tls_verify
+export .tls_version
+export .tls_certificate
+export .tls_error
 export .ffi_load_lib
 export .ffi_bind_fn
 export .ffi_create_closure
@@ -522,6 +535,45 @@ syscall 0 $0 9 0x09
 ret $0
 .info_threads:
 syscall 0 $0 9 0x0A
+ret $0
+.tls_open:
+syscall 3 $0 10 0x01
+ret $0
+.tls_close:
+syscall 1 $0 10 0x02
+ret $0
+.tls_trust:
+syscall 3 $0 10 0x03
+ret $0
+.tls_put:
+syscall 3 $0 10 0x04
+ret $0
+.tls_get:
+syscall 3 $0 10 0x05
+ret $0
+.tls_handshake:
+syscall 1 $0 10 0x06
+ret $0
+.tls_read:
+syscall 3 $0 10 0x07
+ret $0
+.tls_write:
+syscall 3 $0 10 0x08
+ret $0
+.tls_finish:
+syscall 1 $0 10 0x09
+ret $0
+.tls_verify:
+syscall 1 $0 10 0x0A
+ret $0
+.tls_version:
+syscall 1 $0 10 0x0B
+ret $0
+.tls_certificate:
+syscall 3 $0 10 0x0C
+ret $0
+.tls_error:
+syscall 3 $0 10 0x0D
 ret $0
 .ffi_load_lib:
 syscall 1 $0 16 0x01

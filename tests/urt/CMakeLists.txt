@@ -66,7 +66,7 @@ function(sevm_urt_test name)
   add_test(NAME urt-test-${name} COMMAND ${CMAKE_COMMAND} -DTEST=$<TARGET_FILE:urt_test_${name}> -DDIR=${dir}
     -DURT=$<TARGET_FILE:sevm-urt> -P ${CMAKE_CURRENT_SOURCE_DIR}/run_test.cmake)
 endfunction()
-foreach(test errors files system net)
+foreach(test errors files system net tls)
   sevm_urt_test(${test})
 endforeach()
 if(SEVM_URT_FFI)

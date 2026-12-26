@@ -172,6 +172,26 @@ namespace Sevm.Net.Standard.Posix
         [SevmSyscall(0x0008, 0x10)] public static extern long Gethostname(MemPtr buf, long cap);
     }
 
+    /// <summary>The client side of TLS, on buffers. The rules are in URT-SYSCALLS.md.</summary>
+    public static class TlsSession
+    {
+        [SevmSyscallExists(0x000A, 0x01)] public static extern bool Exists();
+        [SevmSyscall(0x000A, 0x01)] public static extern long Open(MemPtr host, long hostLen, int versions);
+        public static long Open(string host, int versions) => Open(Memory.DataOf(host), host.Length, versions);
+        [SevmSyscall(0x000A, 0x02)] public static extern long Close(int tls);
+        [SevmSyscall(0x000A, 0x03)] public static extern long Trust(int tls, MemPtr der, long len);
+        [SevmSyscall(0x000A, 0x04)] public static extern long Put(int tls, MemPtr buf, long len);
+        [SevmSyscall(0x000A, 0x05)] public static extern long Get(int tls, MemPtr buf, long cap);
+        [SevmSyscall(0x000A, 0x06)] public static extern long Handshake(int tls);
+        [SevmSyscall(0x000A, 0x07)] public static extern long Read(int tls, MemPtr buf, long cap);
+        [SevmSyscall(0x000A, 0x08)] public static extern long Write(int tls, MemPtr buf, long len);
+        [SevmSyscall(0x000A, 0x09)] public static extern long Finish(int tls);
+        [SevmSyscall(0x000A, 0x0A)] public static extern long Verify(int tls);
+        [SevmSyscall(0x000A, 0x0B)] public static extern long Version(int tls);
+        [SevmSyscall(0x000A, 0x0C)] public static extern long Certificate(int tls, MemPtr buf, long cap);
+        [SevmSyscall(0x000A, 0x0D)] public static extern long Error(int tls, MemPtr buf, long cap);
+    }
+
     public static class Info
     {
         [SevmSyscall(0x0009, 0x01)] public static extern long Os();
@@ -222,6 +242,7 @@ namespace Sevm.Net.Standard.Posix
         public const int ENOSYS = 38;
         public const int ENOTEMPTY = 39;
         public const int ELOOP = 40;
+        public const int EPROTO = 71;
         public const int EOVERFLOW = 75;
         public const int ENOTSOCK = 88;
         public const int EDESTADDRREQ = 89;

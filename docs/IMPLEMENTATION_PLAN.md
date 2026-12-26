@@ -136,6 +136,7 @@ Entries marked **★** change an on-disk format or a documented API and deserve 
 | D-52 | `Regex`: .NET counts and matches UTF-16 units, strings here are UTF-8 (D-28). | It matches whole characters and gives positions in bytes, which fit `Substring` and `IndexOf`. A matcher with a stack of its own runs the pattern, so a long text cannot exhaust the calls of the VM. It is in `Sevm.Net.Standard`, because time limits need a clock. The tables of Unicode are in `SevmCore`, made from those of .NET by `scripts/unicode-table.cs`. |
 | D-53 | Strings with UTF-16 would match .NET in `Length` and `s[i]`. BCL-18 asks again. | They stay UTF-8. Hosts read them without a copy, the syscalls take them, files and HTTP contain them, and ASCII text takes half the memory. UTF-16 would need a conversion at every call of the host, and break every existing module and host. What was missing without UTF-16 now exists: `Rune`, `Encoding`, and methods that know all of Unicode. |
 | D-54 | `HttpClient` needs TLS for `https`, and the runtime has none. A TLS library would be a new dependency, and one of our own a security risk. | BCL-17 has HTTP/1.1 without TLS. `https` fails with `SecureConnectionError`, unless the program sets `Sevm.Net.Standard.Tls.Connect` to a function that turns a connection into an encrypted stream. A later task can add syscalls for the TLS of the system: Schannel, OpenSSL, Network.framework. The owner decides whether and when. |
+| D-55 | The owner wants `https` in `HttpClient` (D-54). | BCL-20: syscalls `tls` for the client side of TLS 1.2 and 1.3, with Schannel on Windows and OpenSSL elsewhere, which the owner approved as a dependency. It is loaded when a program first needs it, so it is not needed to build or to run other programs. A session works on buffers and not on sockets: it does not wait, works over any stream, and suits hosts with emulated threads. That is also why macOS uses an installed OpenSSL and not Network.framework, which wants to own the connection. Without OpenSSL, `open` gives `ENOSYS`. The guest library checks the certificate through the system; nothing checks for revocation. `Tls.Connect` stays for programs with a TLS of their own |
 
 ---
 
@@ -616,6 +617,7 @@ Design: [BCL.md](Tools/BCL.md). Decided by the owner on 2026-12-24: the .NET lib
 | BCL-17 | Sockets and `System.Net.Http`, without TLS (D-54). Done when a program with servers and clients prints the same as with .NET, in `sevm-urt` and in embedded hosts with emulated threads and without threads |
 | BCL-18 | Decide on UTF-16 strings again (D-28) |
 | BCL-19 | [Emulated threads](DESIGN.md#emulated-threads) in the VM, `sevmbcl`, `sevm-urt` and the bindings. Wanted by the owner before BCL-11. Done when the programs with threads give the same results on emulated ones |
+| BCL-20 | TLS for `SslStream` and `HttpClient` (D-55). Done when a client behaves as with .NET towards real servers with good and bad certificates, in `sevm-urt` and in embedded hosts |
 
 ---
 

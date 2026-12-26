@@ -116,7 +116,7 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 - With `Sevm.Net.Standard`: `Console`, `Environment`, files, directories, streams and dates, see the [list](BCL.md#guest-library)
 - `async`, `await`, `await foreach`, `Task`, `Thread` and [the others](#threads-and-tasks), with `Sevm.Net.Standard`. `lock` and `Monitor` in hosts with threads
 - `Regex`, with `Sevm.Net.Standard`, see [Text](#text)
-- [Sockets and `HttpClient`](#network), with `Sevm.Net.Standard`
+- [Sockets and `HttpClient`](#network), also with `https`, with `Sevm.Net.Standard`
 - Files, processes, threads, atomic operations and sockets through `Sevm.Net.Standard.Posix`
 
 ## What does not
@@ -126,7 +126,7 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 | Virtual methods and interface methods with type parameters of their own, `T Get<T>()` | Type parameters of the class or interface |
 | Casts from one array type to another, `string[]` as `object[]`, `Cat[]` as `IList<Animal>` | Copy the elements, or use `IEnumerable<Animal>` |
 | `checked`, multi-dimensional arrays, `stackalloc`, `volatile`, `[ThreadStatic]`, reflection | – |
-| TLS, and so `https` without help, see [Network](#network) | A native library |
+| TLS for servers, checks for revoked certificates, see [TLS](#tls) | A native library |
 | `decimal`, cultures other than the invariant one | `double`, or integers for money |
 
 ## Differences from .NET
@@ -235,7 +235,29 @@ using (var client = new HttpClient())
 
 `HttpClient` keeps connections open for more requests, follows redirects, stores cookies, and reads and writes bodies in chunks. A test compares it and the sockets with .NET.
 
-**There is no TLS**, so `https` fails with an `HttpRequestException` whose `HttpRequestError` is `SecureConnectionError`. A program that has an implementation, for example a [native library](#other-modules-hosts-and-native-libraries), gives it to `HttpClient`:
+### TLS
+
+`https` works like in .NET. The host brings the encryption and checks the certificates: Windows does it itself, and elsewhere `sevm-urt` and SEVM.Bcl use OpenSSL 3 or 1.1, if it is installed. Only TLS 1.2 and 1.3 are possible.
+
+| Namespace | Types |
+| :--- | :--- |
+| `System.Net.Security` | `SslStream`, for the client side, `SslClientAuthenticationOptions`, `SslPolicyErrors` |
+| `System.Security.Authentication` | `SslProtocols`, `AuthenticationException` |
+| `System.Security.Cryptography.X509Certificates` | `X509Certificate2`, `X509CertificateLoader`, `X509Certificate2Collection`, `X509ChainPolicy` |
+
+The server must have a certificate for its name, signed by a root that the system trusts. A program can trust other roots instead, for example that of a company:
+
+```csharp
+var policy = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust };
+policy.CustomTrustStore.ImportFromPemFile("company.pem");
+var handler = new SocketsHttpHandler();
+handler.SslOptions.CertificateChainPolicy = policy;
+using (var client = new HttpClient(handler))
+```
+
+`SslOptions.RemoteCertificateValidationCallback`, or `ServerCertificateCustomValidationCallback` of `HttpClientHandler`, can decide itself. Its `chain` is always null.
+
+Without TLS in the host, `https` fails with an `HttpRequestException` whose `HttpRequestError` is `SecureConnectionError`. A program can also bring an implementation of its own, which `HttpClient` then uses in place of the host's:
 
 ```csharp
 Sevm.Net.Standard.Tls.Connect = (stream, serverName, cancellationToken) => MyTls.OpenAsync(stream, serverName, cancellationToken);
@@ -243,7 +265,13 @@ Sevm.Net.Standard.Tls.Connect = (stream, serverName, cancellationToken) => MyTls
 
 The function gets the connection, checks the certificate for the name of the server, and returns a `Task<Stream>` with the stream for the data.
 
-Other differences from .NET:
+Differences from .NET:
+
+- **Nothing checks whether a certificate has been revoked.** `RevocationMode` is always `NoCheck`; .NET checks by default when it gets an `X509ChainPolicy`.
+- No TLS for servers, and no certificates for clients.
+- A certificate is only its bytes, without properties such as `Subject`.
+
+### Other differences
 
 - Only HTTP/1.1. A request for a newer version uses 1.1, or fails if its `VersionPolicy` forbids that.
 - No proxies, no automatic decompression, no `Credentials` (set the header `Authorization`), no `HttpListener`, no web sockets.

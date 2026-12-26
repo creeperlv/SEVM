@@ -32,18 +32,19 @@ static int wanted(const urt* u, const urt_syscall* s)
         return s->fn == 0x01 || (s->fn >= 0x03 && s->fn <= 0x09) || (u->features & SEVMBCL_PROCESS);
     if (s->ns == 5 && s->fn == 0x03) /* nanosleep of the scheduler lets other threads run */
         return !(u->features & SEVMBCL_EMULATED_THREADS);
-    return s->ns != 8 || (u->features & SEVMBCL_NET);
+    return (s->ns != 8 && s->ns != 10) || (u->features & SEVMBCL_NET);
 }
 
 static SEVM_Status start(urt* u, const SEVMBcl_Config* config)
 {
     static const urt_syscall* const tables[] = { urt_core_calls, urt_io_calls,     urt_fs_calls,  urt_process_calls,
-                                                 urt_time_calls, urt_atomic_calls, urt_net_calls, urt_info_calls };
+                                                 urt_time_calls, urt_atomic_calls, urt_net_calls, urt_info_calls,
+                                                 urt_tls_calls };
     int i, r;
     char** args;
     if (config->flags & ~(uint32_t)(SEVMBCL_INHERIT_STDIO | SEVMBCL_NET | SEVMBCL_PROCESS | SEVMBCL_EMULATED_THREADS))
         return SEVM_ERR_INVALID_ARGUMENT;
-    if (!(u->env_lock = pal_mutex_new()) || !(u->children_lock = pal_mutex_new()))
+    if (!(u->env_lock = pal_mutex_new()) || !(u->children_lock = pal_mutex_new()) || !(u->objects_lock = pal_mutex_new()))
         return SEVM_ERR_OUT_OF_MEMORY;
     args = urt_copy_list(config->args);
     u->args = (const char* const*)args;
@@ -138,6 +139,15 @@ void SEVMBcl_Free(SEVMBcl* b)
     if (!b)
         return;
     u = &b->u;
+    if (u->objects_lock) {
+        urt_object* o;
+        while ((o = urt_object_any(u)) != NULL) { /* only sessions of TLS */
+            urt_object_remove(u, (uint64_t)o->handle, OBJ_ANY, &o);
+            urt_secure_free(o);
+        }
+        free(u->slots);
+        pal_mutex_free(u->objects_lock);
+    }
     urt_children_free(u);
     urt_files_free(u);
     urt_vfs_free(u);

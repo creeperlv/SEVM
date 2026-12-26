@@ -24,7 +24,8 @@ static uint64_t code_base;
 static void start_urt(void)
 {
     const urt_syscall* tables[] = { urt_core_calls, urt_io_calls, urt_fs_calls, urt_process_calls, urt_time_calls,
-                                    urt_thread_calls, urt_atomic_calls, urt_net_calls, urt_info_calls, urt_ffi_calls };
+                                    urt_thread_calls, urt_atomic_calls, urt_net_calls, urt_info_calls, urt_ffi_calls,
+                                    urt_tls_calls };
     static const char* const args[] = { "one", "zw\xC3\xB6" };
     Mod m = { 0 };
     size_t i;

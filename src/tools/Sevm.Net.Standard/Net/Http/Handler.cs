@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
+using System.Net.Security;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -15,8 +18,8 @@ namespace System.Net
 namespace Sevm.Net.Standard
 {
     /// <summary>
-    /// The library has no TLS. A program or a library that has one sets `Connect`, and HttpClient uses it for `https`. It gets
-    /// the connection and the name of the server, checks the certificate, and returns a stream for the data.
+    /// HttpClient uses SslStream for `https`, which needs a host with TLS. A program with a TLS of its own sets `Connect`. It
+    /// gets the connection and the name of the server, checks the certificate, and returns a stream for the data.
     /// </summary>
     public static class Tls
     {
@@ -43,6 +46,8 @@ namespace System.Net.Http
     {
         private readonly Dictionary<string, ConnectionPool> pools = new Dictionary<string, ConnectionPool>();
         private CookieContainer cookies;
+        private SslClientAuthenticationOptions sslOptions;
+        internal Func<HttpRequestMessage, X509Certificate2, X509Chain, SslPolicyErrors, bool> Validation; /* of HttpClientHandler */
         private int redirections = 50, connections = Int32.MaxValue, headersLength = 64;
         private TimeSpan connectTimeout = Forever, idle = TimeSpan.FromMinutes(1), lifetime = Forever, continueTimeout = TimeSpan.FromSeconds(1);
         private bool started, disposed;
@@ -61,6 +66,13 @@ namespace System.Net.Http
         {
             get => cookies ?? (cookies = new CookieContainer());
             set => cookies = value;
+        }
+
+        /// <summary>For `https`. `TargetHost` has no effect: the name comes from the header `Host` or from the address.</summary>
+        public SslClientAuthenticationOptions SslOptions
+        {
+            get => sslOptions ?? (sslOptions = new SslClientAuthenticationOptions());
+            set => sslOptions = value;
         }
 
         /// <summary>There is no proxy here.</summary>
@@ -138,16 +150,26 @@ namespace System.Net.Http
             set => continueTimeout = Checked(value, value >= TimeSpan.Zero || value == Forever);
         }
 
-        private ConnectionPool Pool(Uri uri)
+        /* The name for the certificate. As in .NET, a header `Host` is more important than the address. */
+        private static string SecureName(Uri uri, string header)
         {
-            string key = uri.Scheme + "://" + uri.Authority.ToLowerInvariant();
+            if (header == null)
+                return uri.IdnHost;
+            int end = header.StartsWith("[") ? header.IndexOf(']') : header.IndexOf(':');
+            return header.StartsWith("[") ? header.Substring(1, Math.Max(end, 1) - 1) : end < 0 ? header : header.Substring(0, end);
+        }
+
+        private ConnectionPool Pool(Uri uri, string header)
+        {
+            string name = uri.Scheme == "https" ? SecureName(uri, header).ToLowerInvariant() : "";
+            string key = uri.Scheme + "://" + uri.Authority.ToLowerInvariant() + " " + name; /* A connection is good only for the name it was checked for. */
             using (new Gate(pools))
             {
                 if (disposed)
                     throw new ObjectDisposedException("System.Net.Http.SocketsHttpHandler");
                 started = true;
                 if (!pools.TryGetValue(key, out ConnectionPool p))
-                    pools[key] = p = new ConnectionPool(this, uri);
+                    pools[key] = p = new ConnectionPool(this, uri, name);
                 return p;
             }
         }
@@ -163,7 +185,7 @@ namespace System.Net.Http
                 throw new HttpRequestException("An error occurred while sending the request.", new InvalidOperationException("'Transfer-Encoding: chunked' header can not be used when content object is not specified."));
             for (int count = 0; ; count++)
             {
-                HttpResponseMessage r = await Pool(uri).Send(request, uri, UseCookies ? CookieContainer.GetCookieHeader(uri) : "", cancellationToken);
+                HttpResponseMessage r = await Pool(uri, request.Headers.Host).Send(request, uri, UseCookies ? CookieContainer.GetCookieHeader(uri) : "", cancellationToken);
                 r.RequestMessage = request;
                 if (UseCookies && r.Headers.TryGetValues("Set-Cookie", out IEnumerable<string> set))
                     foreach (string c in set)
@@ -237,6 +259,22 @@ namespace System.Net.Http
         public virtual bool SupportsProxy => false;
         public virtual bool SupportsRedirectConfiguration => true;
         public IDictionary<string, object> Properties => inner.Properties;
+
+        public static Func<HttpRequestMessage, X509Certificate2, X509Chain, SslPolicyErrors, bool> DangerousAcceptAnyServerCertificateValidator { get; } =
+            (request, certificate, chain, errors) => true;
+
+        /// <summary>Decides about the certificate of a server. The chain is always null.</summary>
+        public Func<HttpRequestMessage, X509Certificate2, X509Chain, SslPolicyErrors, bool> ServerCertificateCustomValidationCallback
+        {
+            get => inner.Validation;
+            set => inner.Validation = value;
+        }
+
+        public SslProtocols SslProtocols
+        {
+            get => inner.SslOptions.EnabledSslProtocols;
+            set => inner.SslOptions.EnabledSslProtocols = value;
+        }
 
         public bool AllowAutoRedirect
         {

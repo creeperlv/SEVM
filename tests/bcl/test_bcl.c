@@ -38,7 +38,8 @@ static call calls[] = {
     { 4, 10, 1, "spawn", 0 },    { 5, 1, 2, "clock", 0 },      { 5, 3, 1, "sleep", 0 },
     { 6, 20, 1, "mutex_unlock", 0 }, { 6, 19, 2, "mutex_timedlock", 0 }, { 6, 16, 1, "mutex_create", 0 },
          { 6, 4, 0, "thread_self", 0 },
-    { 8, 1, 3, "socket", 0 },    { 9, 7, 2, "version", 0 },   { 9, 10, 0, "threads", 0 }
+    { 8, 1, 3, "socket", 0 },    { 9, 7, 2, "version", 0 },   { 9, 10, 0, "threads", 0 },
+    { 10, 1, 3, "tls_open", 0 }, { 10, 6, 1, "tls_handshake", 0 }
 };
 #define CALLS (sizeof calls / sizeof calls[0])
 
@@ -760,6 +761,7 @@ static void test_program_data(void)
     /* What this host did not allow */
     CHECK_EQ(SYS("pipe", M.buf), -SEVMBCL_ENOSYS);
     CHECK_EQ(SYS("socket", 2, 1, 0), TRAPPED);
+    CHECK_EQ(SYS("tls_open", S("example.test"), 0), TRAPPED);
     CHECK_EQ(SYS("spawn", M.buf), TRAPPED);
     CHECK_EQ(SYS0("thread_self"), TRAPPED);
     CHECK(strstr(SEVM_GetLastErrorCPU(M.cpu), "unknown syscall") != NULL);
@@ -782,6 +784,10 @@ static void test_program_data(void)
     CHECK_EQ(SYS("write", 2, S("     (from the guest)\n")), 22);
     CHECK_EQ(SYS("write", 1, S("+")), 1); /* still the one of the host */
     CHECK(SYS("socket", 2, 1, 0) > 2);
+    {
+        int64_t t = SYS("tls_open", S("example.test"), 0); /* stop() frees it */
+        CHECK(t > 0 ? SYS("tls_handshake", t) == -11 /* EAGAIN */ : t == -SEVMBCL_ENOSYS);
+    }
     CHECK_EQ(SYS("pipe", M.buf), 0);
     { /* writing to a closed pipe must not end this process */
         int32_t r = SEVM_GetMemValue_int32(M.cpu, M.buf), w = SEVM_GetMemValue_int32(M.cpu, M.buf + 4);

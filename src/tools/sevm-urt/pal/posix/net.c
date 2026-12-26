@@ -1,5 +1,6 @@
 #include "posix.h"
 
+#include <arpa/inet.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -247,4 +248,10 @@ int pal_gethostname(pal_text* out)
         return OS_ERROR();
     name[sizeof name - 1] = 0;
     return pal_text_set(out, name, strlen(name));
+}
+
+int pal_is_address(const char* host)
+{
+    uint8_t a[16];
+    return inet_pton(AF_INET, host, a) == 1 || inet_pton(AF_INET6, host, a) == 1;
 }

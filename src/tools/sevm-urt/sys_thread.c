@@ -254,6 +254,8 @@ void urt_objects_free(urt* u)
             urt_thread_free((urt_thread*)o);
         else if (o->kind == OBJ_TLS)
             free(o);
+        else if (o->kind == OBJ_SECURE)
+            urt_secure_free(o);
         else if (o->kind == OBJ_LIBRARY || o->kind == OBJ_FUNCTION)
             urt_library_free(o);
         else

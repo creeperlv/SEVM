@@ -21,7 +21,7 @@ The VM core and the assembler tools work. The VM can run guest threads in turns,
 | 7 Garbage collector, first as a guest module | Done | 7 / 7 |
 | 9 Native collector, before Phase 8 | Done | 9 / 9 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Done | 14 / 14 |
-| 6 .NET BCL as a library for every host | Done | 16 / 16 |
+| 6 .NET BCL as a library for every host | Done | 17 / 17 |
 
 ## Tasks of the current phase
 
@@ -44,7 +44,8 @@ States: `todo`, `doing`, `blocked`, `done`.
 | BCL-16 | done | Numbers with all formats and back, `string.Format`, interpolated strings, `Regex`, and all of Unicode in `Rune`, `ToUpper` and comparisons. Results equal those of .NET |
 | BCL-15 | done | Threads, tasks, `async` and `await`, async streams, `Parallel`, concurrent collections, and what threads wait for. Also in hosts with emulated threads and without threads |
 | BCL-18 | done | Strings stay UTF-8 (D-53) |
-| BCL-17 | done | Sockets, `Uri` and `HttpClient` with HTTP/1.1, compared with .NET, also in hosts with emulated threads and without threads. No TLS (D-54) |
+| BCL-17 | done | Sockets, `Uri` and `HttpClient` with HTTP/1.1, compared with .NET, also in hosts with emulated threads and without threads |
+| BCL-20 | done | `https` in `HttpClient`, and `SslStream` for clients, with TLS 1.2 and 1.3 from Schannel on Windows and from an installed OpenSSL elsewhere (D-55). Compared with .NET against servers with good and bad certificates. No checks for revoked certificates |
 | JS-01 | done | `sevmciltc`: function pointers, `[SevmTagged]`, `[SevmReinterpret]`, exports without a check for the initialisation |
 | JS-02 | done | `jsrt` in C#: values, strings, exact conversion of numbers to text and back |
 | JS-03 | done | Objects, functions, operators |
@@ -61,11 +62,9 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 ## Next steps
 
-All planned phases are done. Open questions for the owner:
+All planned phases are done.
 
-- TLS for `https` in `HttpClient` (D-54). Until then, a program has to bring its own.
-
-Not done since Phase 8 began: basic tests on Linux arm64 and macOS arm64.
+Not done since Phase 8 began: basic tests on Linux arm64 and macOS arm64. TLS on macOS, with OpenSSL from Homebrew, has never been built or run.
 
 ## Decisions
 
@@ -103,7 +102,8 @@ Full text: [section 2 of the plan](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-sp
 | D-51 | Tasks: one lock for all, and in a host without threads a wait runs the work of the pool |
 | D-52 | `Regex` matches characters and counts bytes |
 | D-53 | Strings stay UTF-8 |
-| D-54 | `HttpClient` has no TLS, but takes one from the program |
+| D-54 | `HttpClient` takes a TLS from the program |
+| D-55 | TLS comes from Windows or from an installed OpenSSL, which the owner approved. Sessions work on buffers, so macOS uses OpenSSL too and not Network.framework |
 
 **Still proposed:** all others. They settle smaller details, and work continues with their defaults.
 

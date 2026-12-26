@@ -17,7 +17,7 @@ The syscall interface of `sevm-urt`. The library [SEVM.Bcl](BCL.md) offers a par
 
 | Group | Values |
 | :--- | :--- |
-| errno | `EPERM 1, ENOENT 2, ESRCH 3, EINTR 4, EIO 5, E2BIG 7, ENOEXEC 8, EBADF 9, ECHILD 10, EAGAIN 11, ENOMEM 12, EACCES 13, EBUSY 16, EEXIST 17, EXDEV 18, ENODEV 19, ENOTDIR 20, EISDIR 21, EINVAL 22, ENFILE 23, EMFILE 24, ENOTTY 25, EFBIG 27, ENOSPC 28, ESPIPE 29, EROFS 30, EMLINK 31, EPIPE 32, ERANGE 34, EDEADLK 35, ENAMETOOLONG 36, ENOSYS 38, ENOTEMPTY 39, ELOOP 40, EOVERFLOW 75, ENOTSOCK 88, EDESTADDRREQ 89, EMSGSIZE 90, EPROTOTYPE 91, ENOPROTOOPT 92, EPROTONOSUPPORT 93, EOPNOTSUPP 95, EAFNOSUPPORT 97, EADDRINUSE 98, EADDRNOTAVAIL 99, ENETDOWN 100, ENETUNREACH 101, ECONNABORTED 103, ECONNRESET 104, ENOBUFS 105, EISCONN 106, ENOTCONN 107, ETIMEDOUT 110, ECONNREFUSED 111, EHOSTUNREACH 113, EALREADY 114, EINPROGRESS 115` |
+| errno | `EPERM 1, ENOENT 2, ESRCH 3, EINTR 4, EIO 5, E2BIG 7, ENOEXEC 8, EBADF 9, ECHILD 10, EAGAIN 11, ENOMEM 12, EACCES 13, EBUSY 16, EEXIST 17, EXDEV 18, ENODEV 19, ENOTDIR 20, EISDIR 21, EINVAL 22, ENFILE 23, EMFILE 24, ENOTTY 25, EFBIG 27, ENOSPC 28, ESPIPE 29, EROFS 30, EMLINK 31, EPIPE 32, ERANGE 34, EDEADLK 35, ENAMETOOLONG 36, ENOSYS 38, ENOTEMPTY 39, ELOOP 40, EPROTO 71, EOVERFLOW 75, ENOTSOCK 88, EDESTADDRREQ 89, EMSGSIZE 90, EPROTOTYPE 91, ENOPROTOOPT 92, EPROTONOSUPPORT 93, EOPNOTSUPP 95, EAFNOSUPPORT 97, EADDRINUSE 98, EADDRNOTAVAIL 99, ENETDOWN 100, ENETUNREACH 101, ECONNABORTED 103, ECONNRESET 104, ENOBUFS 105, EISCONN 106, ENOTCONN 107, ETIMEDOUT 110, ECONNREFUSED 111, EHOSTUNREACH 113, EALREADY 114, EINPROGRESS 115` |
 | open flags | `RDONLY 0, WRONLY 1, RDWR 2, CREAT 0x40, EXCL 0x80, TRUNC 0x200, APPEND 0x400, NONBLOCK 0x800` |
 | seek | `SET 0, CUR 1, END 2` |
 | mode type bits | `FIFO 0x1000, CHR 0x2000, DIR 0x4000, BLK 0x6000, REG 0x8000, LNK 0xA000, SOCK 0xC000` |
@@ -227,6 +227,34 @@ All take `(ptr, dtype, …)`, with `int32`, `uint32`, `int64`, `uint64` or `memp
 | `0x08` | `slot_count()`: memory slots in use |
 | `0x09` | `stack_size()`: bytes of this thread's slot 1 |
 | `0x0A` | `threads()`: 0 without threads, 1 with threads of the system, 2 with emulated ones, which a blocking call holds up |
+
+# 0x000A tls
+
+The client side of TLS 1.2 and 1.3, with Schannel on Windows and with OpenSSL elsewhere. `sevm-urt` loads OpenSSL 3 or 1.1 when a program first calls `open`. Without it, or on Windows before version 1809 of Windows 10, `open` gives `ENOSYS`. Hosts with [SEVM.Bcl](BCL.md) offer these calls together with `net`.
+
+A session works on buffers. The program moves the encrypted bytes itself, over a socket or anything else, so these calls do not wait:
+
+1. After every call of `handshake`, `read`, `write` and `finish`, send what `get` returns until it returns 0. Do this also after an error, because the server should learn of it.
+2. When `handshake` or `read` gives `EAGAIN`, receive bytes, pass them to `put`, and repeat the call. Call `put` with the length 0 when the connection has ended.
+3. After the handshake, **call `verify` before sending or trusting anything**. A session with a wrong certificate works as well as any other.
+
+| `fn_id` | Function | Notes |
+| :--- | :--- | :--- |
+| `0x01` | `open(host, host_len, versions)` | A handle. `host` is the name or address that the certificate must be for. An empty one, or a dot in front, gives `EINVAL`. Versions: `1` for TLS 1.2, `2` for 1.3, `0` for both |
+| `0x02` | `close(tls)` | `EBUSY` while another thread uses it |
+| `0x03` | `trust(tls, der, len)` | Before the handshake: trust this root certificate. From the first call on, those of the system are not trusted. `EINVAL`: not a certificate |
+| `0x04` | `put(tls, buf, len)` | Encrypted bytes from the server. Returns how many were taken. `EAGAIN` if 256 KiB wait to be read, `EPIPE` after the end |
+| `0x05` | `get(tls, buf, cap)` | Encrypted bytes for the server. `0`: none |
+| `0x06` | `handshake(tls)` | `1` when it is finished |
+| `0x07` | `read(tls, buf, cap)` | `0` if the server has ended the session. `ECONNRESET` if the connection ended without that, and `EPROTO` if it ended in the middle of a record |
+| `0x08` | `write(tls, buf, len)` | Can take less than `len`. `EAGAIN` if 256 KiB wait for `get` |
+| `0x09` | `finish(tls)` | Says that no more data follows. Reading still works |
+| `0x0A` | `verify(tls)` | `0`: good. Otherwise a sum of `1` for no certificate, `2` for another name, and `4` for one that is not trusted, expired or not for servers. Can wait while the system downloads missing certificates. Does not check for revocation |
+| `0x0B` | `version(tls)` | `1` or `2`, as in `open` |
+| `0x0C` | `certificate(tls, buf, cap)` | That of the server, as DER |
+| `0x0D` | `error(tls, buf, cap)` | Text about the last failure, for people |
+
+The server cannot renegotiate a session of TLS 1.2, because it could show another certificate then. A failure of the protocol gives `EPROTO`, and a call before the end of the handshake `ENOTCONN`.
 
 # 0x0010 FFI
 

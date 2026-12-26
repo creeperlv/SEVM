@@ -191,7 +191,7 @@ int urt_init(urt* u)
     static const urt_syscall* const tables[] = { urt_core_calls,   urt_io_calls,     urt_fs_calls,
                                                  urt_process_calls, urt_time_calls,  urt_thread_calls,
                                                  urt_atomic_calls, urt_net_calls,    urt_info_calls,
-                                                 urt_ffi_calls };
+                                                 urt_ffi_calls,    urt_tls_calls };
     SEVM_Status s;
     if (!(u->objects_lock = pal_mutex_new()) || !(u->threads_lock = pal_mutex_new()) ||
         !(u->threads_changed = pal_cond_new()) || !(u->die_lock = pal_mutex_new()) ||

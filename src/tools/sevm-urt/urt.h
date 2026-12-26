@@ -55,7 +55,7 @@ typedef struct urt_file {
 /* ---- Objects with handles --------------------------------------------------------- */
 
 typedef enum { OBJ_ANY, OBJ_THREAD, OBJ_MUTEX, OBJ_COND, OBJ_RWLOCK, OBJ_SEM, OBJ_TLS,
-               OBJ_LIBRARY, OBJ_FUNCTION } obj_kind;
+               OBJ_LIBRARY, OBJ_FUNCTION, OBJ_SECURE /* a TLS session; OBJ_TLS is data of threads */ } obj_kind;
 
 typedef struct urt_object {
     obj_kind kind;
@@ -174,7 +174,7 @@ void urt_die(SEVMCpu* cpu, SEVM_Status status, const char* message);
 
 extern const urt_syscall urt_core_calls[], urt_io_calls[], urt_fs_calls[], urt_process_calls[],
     urt_time_calls[], urt_thread_calls[], urt_atomic_calls[], urt_net_calls[], urt_info_calls[],
-    urt_ffi_calls[];
+    urt_ffi_calls[], urt_tls_calls[];
 extern const char urt_version[];
 
 /* ---- guestmem.c ------------------------------------------------------------------------- */
@@ -292,6 +292,7 @@ void urt_thread_free(urt_thread* t);
 void urt_objects_free(urt* u);
 void urt_children_free(urt* u);
 char** urt_copy_list(const char* const* from); /* free with pal_free_list */
+void urt_secure_free(urt_object* o); /* sys_tls.c */
 void urt_library_free(urt_object* o); /* sys_ffi.c, also for functions */
 
 #endif

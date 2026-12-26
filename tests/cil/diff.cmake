@@ -1,5 +1,6 @@
-# cmake -DDOTNET= -DNET= -DURT= -DSEVM= -DDIR= [-DARGS=a|b] [-DEXTRA=] -P diff.cmake
+# cmake -DDOTNET= -DNET= -DURT= -DSEVM= -DDIR= [-DARGS=a|b] [-DEXTRA=] [-DSERVER=] -P diff.cmake
 # Runs the same program on .NET and on SEVM and compares what they print.
+# With -DSERVER=, each run gets new servers of tls_server, which starts the program.
 file(REMOVE_RECURSE ${DIR})
 file(MAKE_DIRECTORY ${DIR}/net ${DIR}/sevm)
 file(WRITE ${DIR}/input.txt "first\r\n\nxyz\nlast")
@@ -11,6 +12,9 @@ foreach(side net sevm)
     set(command ${DOTNET} ${NET})
   else()
     set(command ${URT} ${EXTRA} ${SEVM})
+  endif()
+  if(SERVER)
+    list(PREPEND command ${DOTNET} ${SERVER})
   endif()
   set(how WORKING_DIRECTORY ${DIR}/${side} INPUT_FILE ${DIR}/input.txt OUTPUT_FILE ${DIR}/${side}.txt
     ERROR_VARIABLE error RESULT_VARIABLE result TIMEOUT 120)

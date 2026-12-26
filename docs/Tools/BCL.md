@@ -129,7 +129,7 @@ vm.Attach(options);
 | `io` | All. `pipe` needs `SEVMBCL_PROCESS`. `poll` reports files of the host as ready |
 | `fs` | All, answered by the file systems. `chown` gives `ENOSYS`, `realpath` the clean path |
 | `process` | `getpid`, the variables and the current directory. The rest needs `SEVMBCL_PROCESS` |
-| `net` | With `SEVMBCL_NET` |
+| `net`, `tls` | With `SEVMBCL_NET`. TLS comes from Windows or from an installed OpenSSL, see [URT syscalls](URT-SYSCALLS.md#0x000a-tls) |
 | `thread` | With `SEVMBCL_EMULATED_THREADS`, as [emulated threads](../DESIGN.md#emulated-threads). `core.exit` then ends all of them. A thread that waits for `io` or `net` holds up the others |
 | `ffi` | Not offered, only by `sevm-urt` |
 
@@ -148,7 +148,7 @@ A program sets `UseSevmNetStandard` in its project, see the [guide](CSHARP-GUIDE
 | | `System.IO`: `File`, `Directory`, `Path`, `Stream`, `FileStream`, `MemoryStream`, `TextReader`, `StreamReader`, `StringReader`, `TextWriter`, `StreamWriter`, `StringWriter` |
 | | `DateTime` with `ToString(format)`, `System.Diagnostics.Stopwatch` |
 | | [Threads and tasks](CSHARP-GUIDE.md#threads-and-tasks), also in hosts without threads |
-| | [Sockets and `HttpClient`](CSHARP-GUIDE.md#network), in hosts that allow the network |
+| | [Sockets, `HttpClient` and `SslStream`](CSHARP-GUIDE.md#network), in hosts that allow the network |
 
 A test runs the same source on .NET and in SEVM and compares the output. These differences are intended:
 
@@ -157,7 +157,7 @@ A test runs the same source on .NET and in SEVM and compares the output. These d
 - Text is UTF-8. `Length`, `Read` and `Peek` count bytes.
 - `Environment.NewLine` and `TextWriter.NewLine` are `"\n"`. `Path` uses `/`; with the files of Windows, in `sevm-urt` without `--root`, it also accepts `\` and drives.
 - `Directory.CreateDirectory` returns nothing. Dates use the invariant culture.
-- `HttpClient` cannot open `https` addresses on its own, see [Network](CSHARP-GUIDE.md#network).
+- TLS only for clients, and without checks for revoked certificates, see [TLS](CSHARP-GUIDE.md#tls).
 
 # sevm-urt
 

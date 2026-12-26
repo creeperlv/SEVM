@@ -161,7 +161,7 @@ Rules:
 
 **General**
 
-- New third-party dependencies need the owner's approval. Already planned: libffi for `sevm-urt` only, Mono.Cecil for the transpiler, and a standard .NET test framework.
+- New third-party dependencies need the owner's approval. Already planned: libffi for `sevm-urt` only, OpenSSL for TLS outside of Windows (loaded at run time), Mono.Cecil for the transpiler, and a standard .NET test framework.
 - Warnings are errors. Fix the cause rather than suppressing it.
 - Changing the ISA, the binary format or the public API means updating the spec, the golden vectors, the C code and the C# code together.
 

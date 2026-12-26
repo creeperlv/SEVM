@@ -258,3 +258,9 @@ int pal_gethostname(pal_text* out)
         return NET_ERROR();
     return pal_text_wide(out, name, wcslen(name));
 }
+
+int pal_is_address(const char* host)
+{
+    uint8_t a[16];
+    return inet_pton(AF_INET, host, a) == 1 || inet_pton(AF_INET6, host, a) == 1;
+}

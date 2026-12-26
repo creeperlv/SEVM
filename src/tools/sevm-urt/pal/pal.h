@@ -15,7 +15,7 @@ enum {
     U_EEXIST = 17, U_EXDEV = 18, U_ENODEV = 19, U_ENOTDIR = 20, U_EISDIR = 21, U_EINVAL = 22,
     U_ENFILE = 23, U_EMFILE = 24, U_ENOTTY = 25, U_EFBIG = 27, U_ENOSPC = 28, U_ESPIPE = 29,
     U_EROFS = 30, U_EMLINK = 31, U_EPIPE = 32, U_ERANGE = 34, U_EDEADLK = 35, U_ENAMETOOLONG = 36,
-    U_ENOSYS = 38, U_ENOTEMPTY = 39, U_ELOOP = 40, U_EOVERFLOW = 75, U_ENOTSOCK = 88,
+    U_ENOSYS = 38, U_ENOTEMPTY = 39, U_ELOOP = 40, U_EPROTO = 71, U_EOVERFLOW = 75, U_ENOTSOCK = 88,
     U_EDESTADDRREQ = 89, U_EMSGSIZE = 90, U_EPROTOTYPE = 91, U_ENOPROTOOPT = 92,
     U_EPROTONOSUPPORT = 93, U_EOPNOTSUPP = 95, U_EAFNOSUPPORT = 97, U_EADDRINUSE = 98,
     U_EADDRNOTAVAIL = 99, U_ENETDOWN = 100, U_ENETUNREACH = 101, U_ECONNABORTED = 103,
@@ -200,6 +200,32 @@ int pal_getsockopt(pal_file* f, int level, int option, int32_t* value);
 /* Returns how many addresses exist and stores up to `count`. */
 int64_t pal_resolve(const char* host, int port, int family, int type, pal_address* out, size_t count);
 int pal_gethostname(pal_text* out);
+
+int pal_is_address(const char* host); /* and not a name */
+
+/* ---- TLS --------------------------------------------------------------------------------------------- */
+/* The client side, on buffers. Encrypted bytes from the network go in with `put`, and those for it come out of `get`.
+ * -U_EAGAIN: more input is needed, or for `put` and `write`, that something is taken out first.
+ * One thread at a time. Nothing waits, except that `verify` can download certificates. */
+
+typedef struct pal_tls pal_tls;
+enum { U_TLS_1_2 = 1, U_TLS_1_3 = 2 };
+enum { U_TLS_NO_CERTIFICATE = 1, U_TLS_WRONG_NAME = 2, U_TLS_UNTRUSTED = 4 };
+#define PAL_TLS_BUFFER 0x40000u /* The buffers of a session become hardly larger. */
+
+int pal_tls_new(const char* host, uint32_t versions, pal_tls** out); /* -U_ENOSYS: there is no TLS */
+void pal_tls_free(pal_tls* t);
+int pal_tls_trust(pal_tls* t, const void* der, size_t n); /* From the first call on, only such roots are trusted. */
+int64_t pal_tls_put(pal_tls* t, const void* p, size_t n); /* n = 0: the connection has ended */
+int64_t pal_tls_get(pal_tls* t, void* p, size_t n);       /* 0: nothing to send */
+int pal_tls_handshake(pal_tls* t);                        /* 1: finished */
+int64_t pal_tls_read(pal_tls* t, void* p, size_t n);      /* 0: the server has said that this is the end */
+int64_t pal_tls_write(pal_tls* t, const void* p, size_t n);
+int pal_tls_finish(pal_tls* t);                           /* tells the server that this is the end */
+int pal_tls_verify(pal_tls* t);                           /* what is wrong with the certificate */
+int pal_tls_version(pal_tls* t);
+int pal_tls_certificate(pal_tls* t, pal_text* out);       /* DER */
+int pal_tls_error(pal_tls* t, pal_text* out);             /* why the last function failed, "" if none did */
 
 /* ---- Dynamic libraries ----------------------------------------------------------------------------- */
 

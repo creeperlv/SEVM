@@ -1,5 +1,5 @@
-// HttpClient and https. The library has no TLS, but a program can give it one.
-//; out: SecureConnectionError NotSupportedException
+// HttpClient with a TLS of the program instead of the one of the host, which is tested in differential/source/Secure.cs.
+//; out: SecureConnectionError AuthenticationException
 //; out: GET /a HTTP/1.1|example.test hello
 //; out: names: example.test
 //; out: SecureConnectionError InvalidOperationException
@@ -10,6 +10,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -81,6 +82,16 @@ public static class Program
         }
     }
 
+    /// <summary>A server without TLS</summary>
+    private static void Refuse(TcpListener listener)
+    {
+        using (TcpClient c = listener.AcceptTcpClient())
+        {
+            c.GetStream().Write(Encoding.ASCII.GetBytes("no TLS here\r\n"), 0, 13);
+            while (c.GetStream().ReadByte() >= 0) { }
+        }
+    }
+
     private static async Task<string> Get(HttpClient c, string url)
     {
         try
@@ -89,7 +100,7 @@ public static class Program
         }
         catch (HttpRequestException e)
         {
-            return e.HttpRequestError + " " + (e.InnerException is NotSupportedException ? "NotSupportedException"
+            return e.HttpRequestError + " " + (e.InnerException is NotSupportedException ? "NotSupportedException" : e.InnerException is AuthenticationException ? "AuthenticationException"
                 : e.InnerException is InvalidOperationException ? "InvalidOperationException" : e.ToString());
         }
     }
@@ -111,7 +122,7 @@ public static class Program
             }
         }))
         {
-            Task server = Task.Run(() => Serve(listener, true));
+            Task server = Task.Run(() => Refuse(listener));
             Console.WriteLine(await Get(c, "https://127.0.0.1:" + port + "/"));
             await server;
 

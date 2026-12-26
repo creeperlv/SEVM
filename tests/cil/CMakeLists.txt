@@ -43,6 +43,9 @@ endforeach()
 # The same source on .NET and on SEVM, optimised and not.
 sevm_dotnet_tool(cil_differential_net ${CMAKE_CURRENT_SOURCE_DIR}/differential/net/differential-net.csproj differential-net.dll
   SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/differential/source)
+# TLS, with servers in another program
+sevm_dotnet_tool(cil_tls_server ${CMAKE_CURRENT_SOURCE_DIR}/tls_server/tls-server.csproj tls-server.dll)
+set(secure -DDOTNET=${DOTNET_EXECUTABLE} -DNET=${cil_differential_net_DLL} -DSERVER=${cil_tls_server_DLL})
 foreach(config Release Debug)
   sevm_cil(differential_${config} ${out}/differential_${config}.sevm ${CMAKE_CURRENT_SOURCE_DIR}/differential/sevm/differential.csproj
     CONFIG ${config} SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/differential/source)
@@ -53,6 +56,9 @@ foreach(config Release Debug)
   add_test(NAME cil-network-${config} COMMAND ${CMAKE_COMMAND} -DDOTNET=${DOTNET_EXECUTABLE} -DNET=${cil_differential_net_DLL}
     -DURT=$<TARGET_FILE:sevm-urt> -DSEVM=${out}/differential_${config}.sevm -DARGS=network -DDIR=${out}/run/network_${config}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/diff.cmake)
+  add_test(NAME cil-secure-${config} COMMAND ${CMAKE_COMMAND} ${secure} -DURT=$<TARGET_FILE:sevm-urt>
+    -DSEVM=${out}/differential_${config}.sevm "-DARGS=secure|@ports@|@ca@" -DDIR=${out}/run/secure_${config}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/diff.cmake)
 endforeach()
 add_test(NAME cil-differential-emulated COMMAND ${CMAKE_COMMAND} -DDOTNET=${DOTNET_EXECUTABLE} -DNET=${cil_differential_net_DLL}
   -DURT=$<TARGET_FILE:sevm-urt> -DEXTRA=--emulate-threads -DSEVM=${out}/differential_Release.sevm -DDIR=${out}/run/differential_emulated
@@ -62,6 +68,9 @@ foreach(threads alone emulated)
   add_test(NAME cil-network-${threads} COMMAND ${CMAKE_COMMAND} -DDOTNET=${DOTNET_EXECUTABLE} -DNET=${cil_differential_net_DLL}
     -DURT=$<TARGET_FILE:bcl_cpp> -DSEVM=${out}/differential_Release.sevm "-DARGS=network|${threads}"
     -DDIR=${out}/run/network_${threads} -P ${CMAKE_CURRENT_SOURCE_DIR}/diff.cmake)
+  add_test(NAME cil-secure-${threads} COMMAND ${CMAKE_COMMAND} ${secure} -DURT=$<TARGET_FILE:bcl_cpp>
+    -DSEVM=${out}/differential_Release.sevm "-DARGS=secure|@ports@|@ca@|${threads}" -DDIR=${out}/run/secure_${threads}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/diff.cmake)
 endforeach()
 
 # The translation as a part of dotnet build.
@@ -185,6 +194,9 @@ foreach(mode gc gc-stress)
     add_test(NAME cil-network-${config}-${mode} COMMAND ${CMAKE_COMMAND} -DDOTNET=${DOTNET_EXECUTABLE}
       -DNET=${cil_differential_net_DLL} -DURT=$<TARGET_FILE:sevm-urt> -DSEVM=${dir}/differential_${config}.sevm -DARGS=network
       -DDIR=${dir}/run/network_${config} -P ${CMAKE_CURRENT_SOURCE_DIR}/diff.cmake)
+    add_test(NAME cil-secure-${config}-${mode} COMMAND ${CMAKE_COMMAND} ${secure} -DURT=$<TARGET_FILE:sevm-urt>
+      -DSEVM=${dir}/differential_${config}.sevm "-DARGS=secure|@ports@|@ca@" -DDIR=${dir}/run/secure_${config}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/diff.cmake)
   endforeach()
 
   sevm_cil_again(panics_${mode} ${dir}/panics.sevm panics OPTIONS ${options})
