@@ -282,67 +282,6 @@ namespace System.Collections.Generic
 
 namespace System
 {
-    /// <summary>`IgnoreCase` treats only the letters A to Z as equal to a to z.</summary>
-    public abstract class StringComparer : Collections.IComparer, Collections.IEqualityComparer, Collections.Generic.IComparer<string>, Collections.Generic.IEqualityComparer<string>
-    {
-        private static readonly StringComparer exact = new Exact(), ignoring = new Ignoring();
-
-        public static StringComparer Ordinal => exact;
-        public static StringComparer OrdinalIgnoreCase => ignoring;
-
-        public abstract int Compare(string x, string y);
-        public abstract bool Equals(string x, string y);
-        public abstract int GetHashCode(string obj);
-
-        public int Compare(object x, object y) => Compare((string)x, (string)y);
-        public new bool Equals(object x, object y) => Equals((string)x, (string)y);
-        public int GetHashCode(object obj) => GetHashCode((string)obj);
-
-        private sealed class Exact : StringComparer
-        {
-            public override int Compare(string x, string y) => String.CompareOrdinal(x, y);
-            public override bool Equals(string x, string y) => String.Equals(x, y);
-
-            public override int GetHashCode(string obj)
-            {
-                if (obj == null)
-                    SevmRuntime.ArgumentNull("obj");
-                return obj.GetHashCode();
-            }
-        }
-
-        private sealed class Ignoring : StringComparer
-        {
-            private static int Upper(char c) => c >= 'a' && c <= 'z' ? c - 32 : c;
-
-            public override int Compare(string x, string y)
-            {
-                if ((object)x == (object)y)
-                    return 0;
-                if (x == null)
-                    return -1;
-                if (y == null)
-                    return 1;
-                for (int i = 0; i < x.Length && i < y.Length; i++)
-                    if (Upper(x[i]) != Upper(y[i]))
-                        return Upper(x[i]) - Upper(y[i]);
-                return x.Length - y.Length;
-            }
-
-            public override bool Equals(string x, string y) => Compare(x, y) == 0;
-
-            public override int GetHashCode(string obj)
-            {
-                if (obj == null)
-                    SevmRuntime.ArgumentNull("obj");
-                uint hash = 2166136261;
-                for (int i = 0; i < obj.Length; i++)
-                    hash = (hash ^ (uint)Upper(obj[i])) * 16777619;
-                return (int)hash;
-            }
-        }
-    }
-
     internal static partial class SevmRuntime
     {
         internal static void Modified() => throw new InvalidOperationException("Collection was modified; enumeration operation may not execute.");

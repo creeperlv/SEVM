@@ -86,6 +86,18 @@ namespace System.Text
             return AppendTemporary(value.ToString());
         }
 
+        public StringBuilder Append(Rune value)
+        {
+            Globalization.Unicode.Append(this, value.Value);
+            return this;
+        }
+
+        internal void AppendByte(int value)
+        {
+            Reserve(1);
+            buffer[length++] = (byte)value;
+        }
+
         public StringBuilder Append(char value, int repeatCount)
         {
             if (repeatCount < 0)

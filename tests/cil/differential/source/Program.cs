@@ -23,6 +23,7 @@ public static class Program
         LinqTests.Queries.Run();
         FormatTests.Formats.Run();
         TaskTests.Tasks.Run();
+        TextTests.Texts.Run();
         Library.Run(args);
         return 42;
     }

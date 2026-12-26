@@ -7,7 +7,7 @@ namespace System
     /// UTF-8 text. Length and the indexer count bytes, which equals .NET for ASCII text only.
     /// Memory: uint length, the bytes, NUL.
     /// </summary>
-    public sealed class String : Collections.Generic.IEnumerable<char>, IComparable, IComparable<string>, IEquatable<string>
+    public sealed partial class String : Collections.Generic.IEnumerable<char>, IComparable, IComparable<string>, IEquatable<string>
     {
         Collections.IEnumerator Collections.IEnumerable.GetEnumerator() => new Enumerator(this);
         Collections.Generic.IEnumerator<char> Collections.Generic.IEnumerable<char>.GetEnumerator() => new Enumerator(this);
@@ -335,14 +335,15 @@ namespace System
             return Memory.AsString(s);
         }
 
-        /// <summary>Only finds characters below 0x80, because others take several bytes.</summary>
         public int IndexOf(char value) => IndexOf(value, 0);
 
         public int IndexOf(char value, int startIndex)
         {
             if (startIndex < 0 || startIndex > Length)
                 SevmRuntime.ArgumentOutOfRange("startIndex");
-            for (int i = startIndex; value < 0x80 && i < Length; i++)
+            if (value >= 0x80)
+                return IndexOf(value.ToString(), startIndex);
+            for (int i = startIndex; i < Length; i++)
                 if (this[i] == value)
                     return i;
             return -1;
@@ -364,19 +365,22 @@ namespace System
 
         public int LastIndexOf(char value)
         {
-            int i = value < 0x80 ? Length - 1 : -1;
+            if (value >= 0x80)
+                return LastIndexOf(value.ToString());
+            int i = Length - 1;
             while (i >= 0 && this[i] != value)
                 i--;
             return i;
         }
 
         public bool Contains(char value) => IndexOf(value) >= 0;
-        public bool StartsWith(char value) => Length != 0 && value < 0x80 && this[0] == value;
-        public bool EndsWith(char value) => Length != 0 && value < 0x80 && this[Length - 1] == value;
+        public bool StartsWith(char value) => value < 0x80 ? Length != 0 && this[0] == value : StartsWith(value.ToString());
+        public bool EndsWith(char value) => value < 0x80 ? Length != 0 && this[Length - 1] == value : EndsWith(value.ToString());
 
-        /// <summary>The separator must be below 0x80. The parts can be empty.</summary>
         public string[] Split(char separator)
         {
+            if (separator >= 0x80)
+                return Split(separator, StringSplitOptions.None);
             int count = 1, start = 0, at = 0;
             for (int i = IndexOf(separator); i >= 0; i = IndexOf(separator, i + 1))
                 count++;
@@ -427,14 +431,6 @@ namespace System
             return value.Length <= Length && Matches(this, Length - value.Length, value);
         }
 
-        public string Trim()
-        {
-            int from = 0, to = Length;
-            while (from < to && Char.IsWhiteSpace(this[from]))
-                from++;
-            while (to > from && Char.IsWhiteSpace(this[to - 1]))
-                to--;
-            return Substring(from, to - from);
-        }
+        public string Trim() => Trim(null, true, true);
     }
 }

@@ -112,9 +112,10 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 - `List<T>`, `Dictionary<K, V>`, `HashSet<T>` and the other [collections](#collections), `yield`, and LINQ
 - `string.Format`, `$"…"`, and numbers with formats such as `F2` and `#,##0.0`
 - `try`, `catch`, `when`, `finally`, `throw`, `using`, and exception classes of your own
-- Strings, `Math`, `BitConverter`, and `Parse`, `TryParse` and `ToString` of numbers
+- [Strings](#text) with `Split`, `Trim`, `PadLeft`, `ToUpper`, `StringComparison` and the others, `Rune`, `Encoding`, `Math`, `BitConverter`, and `Parse`, `TryParse` and `ToString` of numbers
 - With `Sevm.Net.Standard`: `Console`, `Environment`, files, directories, streams and dates, see the [list](BCL.md#guest-library)
 - `async`, `await`, `await foreach`, `Task`, `Thread` and [the others](#threads-and-tasks), with `Sevm.Net.Standard`. `lock` and `Monitor` in hosts with threads
+- `Regex`, with `Sevm.Net.Standard`, see [Text](#text)
 - Files, processes, threads, atomic operations and sockets through `Sevm.Net.Standard.Posix`
 
 ## What does not
@@ -130,7 +131,7 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 
 **The garbage collector is off** unless the project turns it on. Without it, every object, array and string stays in memory until the program ends, or until `Memory.Free(x)`. A short program can ignore this. A program that runs for long must release what it creates in its loops, including the results of `+` on strings. Never free a string literal, and never use an object after freeing it: the program then stops with an error.
 
-**Strings are UTF-8.** `Length`, `s[i]`, `IndexOf` and `Substring` count bytes. For ASCII text this is the same as in .NET. `"é".Length` is 2, and `foreach` over a string gives bytes, not characters.
+**Strings are UTF-8.** `Length`, `s[i]`, `IndexOf` and `Substring` count bytes. For ASCII text this is the same as in .NET. `"é".Length` is 2, and `foreach` over a string gives bytes, not characters. See [Text](#text).
 
 **Exceptions** can be caught, whether they come from your own code, from the library (a failed `Parse`, a missing file) or from the language (an index out of range, a null reference, an integer division by zero, a wrong cast, no memory for an array or object). One that nothing catches prints a message to standard error, and the program exits with code 134. In another host, the call from the host fails. Some messages differ from those of .NET, so check the type, not the text. `StackTrace` has a line for each method, with an offset in its code in place of the source line. For a null reference or a division by zero, it begins at the method that catches it.
 
@@ -161,6 +162,29 @@ They behave as in .NET, also in the order of a `Dictionary` or `HashSet` and in 
 `System.Linq` has the methods of .NET Standard 2.0 and works on every `IEnumerable<T>`, also with the query syntax (`from … where … select`). There is no `IQueryable`. A query makes several small objects, and each combination of types is a copy of the code, so a loop is faster and smaller.
 
 Without the garbage collector, a collection that grows leaves its old arrays in memory. Give it a capacity: `new List<int>(1000)`.
+
+## Text
+
+What you find with `IndexOf`, `Split`, `Replace` or a regular expression is right for every text: positions are in bytes, and all methods agree on them. Only code that looks at a single `s[i]`, or that calculates with lengths, sees the difference to .NET. To look at characters, use a `Rune`:
+
+```csharp
+foreach (Rune r in "aé→😀".EnumerateRunes())
+    Console.WriteLine(r + " " + Rune.IsLetter(r));
+
+int c = Rune.DecodeAt(text, position, out int size); // not in .NET. Also DecodeBefore
+```
+
+- `ToUpper`, `ToLower`, `StringComparison.OrdinalIgnoreCase`, `Rune` and `CharUnicodeInfo` know all of Unicode, with the tables of .NET 10.
+- The methods of `Char` know only ASCII letters, digits and white space, because a `char` of a string is a byte. `Rune` has the same methods for all characters.
+- `Encoding` has UTF-8, UTF-16, ASCII and Latin-1. `GetBytes` and `GetString` convert between these and a string.
+
+`System.Text.RegularExpressions` has the patterns, options and classes of .NET: named groups, lookbehind, balancing groups, `RightToLeft` and time limits too. Results and messages are the same. These differ:
+
+- `Index`, `Length` and offsets in errors are in bytes.
+- `.` and sets match whole characters. In .NET, `😀` is two of them.
+- Names of blocks such as `\p{IsGreek}` and `RegexOptions.NonBacktracking` are not supported. They throw an exception.
+- A pattern is interpreted. `Compiled` has no effect. Create a `Regex` once, not in a loop.
+- A time limit needs a host with a clock.
 
 ## Threads and tasks
 

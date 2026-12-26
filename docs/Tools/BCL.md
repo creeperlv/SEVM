@@ -156,7 +156,7 @@ A test runs the same source on .NET and in SEVM and compares the output. These d
 - Text is UTF-8. `Length`, `Read` and `Peek` count bytes.
 - `Environment.NewLine` and `TextWriter.NewLine` are `"\n"`. `Path` uses `/`; with the files of Windows, in `sevm-urt` without `--root`, it also accepts `\` and drives.
 - `Directory.CreateDirectory` returns nothing. Dates use the invariant culture.
-- Regular expressions and HTTP do not exist yet. They are tasks BCL-16 and BCL-17 of the [plan](../IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs).
+- HTTP does not exist yet. It is task BCL-17 of the [plan](../IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs).
 
 # sevm-urt
 
