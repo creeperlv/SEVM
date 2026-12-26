@@ -16,6 +16,9 @@ namespace System
         internal static void ArgumentOutOfRange(string name) => throw new ArgumentOutOfRangeException(name);
         internal static void OutOfMemory() => throw new OutOfMemoryException();
 
+        /// <summary>The address that stands for an object. The transpiler takes the method of SevmRuntime.</summary>
+        [SevmIntrinsic] internal static extern ulong Identity(MemPtr o);
+
         /// <summary>A block that the caller releases.</summary>
         internal static MemPtr Allocate(ulong size)
         {

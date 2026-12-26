@@ -57,7 +57,6 @@ public class TranspilerTests
         Assert.True(expected.SequenceEqual(actual), string.Join("\n", ["missing:", .. expected.Except(actual), "unexpected:",
             .. diagnostics.Errors.Where(d => !expected.Contains($"{d.Line}: {d.Code}")).Select(d => d.ToString())]));
         Assert.All(diagnostics.Errors, d => Assert.EndsWith("Rejected.cs", d.File));
-        Assert.Contains(diagnostics.Errors, d => d.Message.Contains("the lock statement"));
     }
 
     [Fact]
@@ -250,6 +249,7 @@ public class TranspilerTests
     [InlineData("no input", "")]
     [InlineData("needs --sign", "x.dll --sign-password x")]
     [InlineData("unknown option --what", "x.dll --what")]
+    [InlineData("must be fail or ignore", "x.dll --lock-without-threads maybe")]
     [InlineData("--name needs a value", "x.dll --name")]
     [InlineData("can be only one input", "x.dll y.dll")]
     public void WrongUsage(string message, string args)

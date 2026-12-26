@@ -35,42 +35,11 @@ public static class MethodScanner
             diagnostics.Add(Codes.Unsupported, "variable argument lists are not supported", m);
         foreach (VariableDefinition v in m.Body.Variables)
             Guard(() => Types.Check(v.VariableType));
-        var known = new HashSet<Instruction>();
-        ScanHandlers(m, known, diagnostics);
-        foreach (Instruction i in m.Body.Instructions.Where(i => !known.Contains(i)))
+        foreach (ExceptionHandler h in m.Body.ExceptionHandlers.Where(h => h.CatchType != null))
+            Guard(() => Types.Check(h.CatchType), h.HandlerStart);
+        foreach (Instruction i in m.Body.Instructions)
             Guard(() => ScanInstruction(i), i);
         return diagnostics.Errors.Count == before;
-    }
-
-    /* Adds the hidden code of `lock` to `known`. */
-    private static void ScanHandlers(MethodDefinition m, HashSet<Instruction> known, Diagnostics diagnostics)
-    {
-        var starts = new HashSet<Instruction>();
-        foreach (ExceptionHandler h in m.Body.ExceptionHandlers)
-        {
-            if (!starts.Add(h.HandlerStart))
-                continue;
-            if (h.HandlerType is ExceptionHandlerType.Catch or ExceptionHandlerType.Filter)
-            {
-                try
-                {
-                    if (h.CatchType != null)
-                        Types.Check(h.CatchType);
-                }
-                catch (CilException e)
-                {
-                    diagnostics.Add(e.Code, e.Message, m, h.HandlerStart);
-                }
-                continue;
-            }
-            List<Instruction> body = [];
-            for (Instruction? i = h.HandlerStart; i != null && i != h.HandlerEnd; i = i.Next)
-                body.Add(i);
-            if (!body.Any(i => i.Operand is MethodReference r && r.FullName.Contains("System.Threading.Monitor::Exit")))
-                continue;
-            known.UnionWith(body);
-            diagnostics.Add(Codes.Lock, "the lock statement is not supported", m, h.TryStart);
-        }
     }
 
     private static void ScanInstruction(Instruction i)

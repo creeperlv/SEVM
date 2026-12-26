@@ -26,15 +26,6 @@ public static class Rejected
     private static int Once() => x + 1;
     [SevmExport] public static int Fine() => x; /* The static constructor runs only for code without errors */
 
-    [SevmExport]
-    public static void Lock()
-    {
-        lock (something) //! SCIL003
-        {
-            x++;
-        }
-    }
-
     private static T Identity<T>(T v) => v;
     [SevmExport] public static void GenericMethod() { x = Identity(5); } //! SCIL004
     [SevmExport] public static int GenericType(Box<int> b) => 1; //! SCIL004

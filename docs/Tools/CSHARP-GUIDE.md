@@ -48,6 +48,7 @@ A project with `OutputType` `Exe` becomes a module. Other projects are libraries
 | `SevmOutput` | Path of the `.sevm` file. Default: the output directory of the project |
 | `SevmAuthor`, `SevmLicense`, `SevmUrl` | Metadata of the module |
 | `SevmStripLocals` | `true` removes the names of internal functions |
+| `SevmLockWithoutThreads` | What `lock` does in a [host without threads](Exceptions.md#lock): `fail`, the default, throws a `NotSupportedException`, and `ignore` does nothing |
 | `SevmGarbageCollector` | `true` releases unused objects, see [below](#garbage-collector) |
 | `SevmDumpAsm` | `true` also writes a `.sevmasm` file |
 | `SevmSignFile`, `SevmSignPassword` | Signs the module with a `.pfx` file. Do not write the password into the project: pass it with `-p:SevmSignPassword=…` or as an environment variable |
@@ -109,13 +110,13 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 - `try`, `catch`, `when`, `finally`, `throw`, `using`, and exception classes of your own
 - Strings, `Math`, `BitConverter`, and `Parse`, `TryParse` and `ToString` of integers
 - With `Sevm.Net.Standard`: `Console`, `Environment`, files, directories, streams and dates, see the [list](BCL.md#guest-library)
+- `lock` and `Monitor` with `Sevm.Net.Standard`, in hosts with threads
 - Files, processes, threads, atomic operations and sockets through `Sevm.Net.Standard.Posix`
 
 ## What does not
 
 | Not available | Instead |
 | :--- | :--- |
-| `lock` | Use `Threads.MutexLock` and `MutexUnlock` |
 | Generics, so also `List<T>` and `Dictionary<K, V>` | Arrays and classes of your own |
 | Delegates, lambdas, events, LINQ | Abstract classes with virtual methods, or pointers to static methods (`delegate*<int, int>`) |
 | An array as an `IEnumerable`, `yield` | `foreach` over the array itself, an `IEnumerator` of your own |

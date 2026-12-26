@@ -16,6 +16,7 @@ public static class Program
         --sign <file.pfx>, --sign-password <password>       sign the module
         --gc                                                release unused objects; not every host has the garbage collector
         --gc-stress                                         the same with a collection at every allocation, to find errors
+        --lock-without-threads <fail|ignore>                what lock does in a host without threads (default: fail)
         --dump-asm                                          also write <output>.sevmasm
         """;
 
@@ -58,7 +59,7 @@ public static class Program
                 dump = true;
             else if (a is "--gc" or "--gc-stress")
                 (collected, stress) = (true, stress || a == "--gc-stress");
-            else if (a is "-o" or "--name" or "--author" or "--version" or "--license" or "--url" or "--sign" or "--sign-password")
+            else if (a is "-o" or "--name" or "--author" or "--version" or "--license" or "--url" or "--sign" or "--sign-password" or "--lock-without-threads")
                 options[a] = ++i < args.Length ? args[i] : throw new UsageException($"{a} needs a value");
             else if (a.StartsWith('-'))
                 throw new UsageException($"unknown option {a}");
@@ -71,11 +72,13 @@ public static class Program
             throw new UsageException("no input file");
         if (options.ContainsKey("--sign-password") && !options.ContainsKey("--sign"))
             throw new UsageException("--sign-password needs --sign");
+        if (options.GetValueOrDefault("--lock-without-threads") is not (null or "fail" or "ignore"))
+            throw new UsageException("--lock-without-threads must be fail or ignore");
         using X509Certificate2? certificate = options.TryGetValue("--sign", out string? pfx)
             ? LoadCertificate(pfx, options.GetValueOrDefault("--sign-password")) : null;
 
         var diagnostics = new Diagnostics();
-        SefFile? file = Translate(input, diagnostics, collected, stress);
+        SefFile? file = Translate(input, diagnostics, collected, stress, options.GetValueOrDefault("--lock-without-threads") == "ignore");
         foreach (Diagnostic d in diagnostics.Errors)
             Console.Error.WriteLine(d);
         if (file == null)
@@ -105,7 +108,7 @@ public static class Program
     }
 
     /// <summary>Returns a file without names in its data section, or null after errors.</summary>
-    public static SefFile? Translate(string path, Diagnostics diagnostics, bool collected = false, bool stress = false)
+    public static SefFile? Translate(string path, Diagnostics diagnostics, bool collected = false, bool stress = false, bool lockWithoutThreads = false)
     {
         using var resolver = new Resolver(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var parameters = new ReaderParameters
@@ -115,7 +118,7 @@ public static class Program
             SymbolReaderProvider = new DefaultSymbolReaderProvider(throwIfNoSymbol: false)
         };
         using AssemblyDefinition assembly = AssemblyDefinition.ReadAssembly(path, parameters);
-        SefFile? file = new ModuleCompiler(assembly.MainModule, diagnostics) { Collected = collected, Stress = stress }.Compile();
+        SefFile? file = new ModuleCompiler(assembly.MainModule, diagnostics) { Collected = collected, Stress = stress, LockWithoutThreads = lockWithoutThreads }.Compile();
         if (file != null)
         {
             file.Name = assembly.Name.Name;

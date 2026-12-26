@@ -28,7 +28,6 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 * Unresolved `System.*` BCL calls outside the limited BCL in `SevmCore` and `Sevm.Net.Standard`.
 * Runtime reflection (`typeof`, `GetType()`), `dynamic`, `async`/`await` state machines requiring `Task` BCL types, and multi-dimensional arrays (`T[,]`).
 * Generics, delegates and lambdas, `checked` arithmetic, finalizers, `stackalloc`, unmanaged function pointers.
-* `lock` statements.
 
 ### Semantics
 * **Static constructors:** All reachable ones run once, dependencies first, from a generated `$module_init`. The generated `$entry` calls it before `Main`. Exported methods call it first, and it returns at once if it has run. This check is not atomic: a host that uses several threads makes its first call alone.
@@ -49,8 +48,7 @@ All errors in reachable code are reported, as `File.cs(line): error SCILnnn: mes
 | Code | Meaning |
 | :--- | :--- |
 | `SCIL001` | Input file, entry point, an assembly that does not use `SevmCore`, or a feature that needs a reference to `Sevm.Net.Standard` |
-| `SCIL002` | No longer used |
-| `SCIL003` | `lock` statement |
+| `SCIL002`, `SCIL003` | No longer used |
 | `SCIL004` | Generics |
 | `SCIL005` | Delegates, lambdas, function pointers with a native calling convention |
 | `SCIL006` | No longer used |
@@ -357,6 +355,7 @@ sevmciltc <input.dll> -o <output.sevm> [options]
 | `--strip-locals` | Omits `SYM_FLAG_LOCAL` symbols from the Symbol Table for smaller release binaries. |
 | `--sign <pfx_path>` | Signs the generated `.sevm` binary with an X.509 certificate and sets `IsCodeSigned = 1`. |
 | `--sign-password <pw>` | Password for the `.pfx` signing certificate. `sevmasm inspect --verify` checks the result. |
+| `--lock-without-threads <fail\|ignore>` | What [`lock`](Exceptions.md#lock) does in a host without threads: throw a `NotSupportedException`, the default, or nothing. |
 | `--gc` | Uses the [garbage collector](GarbageCollector.md) of the VM. The program then only runs in a host that turned it on, such as `sevm-urt`. |
 | `--gc-stress` | Like `--gc`, but collects at every allocation, to find errors. |
 | `--dump-asm` | Emits human-readable `.sevmasm` disassembly alongside the binary for debugging. It assembles to the same binary, without a signature. |

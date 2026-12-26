@@ -1,6 +1,6 @@
 # Exceptions
 
-**Status:** design for task BCL-11 of the [plan](../IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs), accepted by the owner with decisions D-45 to D-48. Implemented so far: steps BCL-11.1, the VM and the assembler tools, and BCL-11.2 and BCL-11.3, `try`, `catch`, `when`, `finally` and `throw` in C#, BCL-11.4, a library that throws, and BCL-11.5, stack traces. When a step is done, its spec is in `INSTRUCTIONS.md`, `ASSEMBLY.md` or `CILTranspiler.md`.
+**Status:** design for task BCL-11 of the [plan](../IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs), accepted by the owner with decisions D-45 to D-48. Implemented so far: steps BCL-11.1, the VM and the assembler tools, and BCL-11.2 and BCL-11.3, `try`, `catch`, `when`, `finally` and `throw` in C#, BCL-11.4, a library that throws, BCL-11.5, stack traces, and BCL-11.6, `lock`. When a step is done, its spec is in `INSTRUCTIONS.md`, `ASSEMBLY.md` or `CILTranspiler.md`.
 
 **Goal:** `try`, `catch`, `finally`, `throw`, `using`, `lock` and `foreach` over an `IEnumerable` in C# guests, and a library that throws where it now ends the program. Programs without them stay as fast as they are.
 
@@ -160,7 +160,7 @@ The index check, casts, `newarr` and unboxing call functions of `SevmRuntime` th
 
 ### `lock`
 
-**Decision D-48:** `Monitor.Enter`, `TryEnter` and `Exit` are in `Sevm.Net.Standard`, for any object, and the same thread can enter again. The state is in a table next to the objects, because objects have no space for it, and exists only while a lock is held. It needs the thread and atomic syscalls. `Wait` and `Pulse` are part of BCL-15.
+**Decision D-48:** `Monitor` is in `Sevm.Net.Standard`, for any object, and the same thread can enter again. The state is in a table next to the objects, because objects have no space for it, and exists only while a lock is held. It needs the thread syscalls. `Wait`, `Pulse` and `PulseAll` work too.
 
 | Host | `lock` |
 | :--- | :--- |
@@ -176,6 +176,8 @@ The index check, casts, `newarr` and unboxing call functions of `SevmRuntime` th
 - `ignore` is right where only one thread exists, which a program without the thread syscalls can rely on. It is wrong if the host itself runs several CPUs on the same data, so the default does not hide it.
 - The option changes nothing in the other two kinds of hosts: both settings lock.
 - `Monitor` is compiled into every module, so each module has its own setting. No call checks an option at run time: `Monitor` asks once with `[SevmSyscallExists]`.
+
+- With emulated threads, there is no `clock_gettime`. A wait with a time limit then starts its time again whenever a lock changes hands, so it can last longer.
 
 A string or array as the object of a `lock` uses its own address, not that of its box.
 
@@ -196,9 +198,9 @@ Each step builds, passes all tests on Windows and Linux, and is at least one com
 | BCL-11.3, done | `finally`, `using`, `foreach` over `IEnumerable` | The same, with `return`, `break` and `goto` out of nested `finally` blocks, and exceptions inside of them |
 | BCL-11.4, done | `SevmCore` and `Sevm.Net.Standard` throw | Every message of the panic tests can also be caught. Hosts in C, C++ and C# get the text of an exception that nothing catches |
 | BCL-11.5, done | Stack traces | `StackTrace` names the methods from the `throw` outwards, also after `throw;` |
-| BCL-11.6 | `lock` and `Monitor`, `--lock-without-threads` | A test with threads that fails without the lock, normal and with the collector, with threads of the system and emulated ones. In a host without threads, both settings of the option |
+| BCL-11.6, done | `lock` and `Monitor`, `--lock-without-threads` | A test with threads that fails without the lock, normal and with the collector, with threads of the system and emulated ones. In a host without threads, both settings of the option |
 
-BCL-11.1 comes first, because all others need it. Until 11.6 is done, `SCIL003` stays for `lock`, so no stub is needed.
+BCL-11.1 comes first, because all others need it. 
 
 ## 6. Risks
 

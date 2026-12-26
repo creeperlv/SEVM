@@ -35,6 +35,8 @@ public sealed partial class ModuleCompiler
     public bool Collected { get; init; }
     /// <summary>Collects at every allocation, to find errors.</summary>
     public bool Stress { get; init; }
+    /// <summary>Whether `lock` does nothing in a host without threads, instead of throwing.</summary>
+    public bool LockWithoutThreads { get; init; }
 
     public ModuleCompiler(ModuleDefinition module, Diagnostics diagnostics)
     {

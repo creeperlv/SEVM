@@ -117,6 +117,8 @@ public sealed partial class MethodCompiler
         constrained = null;
         if (m.DeclaringType.FullName == "<PrivateImplementationDetails>" && m.Name == "ComputeStringHash")
             m = module.Runtime("ComputeStringHash"); /* the same for UTF-8 */
+        else if (m.DeclaringType.FullName == "System.UrtRuntime" && m.Name == "Identity")
+            m = module.Runtime("Identity");
         List<Val> values = PopArguments(m);
         Val? self = m.HasThis ? Pop() : null;
         if (constraint != null)
@@ -542,6 +544,10 @@ public sealed partial class MethodCompiler
             }
             case ("Memory", _) when m.Name.StartsWith("Load"):
                 code.Emit(Ins.Load(Types.Primitive(m.ReturnType)!.Value, Arg(0), home));
+                break;
+
+            case ("Monitor", "IgnoredWithoutThreads"):
+                code.Emit(Ins.Set(home, module.LockWithoutThreads ? 1ul : 0));
                 break;
 
             case ("MathOps", "BitsOf"):

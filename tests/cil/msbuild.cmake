@@ -95,6 +95,10 @@ file(READ "${DIR}/app/collected dir/app.sevmasm" log)
 check("log MATCHES \"syscall [0-9]+ .[0-9]+ 0x00F0\"" "SevmGarbageCollector was not used")
 build(app -o "${DIR}/app/collected dir" -p:SevmGarbageCollector=other)
 check("NOT result EQUAL 0 AND log MATCHES \"must be true or false\"" "a wrong value of SevmGarbageCollector was accepted")
+build(app -o "${DIR}/app/collected dir" -p:SevmLockWithoutThreads=other)
+check("NOT result EQUAL 0 AND log MATCHES \"must be fail or ignore\"" "a wrong value of SevmLockWithoutThreads was accepted")
+build(app -o "${DIR}/app/collected dir" -p:SevmLockWithoutThreads=ignore)
+check("result EQUAL 0" "the program does not build with SevmLockWithoutThreads")
 build(app -o "${DIR}/app/out dir")
 
 # Clean removes the module.

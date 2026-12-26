@@ -19,6 +19,7 @@
       <_SevmOptions Condition="'$(SevmUrl)' != ''">$(_SevmOptions) --url "$(SevmUrl)"</_SevmOptions>
       <_SevmOptions Condition="'$(SevmStripLocals)' == 'true'">$(_SevmOptions) --strip-locals</_SevmOptions>
       <_SevmOptions Condition="'$(SevmGarbageCollector)' == 'true'">$(_SevmOptions) --gc</_SevmOptions>
+      <_SevmOptions Condition="'$(SevmLockWithoutThreads)' != ''">$(_SevmOptions) --lock-without-threads $(SevmLockWithoutThreads)</_SevmOptions>
       <_SevmOptions Condition="'$(SevmDumpAsm)' == 'true'">$(_SevmOptions) --dump-asm</_SevmOptions>
       <_SevmOptions Condition="'$(SevmSignFile)' != ''">$(_SevmOptions) --sign "$(SevmSignFile)"</_SevmOptions>
       <_SevmPassword Condition="'$(SevmSignPassword)' != ''">--sign-password "$(SevmSignPassword)"</_SevmPassword>
@@ -30,6 +31,8 @@
     </PropertyGroup>
     <Error Condition="'$(SevmGarbageCollector)' != '' and '$(SevmGarbageCollector)' != 'false' and '$(SevmGarbageCollector)' != 'true'"
       Text="SevmGarbageCollector is '$(SevmGarbageCollector)', but must be true or false" />
+    <Error Condition="'$(SevmLockWithoutThreads)' != '' and '$(SevmLockWithoutThreads)' != 'fail' and '$(SevmLockWithoutThreads)' != 'ignore'"
+      Text="SevmLockWithoutThreads is '$(SevmLockWithoutThreads)', but must be fail or ignore" />
   </Target>
 
   <!-- Builds sevmciltc from the repository, unless SevmTranslator is the path of a sevmciltc.dll.
@@ -37,7 +40,7 @@
   <Target Name="_SevmTranslator" AfterTargets="_SevmSettings" Condition="'$(SevmModule)' == 'true'">
     <PropertyGroup>
       <_SevmTranslatorProject>$(MSBuildThisFileDirectory)../sevmciltc/sevmciltc.csproj</_SevmTranslatorProject>
-      <_SevmOnlyForProgram>OutputPath;OutDir;PublishDir;_CommandLineDefinedOutputPath;BaseOutputPath;BaseIntermediateOutputPath;IntermediateOutputPath;AssemblyName;OutputType;TargetFramework;RuntimeIdentifier;Platform;Version;NoBuild;UseSevmNetStandard;SevmModule;SevmModuleName;SevmModuleVersion;SevmOutput;SevmAuthor;SevmLicense;SevmUrl;SevmStripLocals;SevmDumpAsm;SevmSignFile;SevmSignPassword;SevmGarbageCollector</_SevmOnlyForProgram>
+      <_SevmOnlyForProgram>OutputPath;OutDir;PublishDir;_CommandLineDefinedOutputPath;BaseOutputPath;BaseIntermediateOutputPath;IntermediateOutputPath;AssemblyName;OutputType;TargetFramework;RuntimeIdentifier;Platform;Version;NoBuild;UseSevmNetStandard;SevmModule;SevmModuleName;SevmModuleVersion;SevmOutput;SevmAuthor;SevmLicense;SevmUrl;SevmStripLocals;SevmDumpAsm;SevmSignFile;SevmSignPassword;SevmGarbageCollector;SevmLockWithoutThreads</_SevmOnlyForProgram>
     </PropertyGroup>
     <MSBuild Condition="'$(_SevmBuildTranslator)' == 'true'" Projects="$(_SevmTranslatorProject)" Targets="Restore"
       Properties="Configuration=Release;MSBuildRestoreSessionId=sevm" RemoveProperties="$(_SevmOnlyForProgram)" />
