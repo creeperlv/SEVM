@@ -164,6 +164,8 @@ public sealed partial class MethodCompiler
                     direct = true;
                 }
         }
+        if (self != null && m.DeclaringType.IsInterface)
+            CheckArray(self, m.DeclaringType);
         BoxArguments(values, m.Parameters, ref self, self != null && Types.IsBare(self.Type) && !Types.IsBare(m.DeclaringType));
 
         var operands = new List<Operand>();
@@ -473,8 +475,11 @@ public sealed partial class MethodCompiler
         void Same(Val v, Kind kind) =>
             Push(new Val { Kind = kind, Reg = Use(v), Repr = Types.Primitive(m.ReturnType)!.Value, Type = m.ReturnType.Strip() });
 
-        switch (type, m.Name)
+        switch (type, Generics.Source(m).Name)
         {
+            case ("Array", "SizeOf"):
+                code.Emit(Ins.Set(home, (ulong)Types.SizeOf(Generics.Arguments(m)![0]).Size));
+                break;
             case ("MemPtr", "op_Explicit"):
                 if (m.ReturnType.Is(Types.MemPtr))
                     Same(values[0], Kind.Ref);

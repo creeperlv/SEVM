@@ -18,6 +18,8 @@ public sealed partial class MethodCompiler
     {
         MethodDefinition m = MethodScanner.Method((MethodReference)load.Operand);
         Val target = Pop();
+        if (m.DeclaringType.IsInterface)
+            CheckArray(target, m.DeclaringType);
         if (Types.IsBare(target.Type))
             target = BoxReference(target);
         if (!m.IsStatic && !target.IsThis)

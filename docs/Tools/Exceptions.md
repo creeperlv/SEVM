@@ -115,7 +115,7 @@ A jump out of several levels runs the `finally` blocks from the inside out, each
 ### Rules
 
 - **Variables:** every assignment is complete before the next instruction that can throw. Values of an expression that are not stored yet are lost, as in .NET, where the evaluation stack is empty at a handler.
-- **`finally`** exists once in the code. A register says where to go on after it: to the target of one of the `leave` instructions, or outwards with the exception. The same code runs `fault` blocks. The C# compiler makes these only for `yield`, which needs generic types, so BCL-12 has to test them.
+- **`finally`** exists once in the code. A register says where to go on after it: to the target of one of the `leave` instructions, or outwards with the exception. The same code runs `fault` blocks. The C# compiler makes these only for `yield`. `tests/cil/differential` tests them.
 - **`throw;`** throws the same object again. Its stack trace stays that of the first `throw`.
 - **`when`** is evaluated after the `finally` blocks of the methods inside have run, because the VM searches only once. .NET evaluates it before. This is the one planned difference in order.
 - **Shadow stack (`--gc`):** a handler sets the top of the shadow stack back to the end of its own frame, which removes the frames of the calls that did not return. A method with a `try` therefore always has a frame.

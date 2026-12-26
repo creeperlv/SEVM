@@ -95,7 +95,7 @@ Inside a copy of the repository, as in the samples, a project can use the source
 
 | Library | Content | A module for your own host | A program for `sevm-urt` |
 | :--- | :--- | :--- | :--- |
-| `SevmCore` | Primitives, `String`, `StringBuilder`, `Math`, `BitConverter`, `TimeSpan`, `Random` with a seed, arrays | Always there | Always there |
+| `SevmCore` | Primitives, `String`, `StringBuilder`, `Math`, `BitConverter`, `TimeSpan`, `Random` with a seed, arrays, collections | Always there | Always there |
 | `sevmciltcore` | Attributes, `Memory` | In the package. Without it, reference the project | The same, or through `Sevm.Net.Standard` |
 | `Sevm.Net.Standard` | `Console`, `System.IO`, `Environment`, `DateTime`, `Stopwatch`, `Posix`, `DllImport`, the arguments of `Main` | Leave it out, or use it with [SEVM.Bcl](BCL.md) in the host | Set `UseSevmNetStandard` |
 
@@ -109,6 +109,7 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 - Arrays, arrays of arrays, `foreach`, also over an `IEnumerable` of your own, `switch`, pattern matching on values
 - Generic classes, structs, interfaces and methods, with constraints, `in` and `out`. `int?` and tuples
 - Delegates, lambdas with closures, and events
+- `List<T>`, `Dictionary<K, V>`, `HashSet<T>` and the other [collections](#collections), and `yield`
 - `try`, `catch`, `when`, `finally`, `throw`, `using`, and exception classes of your own
 - Strings, `Math`, `BitConverter`, and `Parse`, `TryParse` and `ToString` of integers
 - With `Sevm.Net.Standard`: `Console`, `Environment`, files, directories, streams and dates, see the [list](BCL.md#guest-library)
@@ -119,11 +120,9 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 
 | Not available | Instead |
 | :--- | :--- |
-| `List<T>`, `Dictionary<K, V>` and the other collections | Arrays and classes of your own |
 | Virtual methods and interface methods with type parameters of their own, `T Get<T>()` | Type parameters of the class or interface |
 | LINQ | Loops |
-| An array as an `IEnumerable`, `yield` | `foreach` over the array itself, an `IEnumerator` of your own |
-| Casts from one array type to another, `string[]` as `object[]` | Copy the elements |
+| Casts from one array type to another, `string[]` as `object[]`, `Cat[]` as `IList<Animal>` | Copy the elements, or use `IEnumerable<Animal>` |
 | `checked`, multi-dimensional arrays, `stackalloc`, `volatile`, reflection, `async` | – |
 | Formatting floating-point numbers | Convert to an integer |
 
@@ -142,6 +141,24 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 **Boxes cost memory.** `object o = 5` allocates, as in .NET. A string or an array also gets a small box when it becomes an `object` or an interface. Without the garbage collector, these stay until the program ends, so avoid them in loops that run for long. `Memory.Free` of a variable of type `object` releases only the box.
 
 **Boxed numbers of type `float` and `double`** cannot be formatted yet: `ToString()` throws a `NotImplementedException`.
+
+## Collections
+
+| Namespace | Types |
+| :--- | :--- |
+| `System` | `Array` with `Sort`, `BinarySearch`, `IndexOf`, `Find`, `Resize` and the others |
+| `System.Collections.Generic` | `List`, `Dictionary`, `HashSet`, `SortedDictionary`, `SortedList`, `SortedSet`, `Queue`, `Stack`, `LinkedList`, `Comparer`, `EqualityComparer` |
+| `System.Collections.ObjectModel` | `Collection`, `ReadOnlyCollection`, `ReadOnlyDictionary`, `KeyedCollection` |
+| `System.Collections` | `ArrayList`, `Hashtable`, `Queue`, `Stack`, `BitArray` |
+
+They behave as in .NET, also in the order of a `Dictionary` or `HashSet` and in what `Sort` does with equal elements. These differ:
+
+- A `Hashtable` has the order in which you added the keys.
+- `ICollection.CopyTo(Array, int)` throws a `NotSupportedException`, because a `System.Array` does not know its elements. The methods with a typed array work.
+- A string as an `IEnumerable<char>` gives its bytes.
+- An array that you use through an interface gets a small box, and every access is a call. In code that has to be fast, use the array itself.
+
+Without the garbage collector, a collection that grows leaves its old arrays in memory. Give it a capacity: `new List<int>(1000)`.
 
 ## Garbage collector
 

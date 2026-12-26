@@ -52,6 +52,7 @@ public sealed partial class ModuleCompiler
             diagnostics.Add(Codes.Input, "the assembly does not use SevmCore; import Sevm.Program.props in its project");
             return null;
         }
+        Types.Use(runtime.Module);
         var all = module.GetTypes().SelectMany(t => t.Methods).ToList();
         MethodDefinition? entry = FindEntry(all);
         if (entry != null)

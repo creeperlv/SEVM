@@ -12,7 +12,7 @@ public sealed class RuntimeType
 
     /// <summary>A class, struct or array type.</summary>
     public required TypeReference Type { get; init; }
-    /// <summary>System.Array for arrays.</summary>
+    /// <summary>System.ArrayOf&lt;T&gt; for arrays.</summary>
     public required TypeDefinition Definition { get; init; }
     /// <summary>The virtual table.</summary>
     public required int Symbol { get; init; }
@@ -46,7 +46,7 @@ public sealed partial class ModuleCompiler
     public RuntimeType Describe(TypeReference t)
     {
         t = t.Strip();
-        TypeDefinition d = t is ArrayType ? Core("System.Array") : Types.Definition(t);
+        TypeDefinition d = t is ArrayType a ? Types.ArrayClass(a) : Types.Definition(t);
         object key = t is ArrayType ? t.FullName : d;
         if (types.TryGetValue(key, out RuntimeType? known))
             return known;
@@ -67,7 +67,7 @@ public sealed partial class ModuleCompiler
     private TypeReference? BaseOf(TypeReference t, TypeDefinition d) =>
         t is not ArrayType a ? d.BaseType
         : a.ElementType.Strip() is not ArrayType && Types.Definition(a.ElementType) is { IsValueType: false, BaseType: { } b } && !Types.IsBare(a.ElementType)
-            ? new ArrayType(b) : d;
+            ? new ArrayType(b) : Core("System.Array");
 
     /* A boxed enum can be unboxed as a number and the other way round. 0: only as the same type. */
     private static int PrimitiveCode(TypeDefinition d)
@@ -183,8 +183,9 @@ public sealed partial class ModuleCompiler
     private int Entry(RuntimeType t, MethodDefinition m)
     {
         int symbol = Function(m);
-        bool bare = Types.IsBare(t.Definition);
-        if (m.DeclaringType != t.Definition || !(bare || t.Definition.IsValueType))
+        bool bare = Types.IsBare(t.Type);
+        bool own = m.DeclaringType == t.Definition || (bare && m.DeclaringType.FullName == "System.Array");
+        if (!own || !(bare || t.Definition.IsValueType))
             return symbol;
         return AddFunctionOnce(Names.Method(m) + "$boxed", () =>
         {

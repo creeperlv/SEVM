@@ -24,6 +24,7 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 * **Exceptions:** `try`, `catch`, `when`, `finally`, `throw`, and so `using` and `foreach` over an `IEnumerable` (section 5.5).
 * **Generics:** types, methods, constraints, `in` and `out`, `T?`, and tuples (section 5.6).
 * **Delegates:** lambdas, closures, method groups, events, several methods in one delegate, `in` and `out` (section 5.7).
+* **Collections:** `System.Collections`, `System.Collections.Generic` and `System.Collections.ObjectModel`, arrays and strings as an `IEnumerable<T>`, and `yield` (section 5.8).
 * **Interop Attributes:** `[SevmEntry]`, `[SevmExport]`, `[SevmImport]`, `[SevmSyscall(nsId, fnId)]`, `[SevmReadOnly]`.
 
 ### Rejected Features (Compile-Time Errors)
@@ -54,7 +55,7 @@ All errors in reachable code are reported, as `File.cs(line): error SCILnnn: mes
 | `SCIL004` | Generics that cannot be translated, see section 5.6 |
 | `SCIL005` | Function pointers with a native calling convention, the address of a method that is not static, delegates that are not made from a method |
 | `SCIL006` | No longer used |
-| `SCIL007` | `is`, `as` and casts from one array type to another |
+| `SCIL007` | `is`, `as` and casts from one array type to another, and an array of classes as an `IList<T>` of their base class |
 | `SCIL008` | `checked` arithmetic |
 | `SCIL009` | Finalizers |
 | `SCIL010` | Native pointers, `stackalloc` |
@@ -231,6 +232,13 @@ A delegate is an object with three fields of `System.Delegate`: `target`, `metho
 * **Events** are the code of the C# compiler, which uses `Delegate.Combine` and `Remove`.
 * **Memory:** without `--gc`, delegates and closures stay in memory like all objects. The C# compiler makes only one object for a lambda without a closure.
 * **There is no** `Method`, `DynamicInvoke` or `BeginInvoke`.
+
+### 5.8 Arrays as Collections, and `yield`
+Loops over an array or a string are loops with an index. No collection is involved.
+
+* **The box of a `T[]`** has the interfaces of `System.ArrayOf<T>` in `SevmCore`: `IList<T>`, `IReadOnlyList<T>`, `IList` and all that belong to them. Its methods get the array itself, not the box. They are in the module only if the program uses an array as one of these interfaces.
+* **Through `out`,** a `Cat[]` is an `IEnumerable<Animal>` and an `IReadOnlyList<Animal>`, and a `string[]` is an `IEnumerable<object>`. In .NET, a `Cat[]` is also an `IList<Animal>`. Here this is an error, `SCIL007`.
+* **`yield`** is a class that the C# compiler makes. Its `Dispose`, which `foreach` calls, runs the `finally` blocks around the last `yield return`. `MoveNext` runs them in a `fault` block after an exception, see [Exceptions.md](Exceptions.md).
 
 ---
 

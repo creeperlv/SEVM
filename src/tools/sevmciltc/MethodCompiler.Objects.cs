@@ -46,7 +46,20 @@ public sealed partial class MethodCompiler
     /// <summary>Strings and arrays do not tell their type, so they need a box where an object of any type is wanted.</summary>
     private static bool NeedsBox(Val v, TypeReference target) => v.Kind == Kind.Ref && Types.Changes(v.Type, target);
 
-    private Val BoxFor(Val v, TypeReference target) => !NeedsBox(v, target) ? v : Types.IsBare(v.Type) ? BoxReference(v) : WrapDelegate(v, target);
+    private Val BoxFor(Val v, TypeReference target)
+    {
+        if (!NeedsBox(v, target))
+            return v;
+        CheckArray(v, target);
+        return Types.IsBare(v.Type) ? BoxReference(v) : WrapDelegate(v, target);
+    }
+
+    /* Nothing would find the missing interface at run time. */
+    private static void CheckArray(Val v, TypeReference target)
+    {
+        if (v.Type is ArrayType && !Types.IsAssignable(v.Type, target))
+            throw new CilException(Codes.Casts, $"{v.Type.FullName} as {target.FullName} is not supported; copy the elements");
+    }
 
     /// <summary>Puts a string or array into a box, in the home register of the value. Null stays null.</summary>
     private Val BoxReference(Val v)

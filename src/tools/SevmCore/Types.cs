@@ -49,11 +49,6 @@ namespace System
         public override int GetHashCode() => Value(this).GetHashCode();
     }
 
-    public abstract class Array
-    {
-        public extern int Length { [SevmIntrinsic] get; }
-    }
-
     public interface IDisposable
     {
         void Dispose();
@@ -79,7 +74,6 @@ namespace System
         /// <summary>`new T()`. The transpiler writes the code for classes.</summary>
         public static T CreateInstance<T>() => default(T);
     }
-
 
     public struct RuntimeTypeHandle { }
     public struct RuntimeFieldHandle { }
@@ -220,21 +214,5 @@ namespace System.Reflection
     {
         public string MemberName { get; }
         public DefaultMemberAttribute(string memberName) { MemberName = memberName; }
-    }
-}
-
-/* foreach over an array or a string becomes a loop, but the C# compiler wants these to exist. */
-namespace System.Collections
-{
-    public interface IEnumerator
-    {
-        object Current { get; }
-        bool MoveNext();
-        void Reset();
-    }
-
-    public interface IEnumerable
-    {
-        IEnumerator GetEnumerator();
     }
 }

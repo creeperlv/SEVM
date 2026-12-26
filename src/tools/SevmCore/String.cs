@@ -7,19 +7,23 @@ namespace System
     /// UTF-8 text. Length and the indexer count bytes, which equals .NET for ASCII text only.
     /// Memory: uint length, the bytes, NUL.
     /// </summary>
-    public sealed class String : Collections.IEnumerable, IComparable, IComparable<string>, IEquatable<string>
+    public sealed class String : Collections.Generic.IEnumerable<char>, IComparable, IComparable<string>, IEquatable<string>
     {
         Collections.IEnumerator Collections.IEnumerable.GetEnumerator() => new Enumerator(this);
+        Collections.Generic.IEnumerator<char> Collections.Generic.IEnumerable<char>.GetEnumerator() => new Enumerator(this);
 
         /* The C# compiler makes foreach over a string a loop with an index. This is for IEnumerable. */
-        private sealed class Enumerator : Collections.IEnumerator
+        private sealed class Enumerator : Collections.Generic.IEnumerator<char>
         {
             private readonly string text;
             private int at = -1;
 
             public Enumerator(string text) { this.text = text; }
 
-            public object Current
+            object Collections.IEnumerator.Current => Current;
+            public void Dispose() { }
+
+            public char Current
             {
                 get
                 {
@@ -188,6 +192,46 @@ namespace System
         private static void Append(MemPtr target, int at, string s)
         {
             Memory.Copy(Memory.DataOf(s), target + 4 + at, (ulong)s.Length);
+        }
+
+        public static string Join(string separator, Collections.Generic.IEnumerable<string> values) => Join<string>(separator, values);
+
+        public static string Join<T>(string separator, Collections.Generic.IEnumerable<T> values)
+        {
+            if (values == null)
+                SevmRuntime.ArgumentNull("values");
+            var text = new Text.StringBuilder();
+            bool first = true;
+            foreach (T t in values)
+            {
+                if (!first)
+                    text.Append(separator);
+                first = false;
+                text.Append(SevmRuntime.TextOf(t));
+            }
+            return text.ToString();
+        }
+
+        public static string Join(string separator, params object[] values)
+        {
+            if (values == null)
+                SevmRuntime.ArgumentNull("values");
+            var texts = new string[values.Length];
+            for (int i = 0; i < texts.Length; i++)
+                texts[i] = Concat(values[i]);
+            return Join(separator, texts);
+        }
+
+        public static string Concat(Collections.Generic.IEnumerable<string> values) => Join<string>("", values);
+        public static string Concat<T>(Collections.Generic.IEnumerable<T> values) => Join<T>("", values);
+
+        /// <summary>The bytes of the text, as with the indexer.</summary>
+        public char[] ToCharArray()
+        {
+            var result = new char[Length];
+            for (int i = 0; i < result.Length; i++)
+                result[i] = this[i];
+            return result;
         }
 
         public static bool operator ==(string a, string b) => Equals(a, b);

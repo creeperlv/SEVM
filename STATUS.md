@@ -37,10 +37,11 @@ States: `todo`, `doing`, `blocked`, `done`.
 | BCL-06 | done | `samples/files`; the NuGet package is built locally and not published |
 | BCL-10 | done | Interfaces, `is`, `as`, casts and boxes, in `sevmciltc` and `SevmCore`. Strings and arrays are in a box while they are an `object` ([D-44](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-spec-gaps)) |
 | BCL-19 | done | [Emulated threads](docs/DESIGN.md#emulated-threads): the VM runs its CPUs in turns on one thread of the host. In `sevmbcl`, `sevm-urt --emulate-threads` and both bindings |
-| BCL-11 | done | [Exceptions](docs/Tools/Exceptions.md): the instruction `EXC`, `try`, `catch`, `when`, `finally`, `throw`, `using`, `lock` and `foreach` over `IEnumerable` in C#, exceptions from `SevmCore` and `Sevm.Net.Standard`, and stack traces. `fault` blocks are translated, but untested until `yield` works (BCL-14) |
+| BCL-11 | done | [Exceptions](docs/Tools/Exceptions.md): the instruction `EXC`, `try`, `catch`, `when`, `finally`, `throw`, `using`, `lock` and `foreach` over `IEnumerable` in C#, exceptions from `SevmCore` and `Sevm.Net.Standard`, and stack traces. |
 | BCL-12 | done | Generic types and methods, one copy for each set of arguments, with `in` and `out`, `T?`, `ValueTuple` and `Tuple`. `SCIL004` stays for virtual methods with type parameters of their own |
 | BCL-13 | done | Delegates, lambdas, closures and events, `Func`, `Action`, `Predicate`, `EventHandler`. `in` and `out` also between strings and objects |
-| BCL-14 to BCL-18 | todo | Language features and the rest of .NET, see the [plan](docs/IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs) |
+| BCL-14 | doing | Collections, arrays and strings as `IEnumerable<T>`, and `yield` are done. LINQ is next |
+| BCL-15 to BCL-18 | todo | Language features and the rest of .NET, see the [plan](docs/IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs) |
 | JS-01 | done | `sevmciltc`: function pointers, `[SevmTagged]`, `[SevmReinterpret]`, exports without a check for the initialisation |
 | JS-02 | done | `jsrt` in C#: values, strings, exact conversion of numbers to text and back |
 | JS-03 | done | Objects, functions, operators |
@@ -57,7 +58,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 ## Next steps
 
-BCL-14, collections, iterators and LINQ. BCL-14 to BCL-18 bring the language features that collections, tasks and the rest of .NET need.
+LINQ, the rest of BCL-14. BCL-15 to BCL-18 bring tasks, formatting, regular expressions and HTTP.
 
 Not done since Phase 8 began: basic tests on Linux arm64 and macOS arm64.
 

@@ -325,6 +325,15 @@ public static class Types
     /// <summary>Strings and arrays: hosts read them, so they have no virtual table. As an object of any type, they are in a box.</summary>
     public static bool IsBare(TypeReference? t) => t is ArrayType || t?.FullName is "System.String" or "System.Array";
 
+    /// <summary>The type in SevmCore that has the interfaces of an array.</summary>
+    public static TypeDefinition ArrayClass(ArrayType a) =>
+        Definition(new GenericInstanceType(arrayClass ?? throw new InvalidOperationException()) { GenericArguments = { a.ElementType.Strip() } });
+
+    private static TypeDefinition? arrayClass;
+
+    /// <summary>The types of SevmCore that this class needs.</summary>
+    public static void Use(ModuleDefinition core) => arrayClass = core.GetType("System.ArrayOf`1");
+
     /// <summary>References to objects with a virtual table.</summary>
     public static bool IsObject(TypeReference? t) =>
         t is not (null or GenericParameter) && t is not TypeSpecification or GenericInstanceType && t.Scope != null && t.FullName != MemPtr && !IsBare(t) && Definition(t) is { IsValueType: false };
@@ -343,12 +352,14 @@ public static class Types
         if (to.Is("System.Object"))
             return true;
         if (from is ArrayType a)
-            return to.Is("System.Array") || (to is ArrayType b && IsAssignable(a.ElementType, b.ElementType) && IsBare(a.ElementType) == IsBare(b.ElementType));
+            return to.Is("System.Array") || (to is not TypeSpecification or GenericInstanceType && Definition(to) is { IsInterface: true } i && Implements(ArrayClass(a), i)) || (to is ArrayType b && IsAssignable(a.ElementType, b.ElementType) && IsBare(a.ElementType) == IsBare(b.ElementType));
         if (from is FunctionPointerType || to is ArrayType or FunctionPointerType)
             return false;
         TypeDefinition f = Definition(from), t = Definition(to);
-        return DerivesFrom(f, t) || (IsDelegate(t) && Generics.IsVariant(f, t)) || (t.IsInterface && (Interfaces(f).Contains(t) || Interfaces(f).Append(f).Any(i => Generics.IsVariant(i, t))));
+        return DerivesFrom(f, t) || (IsDelegate(t) && Generics.IsVariant(f, t)) || (t.IsInterface && Implements(f, t));
     }
+
+    private static bool Implements(TypeDefinition d, TypeDefinition i) => Interfaces(d).Contains(i) || Interfaces(d).Append(d).Any(x => Generics.IsVariant(x, i));
 
     /// <summary>Object and interfaces, which may refer to boxes.</summary>
     public static bool HoldsAny(TypeReference? t) => t?.Strip() is { } s && IsObject(s) && (s.FullName == "System.Object" || Definition(s).IsInterface);
