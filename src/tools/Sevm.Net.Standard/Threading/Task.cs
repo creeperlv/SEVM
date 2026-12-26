@@ -271,7 +271,13 @@ namespace System.Threading.Tasks
                 TryEnd(TaskStatus.Canceled);
                 return;
             }
-            Volatile.Write(ref status, (int)TaskStatus.Running);
+            Sync.Enter();
+            bool ended = status >= (int)TaskStatus.RanToCompletion; /* canceled at this moment */
+            if (!ended)
+                Volatile.Write(ref status, (int)TaskStatus.Running);
+            Sync.Exit();
+            if (ended)
+                return;
             Exception error = null;
             try
             {
@@ -294,7 +300,7 @@ namespace System.Threading.Tasks
             Sync.Enter();
             int before = status;
             if (before == (int)TaskStatus.Created)
-                status = (int)TaskStatus.WaitingToRun;
+                Volatile.Write(ref status, (int)TaskStatus.WaitingToRun);
             Sync.Exit();
             if (before != (int)TaskStatus.Created)
                 throw new InvalidOperationException(method + (before >= (int)TaskStatus.RanToCompletion ? " may not be called on a task that has completed." : " may not be called on a task that was already started."));

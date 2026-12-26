@@ -189,7 +189,7 @@ namespace TaskTests
             var done = new ManualResetEvent(false);
             using (new Timer(_ => { if (Interlocked.Increment(ref ticks) == 3) done.Set(); }, null, 1, 1))
                 done.WaitOne();
-            Show.Line("timer", (ticks >= 3).ToString());
+            Show.Line("timer", (Volatile.Read(ref ticks) >= 3).ToString());
         }
 
         /* ---- Tasks ---- */
