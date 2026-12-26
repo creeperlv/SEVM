@@ -131,6 +131,7 @@ Entries marked **★** change an on-disk format or a documented API and deserve 
 | D-47 | A stack trace must survive the search for a handler, but `SevmCore` may use no syscall except `core.panic`. | Accepted by the owner: two optional syscalls of the VM itself, `trace` and `symbol` |
 | D-48 | `lock` needs threads and atomic operations, which not every host has. | Accepted by the owner: `Monitor` is in `Sevm.Net.Standard`. Without the syscalls, `lock` ends the program, or does nothing if the option `--lock-without-threads ignore` of `sevmciltc` says so. The option is a wish of the owner |
 | D-49 ★ | Hosts without threads of the system, such as small ones, could not run programs with threads. | Decided by the owner: the VM can **emulate threads** by running its CPUs in turns on the thread of the host. It offers the thread and atomic syscalls of `sevm-urt` under their numbers, so programs need no change. Off by default, and can be left out of the build. [DESIGN.md](DESIGN.md#emulated-threads) |
+| D-50 | Generics: .NET shares the code of `List<string>` and `List<Cat>` and looks types up at run time. | One copy for each set of arguments, also for classes. It needs no type information at run time, and strings and arrays, which are not objects here, need code of their own anyway. Programs grow with the number of instances, but only by the methods that they call. Virtual methods with type parameters of their own are left out, because every subclass would need a slot for every argument. |
 
 ---
 

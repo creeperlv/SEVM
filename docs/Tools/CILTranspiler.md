@@ -22,12 +22,13 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 * **By-Ref & Pointers:** `ref`, `out`, and `in` parameters (lowered to `MemPtr`).
 * **Function pointers:** `delegate*<int, long>` to static methods, called with `CALL_PTR`. A cast to `ulong` and back stores them in memory; code of other modules is called the same way.
 * **Exceptions:** `try`, `catch`, `when`, `finally`, `throw`, and so `using` and `foreach` over an `IEnumerable` (section 5.5).
+* **Generics:** types, methods, constraints, `in` and `out`, `T?`, and tuples (section 5.6).
 * **Interop Attributes:** `[SevmEntry]`, `[SevmExport]`, `[SevmImport]`, `[SevmSyscall(nsId, fnId)]`, `[SevmReadOnly]`.
 
 ### Rejected Features (Compile-Time Errors)
 * Unresolved `System.*` BCL calls outside the limited BCL in `SevmCore` and `Sevm.Net.Standard`.
 * Runtime reflection (`typeof`, `GetType()`), `dynamic`, `async`/`await` state machines requiring `Task` BCL types, and multi-dimensional arrays (`T[,]`).
-* Generics, delegates and lambdas, `checked` arithmetic, finalizers, `stackalloc`, unmanaged function pointers.
+* Virtual methods with type parameters of their own, delegates and lambdas, `checked` arithmetic, finalizers, `stackalloc`, unmanaged function pointers.
 
 ### Semantics
 * **Static constructors:** All reachable ones run once, dependencies first, from a generated `$module_init`. The generated `$entry` calls it before `Main`. Exported methods call it first, and it returns at once if it has run. This check is not atomic: a host that uses several threads makes its first call alone.
@@ -49,7 +50,7 @@ All errors in reachable code are reported, as `File.cs(line): error SCILnnn: mes
 | :--- | :--- |
 | `SCIL001` | Input file, entry point, an assembly that does not use `SevmCore`, or a feature that needs a reference to `Sevm.Net.Standard` |
 | `SCIL002`, `SCIL003` | No longer used |
-| `SCIL004` | Generics |
+| `SCIL004` | Generics that cannot be translated, see section 5.6 |
 | `SCIL005` | Delegates, lambdas, function pointers with a native calling convention |
 | `SCIL006` | No longer used |
 | `SCIL007` | `is`, `as` and casts from one array type to another |
@@ -78,7 +79,7 @@ Script projects compile with `<NoStdLib>true</NoStdLib>` against these lightweig
 | `sevmciltcore.dll` | The transpiler SDK: the attributes below, `Memory`, `MathOps` and `SevmString` | Every host |
 | `Sevm.Net.Standard.dll` | `Console`, `File`, `Environment`, `[DllImport]`, the arguments of `Main`, the binding of native functions, and the syscall declarations in `Sevm.Net.Standard.Posix` | `sevm-urt` |
 
-`SevmCore` uses one syscall, `core.panic` (`0x0001:0x0002`), and a host may leave it out. The transpiler finds all three assemblies next to the input. `[SevmDllImport]` and `Main(string[])` need `Sevm.Net.Standard` there, even if the code does not use a type from it.
+`SevmCore` uses `core.panic` (`0x0001:0x0002`), which a host may leave out, and the two syscalls for [stack traces](../DESIGN.md#stack-traces), which every VM has. The transpiler finds all three assemblies next to the input. `[SevmDllImport]` and `Main(string[])` need `Sevm.Net.Standard` there, even if the code does not use a type from it.
 
 The SDK has these custom metadata attributes:
 
@@ -198,6 +199,22 @@ Design and reasons: [Exceptions.md](Exceptions.md). The VM has one [handler](../
 * **No memory** for the `OutOfMemoryException` itself ends the program.
 * **Without `--gc`,** the frame block and the block for more than 16 arguments (section 4.2) of a method that an exception leaves stay in memory, like the exception.
 * **An exception that leaves a static constructor** ends the program, because these run before `Main`. There is no `TypeInitializationException`.
+
+### 5.6 Generics
+Every set of arguments gets its own copy of a generic type or method (decision D-50). A copy is translated like any other type: with its own layout, vtable, static fields and static constructor. `List<int>` stores numbers and not boxes, and nothing looks up a type at run time.
+
+* **Names:** a copy has the full name with its arguments, `Stack`1<System.Int32>::Push(int32)`. `Object.ToString` gives the name of .NET, `Stack`1[System.Int32]`.
+* **Only what is used:** a type exists when something mentions it, and its methods when something calls them.
+* **`constrained.`** on a reference type loads the reference and calls the method. On a struct, it calls the method of the struct without a box. `x == null` with a struct needs no code.
+* **`in` and `out`:** the list of interfaces of a type (section 5.4) also contains the ones that variance allows, if the program uses them. If a string or array goes through one as an `object`, a generated method puts it into a box.
+* **`T?`** is `System.Nullable`, with 1 byte for `HasValue` in front of the value. Its box is the box of the value, or `null`.
+* **Equality and order:** `SevmRuntime.AreEqual<T>` and `Compare<T>` are what `EqualityComparer<T>.Default` and `Comparer<T>.Default` are in .NET. The transpiler writes their code for each type: a comparison for numbers and enums, a call for types with `IEquatable<T>` or `IComparable<T>`. `new T()` works in the same way.
+
+`SCIL004` stays for:
+
+* Exported methods with type parameters, or in generic types. A host could not name the copy that it wants.
+* Virtual methods and interface methods with type parameters *of their own*. Those of their type are fine.
+* A type or method that needs a copy of itself with a larger argument each time, such as `F<T>` calling `F<List<T>>`. The limit is 12 levels.
 
 ---
 

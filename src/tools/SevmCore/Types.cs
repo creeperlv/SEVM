@@ -64,6 +64,22 @@ namespace System
         int CompareTo(object obj);
     }
 
+    public interface IComparable<in T>
+    {
+        int CompareTo(T other);
+    }
+
+    public interface IEquatable<T>
+    {
+        bool Equals(T other);
+    }
+
+    public static class Activator
+    {
+        /// <summary>`new T()`. The transpiler writes the code for classes.</summary>
+        public static T CreateInstance<T>() => default(T);
+    }
+
     public delegate void Action();
     public delegate TResult Func<out TResult>();
     public abstract class Delegate { }
@@ -132,6 +148,13 @@ namespace System.Runtime.CompilerServices
             ulong address = SevmRuntime.Identity(Memory.AddressOf(o));
             return (int)(address >> 32) * 31 + (int)address;
         }
+    }
+
+    /// <summary>Names of the parts of a tuple, for the C# compiler.</summary>
+    [AttributeUsage(AttributeTargets.All, Inherited = false)]
+    public sealed class TupleElementNamesAttribute : System.Attribute
+    {
+        public TupleElementNamesAttribute(string[] transformNames) { }
     }
 
     /// <summary>Lets `volatile` fields compile, so that the transpiler can explain the alternative.</summary>

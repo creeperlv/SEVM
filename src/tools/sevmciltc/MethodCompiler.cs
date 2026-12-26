@@ -102,6 +102,7 @@ public sealed partial class MethodCompiler
             diagnostics.Add(Codes.Interop, $"{Names.Method(method)} has no body");
             return null;
         }
+        module.Prepare(method);
         module.Inliner.Run(method);
         if (!MethodScanner.Scan(method, diagnostics))
         {
@@ -110,7 +111,7 @@ public sealed partial class MethodCompiler
             {
                 try
                 {
-                    if (i.Operand is MethodReference r && MethodScanner.Method(r) is { } d && d.HasCode() && !d.DeclaringType.HasGenericParameters)
+                    if (i.Operand is MethodReference r && MethodScanner.Method(r) is { } d && d.HasCode() && !d.HasGenericParameters && !d.DeclaringType.HasGenericParameters)
                         module.Function(d);
                 }
                 catch (CilException)

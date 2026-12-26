@@ -7,7 +7,7 @@ namespace System
     /// UTF-8 text. Length and the indexer count bytes, which equals .NET for ASCII text only.
     /// Memory: uint length, the bytes, NUL.
     /// </summary>
-    public sealed class String : Collections.IEnumerable
+    public sealed class String : Collections.IEnumerable, IComparable, IComparable<string>, IEquatable<string>
     {
         Collections.IEnumerator Collections.IEnumerable.GetEnumerator() => new Enumerator(this);
 
@@ -230,6 +230,19 @@ namespace System
                 if (a[i] != b[i])
                     return a[i] - b[i];
             return a.Length - b.Length;
+        }
+
+        /// <summary>.NET follows the rules of a language here. This is always the order of the bytes.</summary>
+        public static int Compare(string strA, string strB) => CompareOrdinal(strA, strB);
+        public int CompareTo(string strB) => CompareOrdinal(this, strB);
+
+        public int CompareTo(object value)
+        {
+            if (value == null)
+                return 1;
+            if (!(value is string))
+                throw new ArgumentException("Object must be of type String.");
+            return CompareOrdinal(this, (string)value);
         }
 
         /* s has at least `at + part.Length` bytes. */

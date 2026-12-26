@@ -57,7 +57,7 @@ public sealed partial class ModuleCompiler
         var type = new RuntimeType { Type = t, Definition = d, Symbol = symbol };
         types[key] = type;
         SetWord(symbol, RuntimeType.Info, d.IsValueType ? 1 | (ulong)PrimitiveCode(d) << 8 | (ulong)Types.SizeOf(d).Size << 16 : Types.IsBare(t) ? 2u : 0u);
-        SetAddress(symbol, RuntimeType.Name, Literal(t.FullName.Replace('/', '+')));
+        SetAddress(symbol, RuntimeType.Name, Literal(Generics.Name(t)));
         if (BaseOf(t, d) is { } b)
             SetAddress(symbol, RuntimeType.Base, Describe(b).Symbol);
         return type;
@@ -101,7 +101,7 @@ public sealed partial class ModuleCompiler
         if (interfaces.TryGetValue(i, out int symbol))
             return symbol;
         interfaces[i] = symbol = AddData($"{i.FullName.Replace('/', '.')}::$interface", 8, 8, SymbolFlags.Local);
-        SetAddress(symbol, 0, Literal(i.FullName.Replace('/', '+')));
+        SetAddress(symbol, 0, Literal(Generics.Name(i)));
         return symbol;
     }
 
@@ -124,12 +124,22 @@ public sealed partial class ModuleCompiler
     private bool IsCalled(RuntimeType t, MethodDefinition root) =>
         calledRoots.TryGetValue(root, out var receivers) && (root.DeclaringType.IsInterface || receivers.Any(r => Types.DerivesFrom(t.Definition, r)));
 
+    /// <summary>The interface of a type that has the methods of `wanted`: the same one, or one that `in` or `out` allows. Or null.</summary>
+    private static TypeDefinition? Find(TypeDefinition d, TypeDefinition wanted)
+    {
+        HashSet<TypeDefinition> all = Types.Interfaces(d);
+        return all.Contains(wanted) ? wanted : all.FirstOrDefault(i => Generics.IsVariant(i, wanted));
+    }
+
+    private MethodDefinition Implementation(TypeDefinition d, TypeDefinition found, MethodDefinition wanted) => found == wanted.DeclaringType
+        ? Types.InterfaceMethod(d, wanted) : Synthesizer.Bridge(d, Generics.Same(wanted, found), wanted);
+
     /// <summary>What a virtual call can reach in objects of a type.</summary>
-    private static IEnumerable<MethodDefinition> Implementations(RuntimeType t, MethodDefinition root)
+    private IEnumerable<MethodDefinition> Implementations(RuntimeType t, MethodDefinition root)
     {
         if (!root.DeclaringType.IsInterface)
             return Types.Virtuals(t.Definition).Slots.Where(s => s.Root == root).Select(s => s.Implementation);
-        return Types.Interfaces(t.Definition).Contains(root.DeclaringType) ? [Types.InterfaceMethod(t.Definition, root)] : [];
+        return Find(t.Definition, root.DeclaringType) is { } i ? [Implementation(t.Definition, i, root)] : [];
     }
 
     /// <summary>Tables of all types that exist at run time. Slots that nothing calls stay 0.</summary>
@@ -144,7 +154,7 @@ public sealed partial class ModuleCompiler
                     SetAddress(t.Symbol, at, Entry(t, slot.Implementation));
                 at += 8;
             }
-            List<TypeDefinition> used = [.. Types.Interfaces(t.Definition).Where(interfaces.ContainsKey)];
+            List<TypeDefinition> used = [.. interfaces.Keys.Where(i => Find(t.Definition, i) != null)];
             if (used.Count == 0)
                 continue;
             var tables = used.Select(i => i.Methods.Any(calledRoots.ContainsKey) ? InterfaceTable(t, i) : -1).ToList();
@@ -165,7 +175,7 @@ public sealed partial class ModuleCompiler
         int table = AddData($"{t.Prefix}::$as_{i.FullName.Replace('/', '.')}", i.Methods.Count * 8, 8, SymbolFlags.Local);
         for (int k = 0; k < i.Methods.Count; k++)
             if (calledRoots.ContainsKey(i.Methods[k]))
-                SetAddress(table, k * 8, Entry(t, Types.InterfaceMethod(t.Definition, i.Methods[k])));
+                SetAddress(table, k * 8, Entry(t, Implementation(t.Definition, Find(t.Definition, i)!, i.Methods[k])));
         return table;
     }
 

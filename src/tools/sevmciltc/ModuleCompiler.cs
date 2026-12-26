@@ -73,7 +73,7 @@ public sealed partial class ModuleCompiler
                 Function(m);
             }
         }
-        foreach (FieldDefinition f in module.GetTypes().SelectMany(t => t.Fields).Where(f => f.Attribute("Export") != null))
+        foreach (FieldDefinition f in module.GetTypes().SelectMany(t => t.Fields).Where(f => f.Attribute("Export") != null).ToList())
         {
             if (f.IsStatic && !f.HasConstant)
                 Guard(() => ExportField(f), Names.Field(f));
@@ -250,7 +250,15 @@ public sealed partial class ModuleCompiler
 
     /* ---- Garbage collector -------------------------------------------------- */
 
-    public Inliner Inliner { get; } = new();
+    private Inliner? inliner;
+    public Inliner Inliner => inliner ??= new Inliner(this);
+
+    /// <summary>Gives a method its instructions, if it has none yet.</summary>
+    public void Prepare(MethodDefinition m)
+    {
+        if (!Synthesizer.Fill(m))
+            Generics.Prepare(m);
+    }
 
     public const ushort CollectorNamespace = 0x00F0;
     private static readonly string[] collector = ["", "gc_alloc", "gc_realloc", "gc_free", "gc_collect", "gc_attach", "gc_detach", "gc_reset",
@@ -515,5 +523,5 @@ public static class Extensions
         index < a.ConstructorArguments.Count ? a.ConstructorArguments[index].Value as string : null;
 
     /// <summary>Cecil's HasBody is also true for `extern` methods.</summary>
-    public static bool HasCode(this MethodDefinition m) => m.HasBody && (m.RVA != 0 || Synthesizer.IsMade(m));
+    public static bool HasCode(this MethodDefinition m) => m.HasBody && (m.RVA != 0 || Synthesizer.IsMade(m) || (Generics.Source(m) is var source && source != m && source.HasCode()));
 }

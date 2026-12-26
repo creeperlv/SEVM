@@ -1,6 +1,6 @@
 # SEVM Status
 
-**Last updated:** 2026-12-26 · **Current phase:** 6, .NET BCL · **Next task:** BCL-12
+**Last updated:** 2026-12-26 · **Current phase:** 6, .NET BCL · **Next task:** BCL-13
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
@@ -21,7 +21,7 @@ The VM core and the assembler tools work. The VM can run guest threads in turns,
 | 7 Garbage collector, first as a guest module | Done | 7 / 7 |
 | 9 Native collector, before Phase 8 | Done | 9 / 9 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Done | 14 / 14 |
-| 6 .NET BCL as a library for every host | In progress | 7 / 7, BCL-19 and BCL-11, then BCL-12 to BCL-18 |
+| 6 .NET BCL as a library for every host | In progress | 7 / 7, BCL-19, BCL-11 and BCL-12, then BCL-13 to BCL-18 |
 
 ## Tasks of the current phase
 
@@ -38,7 +38,8 @@ States: `todo`, `doing`, `blocked`, `done`.
 | BCL-10 | done | Interfaces, `is`, `as`, casts and boxes, in `sevmciltc` and `SevmCore`. Strings and arrays are in a box while they are an `object` ([D-44](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-spec-gaps)) |
 | BCL-19 | done | [Emulated threads](docs/DESIGN.md#emulated-threads): the VM runs its CPUs in turns on one thread of the host. In `sevmbcl`, `sevm-urt --emulate-threads` and both bindings |
 | BCL-11 | done | [Exceptions](docs/Tools/Exceptions.md): the instruction `EXC`, `try`, `catch`, `when`, `finally`, `throw`, `using`, `lock` and `foreach` over `IEnumerable` in C#, exceptions from `SevmCore` and `Sevm.Net.Standard`, and stack traces. `fault` blocks are translated, but untested until `yield` works (BCL-14) |
-| BCL-12 to BCL-18 | todo | Language features and the rest of .NET, see the [plan](docs/IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs) |
+| BCL-12 | done | Generic types and methods, one copy for each set of arguments, with `in` and `out`, `T?`, `ValueTuple` and `Tuple`. `SCIL004` stays for virtual methods with type parameters of their own |
+| BCL-13 to BCL-18 | todo | Language features and the rest of .NET, see the [plan](docs/IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs) |
 | JS-01 | done | `sevmciltc`: function pointers, `[SevmTagged]`, `[SevmReinterpret]`, exports without a check for the initialisation |
 | JS-02 | done | `jsrt` in C#: values, strings, exact conversion of numbers to text and back |
 | JS-03 | done | Objects, functions, operators |
@@ -55,7 +56,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 ## Next steps
 
-BCL-12, generic types and methods. BCL-12 to BCL-18 bring the language features that collections, tasks and the rest of .NET need.
+BCL-13, delegates, lambdas and events. BCL-13 to BCL-18 bring the language features that collections, tasks and the rest of .NET need.
 
 Not done since Phase 8 began: basic tests on Linux arm64 and macOS arm64.
 
@@ -83,6 +84,7 @@ Full text: [section 2 of the plan](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-sp
 | D-37 | `sevmjsc` parses JavaScript with the NuGet package Acornima |
 | D-45 to D-48 | Exceptions: one opcode with which the VM drops frames, null pointers and division by zero can be caught, stack traces through two optional syscalls, and `lock` that can be ignored in hosts without threads |
 | D-49 | The VM can emulate threads by running its CPUs in turns |
+| D-50 | Generics: one copy for each set of arguments |
 | D-28 | In the limited BCL, string length and indexing count UTF-8 bytes |
 | D-30 | FFI passing rules: the transpiler, not the runtime, skips length headers; native pointers are mapped explicitly with a length; closures can be freed |
 | – | No GitHub Actions workflow. Windows x64 and Linux x64 (WSL) are verified for every task, Linux arm64 and macOS arm64 from time to time |

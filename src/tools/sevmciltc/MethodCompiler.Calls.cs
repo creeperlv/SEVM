@@ -143,6 +143,8 @@ public sealed partial class MethodCompiler
         MethodDefinition? root = null;
         if (!direct)
         {
+            if (Generics.IsMethodInstance(m))
+                throw new CilException(Codes.Generics, $"{Names.Method(m)} is virtual and has type parameters, which is not supported");
             root = Types.Root(m);
             /* Sealed classes do not need their table. */
             if (Types.IsObject(self!.Type) || self.Type?.FullName == "System.String")
@@ -268,11 +270,20 @@ public sealed partial class MethodCompiler
     /// <summary>A call through `constrained.`: the receiver is the address of a T.</summary>
     private (MethodDefinition, bool, Val) Constrain(MethodDefinition m, TypeReference constraint, Val self, List<Val> values)
     {
-        if (!constraint.IsValueType || constraint.Is(Types.MemPtr))
+        if (!Types.IsValue(constraint))
+        {
+            /* The address of a reference */
+            MakeIndependent(values);
+            if (self.Kind == Kind.Local)
+                return (m, true, new Val { Kind = Kind.Ref, Home = self.Home, Reg = self.Var!.Reg + (self.Var.Struct == null ? 0 : self.Var.Struct.Leaves.FindIndex(l => l.Offset == self.Offset)), Repr = DType.MemPtr, Type = constraint.Strip() });
+            code.Emit(Ins.Load(DType.MemPtr, (byte)Use(self), (byte)self.Home));
+            return (m, true, new Val { Kind = Kind.Ref, Home = self.Home, Reg = self.Home, Repr = DType.MemPtr, Type = constraint.Strip() });
+        }
+        if (constraint.Is(Types.MemPtr))
             throw new CilException(Codes.Unsupported, $"a constrained call on {constraint.FullName} is not supported");
         TypeDefinition type = Types.Definition(constraint);
         module.Synthesizer.Complete(type);
-        MethodDefinition? found = type.Methods.FirstOrDefault(x => x.Overrides.Any(o => o.FullName == m.FullName))
+        MethodDefinition? found = type.Methods.FirstOrDefault(x => x.Overrides.Any(o => Generics.Method(o) == m))
             ?? type.Methods.FirstOrDefault(x => x.IsVirtual && Types.SameSignature(x, m));
         if (found != null)
             return (found, false, self);

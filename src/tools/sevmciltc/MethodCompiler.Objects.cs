@@ -1,5 +1,6 @@
 using Mono.Cecil;
 using Sevm.Format;
+using CecilCode = Mono.Cecil.Cil.Code;
 using Ins = Sevm.Format.Instruction;
 
 namespace Sevm.Cil;
@@ -83,11 +84,29 @@ public sealed partial class MethodCompiler
                 GoHome(values[i]);
     }
 
+    /// <summary>`x == null` in generic code with a type that is never null. Takes the value from the stack.</summary>
+    private bool IsNullCheck(Mono.Cecil.Cil.Instruction i)
+    {
+        bool found = i.Next is { } n && !labels.ContainsKey(n) && (n.OpCode.Code is CecilCode.Brtrue or CecilCode.Brtrue_S or CecilCode.Brfalse or CecilCode.Brfalse_S
+            || (n.OpCode.Code == CecilCode.Ldnull && n.Next is { } c && !labels.ContainsKey(c) && c.OpCode.Code is CecilCode.Ceq or CecilCode.Cgt_Un))
+            && i.Operand is TypeReference t && Types.IsValue(t) && !Generics.Is(t, Nullable);
+        if (found)
+            Pop();
+        return found;
+    }
+
+    private const string Nullable = "System.Nullable`1";
+
     private void Box(TypeReference type)
     {
         type = type.Strip();
-        if (type is TypeSpecification || !Types.Definition(type).IsValueType)
+        if (!Types.IsValue(type))
             return;
+        if (Generics.Is(type, Nullable))
+        {
+            Call(Types.Definition(type).Methods.First(m => m.Name == "Box"), false);
+            return;
+        }
         Val v = Pop();
         int home = NextHome();
         Allocate(type, [.. Types.References(type).Select(o => o + 8)], 8 + Types.SizeOf(type).Size, false);
@@ -111,9 +130,16 @@ public sealed partial class MethodCompiler
     private void Unbox(TypeReference type, bool load)
     {
         type = type.Strip();
-        if (type is TypeSpecification || !Types.Definition(type).IsValueType)
+        if (!Types.IsValue(type))
         {
             TypeTest(type, true);
+            return;
+        }
+        if (Generics.Is(type, Nullable))
+        {
+            if (!load)
+                throw new CilException(Codes.Unsupported, $"the address of {type.FullName} in a box is not supported");
+            Call(Types.Definition(type).Methods.First(m => m.Name == "Unbox"), false);
             return;
         }
         Val o = Pop();
@@ -138,6 +164,8 @@ public sealed partial class MethodCompiler
     private void TypeTest(TypeReference type, bool cast)
     {
         type = type.Strip();
+        if (Generics.Is(type, Nullable))
+            type = Generics.Instance(Types.Definition(type))!.GenericArguments[0];
         Val v = Pop();
         if (v.Kind != Kind.Ref)
             throw new CilException(Codes.Unsupported, $"a type test of {Describe(v)} is not supported");

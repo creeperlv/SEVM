@@ -9,6 +9,7 @@ public interface IThing { int Do(); }
 public class Thing : IThing, IDisposable { public int Do() => 1; public void Dispose() { } }
 public class Other : Thing { }
 public class Box<T> { public T Value; }
+public class Converter { public virtual T Same<T>(T v) => v; }
 public class WithFinalizer { protected virtual void Finalize() { } }
 public struct Plain { public int A; }
 public struct Four { public int A, B, C, D; }
@@ -27,8 +28,10 @@ public static class Rejected
     [SevmExport] public static int Fine() => x; /* The static constructor runs only for code without errors */
 
     private static T Identity<T>(T v) => v;
-    [SevmExport] public static void GenericMethod() { x = Identity(5); } //! SCIL004
-    [SevmExport] public static int GenericType(Box<int> b) => 1; //! SCIL004
+    [SevmExport] public static T GenericExport<T>(T v) => Identity(v); //! SCIL004
+    [SevmExport] public static void GenericVirtual() { x = new Converter().Same(5); } //! SCIL004
+    [SevmExport] public static void GenericWithoutEnd() { x = Nest<int>(5); }
+    private static int Nest<T>(int n) => n == 0 ? 0 : Nest<Box<T>>(n - 1); //! SCIL004
 
     [SevmExport]
     public static int Lambda()

@@ -25,7 +25,7 @@ public static class MethodScanner
 
         if (m.HasGenericParameters || m.DeclaringType.HasGenericParameters)
         {
-            diagnostics.Add(Codes.Generics, "generic methods and types are not supported", m);
+            diagnostics.Add(Codes.Generics, "a method of a generic type, or with type parameters, cannot be exported", m);
             return false;
         }
         foreach (ParameterDefinition p in m.Parameters)
@@ -111,19 +111,15 @@ public static class MethodScanner
 
     public static MethodDefinition Method(MethodReference r)
     {
-        if (r is GenericInstanceMethod || r.DeclaringType is GenericInstanceType || r.HasGenericParameters)
-            throw new CilException(Codes.Generics, $"the generic method {r.FullName} is not supported");
         if (r.DeclaringType is ArrayType)
             throw new CilException(Codes.MultiDimensional, $"the multi-dimensional array {r.DeclaringType.FullName} is not supported; use an array of arrays");
         Types.Definition(r.DeclaringType);
-        return r.Resolve() ?? throw new CilException(Codes.Unresolved, $"{r.FullName} is not available; SevmCore has only a small part of .NET");
+        return Generics.Method(r) ?? throw new CilException(Codes.Unresolved, $"{r.FullName} is not available; SevmCore has only a small part of .NET");
     }
 
     public static FieldDefinition Field(FieldReference r)
     {
-        if (r.DeclaringType is GenericInstanceType)
-            throw new CilException(Codes.Generics, $"the generic type {r.DeclaringType.FullName} is not supported");
         Types.Definition(r.DeclaringType);
-        return r.Resolve() ?? throw new CilException(Codes.Unresolved, $"{r.FullName} is not available");
+        return Generics.Field(r) ?? throw new CilException(Codes.Unresolved, $"{r.FullName} is not available");
     }
 }

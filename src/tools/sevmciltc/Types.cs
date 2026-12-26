@@ -81,6 +81,8 @@ public static class Types
 
     public static TypeDefinition Definition(TypeReference t)
     {
+        if (t is GenericInstanceType g)
+            return Generics.Type(g);
         TypeDefinition? d = null;
         try
         {
@@ -112,8 +114,8 @@ public static class Types
                 if (f.CallingConvention != MethodCallingConvention.Default)
                     throw new CilException(Codes.Delegates, "only managed function pointers are supported");
                 return DType.MemPtr;
-            case GenericParameter or GenericInstanceType:
-                throw new CilException(Codes.Generics, $"the generic type {t.FullName} is not supported");
+            case GenericParameter:
+                throw new CilException(Codes.Generics, $"the type parameter {t.FullName} has no value");
         }
         switch (t.FullName)
         {
@@ -134,7 +136,7 @@ public static class Types
         }
         TypeDefinition d = Definition(t);
         if (d.HasGenericParameters)
-            throw new CilException(Codes.Generics, $"the generic type {t.FullName} is not supported");
+            throw new CilException(Codes.Generics, $"{t.FullName} is used without arguments for its type parameters");
         if (IsDelegate(d))
             throw new CilException(Codes.Delegates, $"the delegate {t.FullName} is not supported; use a virtual method");
         if (d.IsEnum)
@@ -253,7 +255,7 @@ public static class Types
 
     public static bool SameSignature(MethodReference a, MethodReference b)
     {
-        if (a.Name != b.Name || a.Parameters.Count != b.Parameters.Count)
+        if (a.Name != b.Name || a.HasGenericParameters != b.HasGenericParameters || a.Parameters.Count != b.Parameters.Count)
             return false;
         for (int i = 0; i < a.Parameters.Count; i++)
             if (a.Parameters[i].ParameterType.FullName != b.Parameters[i].ParameterType.FullName)
@@ -268,7 +270,7 @@ public static class Types
         table = new VTable();
         if (d.BaseType != null)
             table.Slots.AddRange(Virtuals(Definition(d.BaseType)).Slots);
-        foreach (MethodDefinition m in d.Methods.Where(HasSlot))
+        foreach (MethodDefinition m in d.Methods.Where(m => HasSlot(m) && !m.HasGenericParameters))
         {
             int slot = m.IsNewSlot ? -1 : table.Slots.FindLastIndex(s => SameSignature(s.Implementation, m));
             if (slot >= 0)
@@ -276,7 +278,7 @@ public static class Types
             else
                 table.Slots.Add((m, m));
             /* An override with another return type has a slot of its own and replaces the old one. */
-            foreach (MethodDefinition o in m.Overrides.Select(o => o.Resolve()).Where(o => o is { DeclaringType.IsInterface: false }))
+            foreach (MethodDefinition o in m.Overrides.Select(Generics.Method).OfType<MethodDefinition>().Where(o => !o.DeclaringType.IsInterface))
                 for (int i = 0; i < table.Slots.Count; i++)
                     if (table.Slots[i].Root == Root(o))
                         table.Slots[i] = (table.Slots[i].Root, m);
@@ -309,7 +311,28 @@ public static class Types
 
     /// <summary>References to objects with a virtual table.</summary>
     public static bool IsObject(TypeReference? t) =>
-        t is not (null or TypeSpecification or GenericParameter) && t.Scope != null && t.FullName != MemPtr && !IsBare(t) && Definition(t) is { IsValueType: false };
+        t is not (null or GenericParameter) && t is not TypeSpecification or GenericInstanceType && t.Scope != null && t.FullName != MemPtr && !IsBare(t) && Definition(t) is { IsValueType: false };
+
+    /// <summary>Structs, enums and numbers.</summary>
+    public static bool IsValue(TypeReference t) => t.Strip() is var s && s is not TypeSpecification or GenericInstanceType && Definition(s).IsValueType;
+
+    /// <summary>Whether a reference of one type can stand for one of another.</summary>
+    public static bool IsAssignable(TypeReference from, TypeReference to)
+    {
+        (from, to) = (from.Strip(), to.Strip());
+        if (from.FullName == to.FullName)
+            return true;
+        if (IsValue(from) || IsValue(to))
+            return false;
+        if (to.Is("System.Object"))
+            return true;
+        if (from is ArrayType a)
+            return to.Is("System.Array") || (to is ArrayType b && IsAssignable(a.ElementType, b.ElementType) && IsBare(a.ElementType) == IsBare(b.ElementType));
+        if (from is FunctionPointerType || to is ArrayType or FunctionPointerType)
+            return false;
+        TypeDefinition f = Definition(from), t = Definition(to);
+        return DerivesFrom(f, t) || (t.IsInterface && (Interfaces(f).Contains(t) || Interfaces(f).Append(f).Any(i => Generics.IsVariant(i, t))));
+    }
 
     /// <summary>Object and interfaces, which may refer to boxes.</summary>
     public static bool HoldsAny(TypeReference? t) => t?.Strip() is { } s && IsObject(s) && (s.FullName == "System.Object" || Definition(s).IsInterface);
@@ -320,7 +343,7 @@ public static class Types
         if (interfaces.TryGetValue(d, out var known))
             return known;
         HashSet<TypeDefinition> all = [];
-        foreach (InterfaceImplementation i in d.Interfaces.Where(i => i.InterfaceType is not GenericInstanceType))
+        foreach (InterfaceImplementation i in d.Interfaces)
         {
             TypeDefinition t = Definition(i.InterfaceType);
             all.Add(t);
@@ -336,12 +359,12 @@ public static class Types
     {
         TypeDefinition? c = d;
         /* The class that names the interface decides, and not one that is derived from it. */
-        while (c != null && !c.Interfaces.Any(i => i.InterfaceType is not GenericInstanceType && Definition(i.InterfaceType) is var t
+        while (c != null && !c.Interfaces.Any(i => Definition(i.InterfaceType) is var t
                    && (t == wanted.DeclaringType || Interfaces(t).Contains(wanted.DeclaringType))))
             c = c.BaseType == null ? null : Definition(c.BaseType);
         for (; c != null; c = c.BaseType == null ? null : Definition(c.BaseType))
         {
-            MethodDefinition? m = c.Methods.FirstOrDefault(m => m.Overrides.Any(o => o.Resolve() == wanted))
+            MethodDefinition? m = c.Methods.FirstOrDefault(m => m.Overrides.Any(o => Generics.Method(o) == wanted))
                 ?? c.Methods.FirstOrDefault(m => m is { IsVirtual: true, IsPublic: true } && SameSignature(m, wanted) && m.ReturnType.FullName == wanted.ReturnType.FullName);
             if (m != null)
                 return HasSlot(m) ? Virtuals(d).Slots.First(s => s.Root == Root(m)).Implementation : m;

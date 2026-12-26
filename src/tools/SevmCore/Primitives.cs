@@ -3,7 +3,7 @@ using sevmciltcore;
 
 namespace System
 {
-    public struct SByte : IComparable
+    public struct SByte : IComparable, IComparable<sbyte>, IEquatable<sbyte>
     {
         public const sbyte MaxValue = 127;
         public const sbyte MinValue = -128;
@@ -39,7 +39,7 @@ namespace System
         }
     }
 
-    public struct Byte : IComparable
+    public struct Byte : IComparable, IComparable<byte>, IEquatable<byte>
     {
         public const byte MaxValue = 255;
         public const byte MinValue = 0;
@@ -75,7 +75,7 @@ namespace System
         }
     }
 
-    public struct Int16 : IComparable
+    public struct Int16 : IComparable, IComparable<short>, IEquatable<short>
     {
         public const short MaxValue = 32767;
         public const short MinValue = -32768;
@@ -111,7 +111,7 @@ namespace System
         }
     }
 
-    public struct UInt16 : IComparable
+    public struct UInt16 : IComparable, IComparable<ushort>, IEquatable<ushort>
     {
         public const ushort MaxValue = 65535;
         public const ushort MinValue = 0;
@@ -147,7 +147,7 @@ namespace System
         }
     }
 
-    public struct Int32 : IComparable
+    public struct Int32 : IComparable, IComparable<int>, IEquatable<int>
     {
         public const int MaxValue = 2147483647;
         public const int MinValue = -2147483648;
@@ -183,7 +183,7 @@ namespace System
         }
     }
 
-    public struct UInt32 : IComparable
+    public struct UInt32 : IComparable, IComparable<uint>, IEquatable<uint>
     {
         public const uint MaxValue = 4294967295;
         public const uint MinValue = 0;
@@ -219,7 +219,7 @@ namespace System
         }
     }
 
-    public struct Int64 : IComparable
+    public struct Int64 : IComparable, IComparable<long>, IEquatable<long>
     {
         public const long MaxValue = 9223372036854775807;
         public const long MinValue = -9223372036854775808;
@@ -255,7 +255,7 @@ namespace System
         }
     }
 
-    public struct UInt64 : IComparable
+    public struct UInt64 : IComparable, IComparable<ulong>, IEquatable<ulong>
     {
         public const ulong MaxValue = 18446744073709551615;
         public const ulong MinValue = 0;
@@ -291,7 +291,7 @@ namespace System
         }
     }
 
-    public struct Boolean : IComparable
+    public struct Boolean : IComparable, IComparable<bool>, IEquatable<bool>
     {
         public static readonly string TrueString = "True";
         public static readonly string FalseString = "False";
@@ -345,7 +345,7 @@ namespace System
     }
 
     /// <summary>A UTF-16 code unit. Characters of a string are bytes, see String.</summary>
-    public struct Char : IComparable
+    public struct Char : IComparable, IComparable<char>, IEquatable<char>
     {
         public const char MaxValue = '\uFFFF';
         public const char MinValue = '\0';
@@ -380,7 +380,7 @@ namespace System
         public static char ToLower(char c) => ToLowerInvariant(c);
     }
 
-    public struct Single : IComparable
+    public struct Single : IComparable, IComparable<float>, IEquatable<float>
     {
         public override string ToString()
         {
@@ -423,7 +423,7 @@ namespace System
         public static bool IsInfinity(float f) => f == PositiveInfinity || f == NegativeInfinity;
     }
 
-    public struct Double : IComparable
+    public struct Double : IComparable, IComparable<double>, IEquatable<double>
     {
         public override string ToString()
         {

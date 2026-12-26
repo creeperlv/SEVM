@@ -41,6 +41,7 @@ public sealed class Diagnostics
 
     private static SequencePoint? Find(MethodDefinition method, Instruction? at)
     {
+        method = Generics.Source(method);
         if (!method.DebugInformation.HasSequencePoints)
             return null;
         SequencePoint? best = null;

@@ -16,6 +16,147 @@ public sealed class Synthesizer(ModuleCompiler module)
 
     public static bool IsMade(MethodDefinition m) => made.Contains(m);
 
+    /* ---- Generic methods that depend on what their argument is ------------------- */
+
+    /// <summary>Whether this method gets its code here instead of from its source.</summary>
+    public bool Fill(MethodDefinition m)
+    {
+        if (made.Contains(m))
+            return true;
+        if (m.DeclaringType.FullName is not ("System.SevmRuntime" or "System.Activator") || Generics.Arguments(m) is not [var t])
+            return false;
+        t = t.Strip();
+        Action<ILProcessor>? write = Generics.Source(m).Name switch
+        {
+            "AreEqual" => Equal(t),
+            "Compare" => Compare(t),
+            "CreateInstance" when !Types.IsValue(t) => New(t),
+            _ => null
+        };
+        if (write == null)
+            return false;
+        made.Add(m);
+        m.Body = new MethodBody(m);
+        write(m.Body.GetILProcessor());
+        return true;
+    }
+
+    /* The method for an interface such as IEquatable<T>, if T has it for itself. */
+    private MethodDefinition? Own(TypeReference t, string name)
+    {
+        if (t is TypeSpecification and not GenericInstanceType)
+            return null;
+        TypeDefinition d = Types.Definition(t);
+        var wanted = new GenericInstanceType(module.Core(name)) { GenericArguments = { t } };
+        TypeDefinition i = Types.Definition(wanted);
+        return Types.Interfaces(d).Contains(i) ? i.Methods[0] : null;
+    }
+
+    private Action<ILProcessor>? Equal(TypeReference t)
+    {
+        if (IsInteger(t) || IsPointer(t))
+            return il =>
+            {
+                il.Emit(OpCodes.Ldarg_0);
+                il.Emit(OpCodes.Ldarg_1);
+                il.Emit(OpCodes.Ceq);
+                il.Emit(OpCodes.Ret);
+            };
+        MethodDefinition? own = Own(t, "System.IEquatable`1");
+        if (!Types.IsValue(t))
+            return own == null ? null : il => References(il, own, il.Create(OpCodes.Ldc_I4_0), il.Create(OpCodes.Ldc_I4_0));
+        return il =>
+        {
+            il.Emit(OpCodes.Ldarga, il.Body.Method.Parameters[0]);
+            il.Emit(OpCodes.Ldarg_1);
+            if (own == null)
+                il.Emit(OpCodes.Box, t);
+            il.Emit(OpCodes.Constrained, t);
+            il.Emit(OpCodes.Callvirt, own ?? module.Core("System.Object").Methods.First(m => m is { Name: "Equals", IsStatic: false }));
+            il.Emit(OpCodes.Ret);
+        };
+    }
+
+    private Action<ILProcessor>? Compare(TypeReference t)
+    {
+        MethodDefinition? own = Own(t, "System.IComparable`1");
+        if (own == null)
+            return null;
+        if (!Types.IsValue(t))
+            return il => References(il, own, il.Create(OpCodes.Ldc_I4_1), il.Create(OpCodes.Ldc_I4_M1));
+        return il =>
+        {
+            il.Emit(OpCodes.Ldarga, il.Body.Method.Parameters[0]);
+            il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Constrained, t);
+            il.Emit(OpCodes.Callvirt, own);
+            il.Emit(OpCodes.Ret);
+        };
+    }
+
+    /* Null equals null and comes before everything else. */
+    private static void References(ILProcessor il, MethodDefinition own, Instruction otherIsNull, Instruction thisIsNull)
+    {
+        Instruction first = il.Create(OpCodes.Ldarg_1), call = il.Create(OpCodes.Ldarg_0), equal = own.Name == "Equals" ? il.Create(OpCodes.Ldc_I4_1) : il.Create(OpCodes.Ldc_I4_0);
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Brtrue, first);
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Brfalse, equal);
+        il.Append(thisIsNull);
+        il.Emit(OpCodes.Ret);
+        il.Append(equal);
+        il.Emit(OpCodes.Ret);
+        il.Append(first);
+        il.Emit(OpCodes.Brtrue, call);
+        il.Append(otherIsNull);
+        il.Emit(OpCodes.Ret);
+        il.Append(call);
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Callvirt, own);
+        il.Emit(OpCodes.Ret);
+    }
+
+    private static Action<ILProcessor> New(TypeReference t)
+    {
+        MethodDefinition constructor = Types.Definition(t).Methods.FirstOrDefault(m => m is { IsConstructor: true, IsStatic: false, Parameters.Count: 0 })
+            ?? throw new CilException(Codes.Unresolved, $"{t.FullName} has no constructor without parameters");
+        return il =>
+        {
+            il.Emit(OpCodes.Newobj, constructor);
+            il.Emit(OpCodes.Ret);
+        };
+    }
+
+    /* ---- Interfaces with other arguments ---------------------------------------------- */
+
+    private readonly Dictionary<(TypeDefinition, MethodDefinition), MethodDefinition> bridges = [];
+
+    /// <summary>The method of `d` for `wanted`, when `d` has the interface with other arguments, and so `actual`, as `in` and `out` allow.
+    /// Strings and arrays go into boxes on the way.</summary>
+    public MethodDefinition Bridge(TypeDefinition d, MethodDefinition actual, MethodDefinition wanted)
+    {
+        MethodDefinition target = Types.InterfaceMethod(d, actual);
+        bool Changes(TypeReference from, TypeReference to) => Types.IsBare(from.Strip()) && Types.HoldsAny(to);
+        if (!Changes(actual.ReturnType, wanted.ReturnType) && !wanted.Parameters.Where((p, i) => Changes(p.ParameterType, actual.Parameters[i].ParameterType)).Any())
+            return target;
+        if (bridges.TryGetValue((d, wanted), out MethodDefinition? known))
+            return known;
+        var m = new MethodDefinition($"{wanted.DeclaringType.FullName}.{wanted.Name}", MethodAttributes.Private | MethodAttributes.HideBySig, wanted.ReturnType) { HasThis = true };
+        foreach (ParameterDefinition p in wanted.Parameters)
+            m.Parameters.Add(new ParameterDefinition(p.ParameterType));
+        made.Add(m);
+        d.Methods.Add(m);
+        ILProcessor il = m.Body.GetILProcessor();
+        il.Emit(OpCodes.Ldarg_0);
+        foreach (ParameterDefinition p in m.Parameters)
+            il.Emit(OpCodes.Ldarg, p);
+        il.Emit(OpCodes.Call, target);
+        il.Emit(OpCodes.Ret);
+        return bridges[(d, wanted)] = m;
+    }
+
+    /* ---- Enums and structs -------------------------------------------------------------- */
+
     public void Complete(TypeDefinition d)
     {
         if (!d.IsValueType || !done.Add(d) || d.HasGenericParameters)
@@ -49,7 +190,7 @@ public sealed class Synthesizer(ModuleCompiler module)
         return m.Body.GetILProcessor();
     }
 
-    private static bool IsInteger(TypeReference t) => t.Strip() is not TypeSpecification && Types.Definition(t).IsValueType && !t.Is(Types.MemPtr)
+    private static bool IsInteger(TypeReference t) => Types.IsValue(t) && !t.Is(Types.MemPtr)
         && Types.Primitive(t) is { } p && p.IsInteger();
 
     /* Addresses, which nothing but == can compare */
@@ -57,7 +198,7 @@ public sealed class Synthesizer(ModuleCompiler module)
 
     /// <summary>Whether a field needs a box to become an object.</summary>
     private static bool IsStruct(TypeReference t) =>
-        t.Strip() is not TypeSpecification && Types.Definition(t.Strip()).IsValueType && !IsInteger(t) && !IsPointer(t);
+        Types.IsValue(t) && !IsInteger(t) && !IsPointer(t);
 
     private void StructEquals(TypeDefinition d)
     {

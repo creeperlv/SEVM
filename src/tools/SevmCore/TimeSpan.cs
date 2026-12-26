@@ -2,7 +2,7 @@ using sevmciltcore;
 
 namespace System
 {
-    public struct TimeSpan : IComparable
+    public struct TimeSpan : IComparable, IComparable<TimeSpan>, IEquatable<TimeSpan>
     {
         public const long TicksPerMillisecond = 10000;
         public const long TicksPerSecond = 10000000;

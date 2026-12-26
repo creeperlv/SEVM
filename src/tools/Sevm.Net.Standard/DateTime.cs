@@ -8,7 +8,7 @@ namespace System
     public enum DayOfWeek { Sunday = 0, Monday = 1, Tuesday = 2, Wednesday = 3, Thursday = 4, Friday = 5, Saturday = 6 }
 
     /// <summary>A date of the Gregorian calendar with a time in units of 100 ns. Text uses the invariant culture.</summary>
-    public struct DateTime : IComparable
+    public struct DateTime : IComparable, IComparable<DateTime>, IEquatable<DateTime>
     {
         private const long MaxTicks = 3155378975999999999;
         private const long UnixTicks = 621355968000000000;

@@ -222,6 +222,7 @@ public sealed partial class MethodCompiler
             case CecilCode.Newobj: New(MethodScanner.Method((MethodReference)i.Operand)); break;
 
             /* Types */
+            case CecilCode.Box when IsNullCheck(i): PushConstant(Kind.I8, DType.Int64, 1); break;
             case CecilCode.Box: Box((TypeReference)i.Operand); break;
             case CecilCode.Unbox: Unbox((TypeReference)i.Operand, false); break;
             case CecilCode.Unbox_Any: Unbox((TypeReference)i.Operand, true); break;

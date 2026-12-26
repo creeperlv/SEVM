@@ -11,7 +11,7 @@ namespace Sevm.Cil;
 /// `v >> 48 == tag`. Works on the instructions of .NET, before the translation. Debug builds stay as they are.
 /// Only methods without calls disappear, so that stack traces show everything that calls something.
 /// </summary>
-public sealed class Inliner
+public sealed class Inliner(ModuleCompiler module)
 {
     private const int MaxInstructions = 20, MaxGrowth = 1500, Passes = 3;
 
@@ -76,7 +76,7 @@ public sealed class Inliner
                 types.Insert(0, callee.DeclaringType);
             /* If the method begins by putting its arguments on the stack, they are there already. */
             int uses = template.Count(t => Argument(t, callee) >= 0);
-            if (uses == types.Count && types.All(t => t.IsValueType && Types.Primitive(t) is { } p && p.Size() >= 4)
+            if (uses == types.Count && types.All(t => Types.IsValue(t) && Types.Primitive(t) is { } p && p.Size() >= 4)
                 && Enumerable.Range(0, types.Count).All(k => Argument(template[k], callee) == k))
                 from = types.Count;
             else
@@ -181,7 +181,8 @@ public sealed class Inliner
 
     private bool CanInline(MethodDefinition m)
     {
-        if (!m.HasCode() || !IsOptimized(m) || m.HasGenericParameters || m.DeclaringType.HasGenericParameters || m.IsConstructor || m.HasCustomAttributes
+        module.Prepare(m);
+        if (!m.HasCode() || !IsOptimized(m) || m.IsConstructor || m.HasCustomAttributes
             || (m.HasThis && m.DeclaringType.IsValueType) || m.Body.HasExceptionHandlers || m.Body.HasVariables || m.Body.Instructions.Count > MaxInstructions
             || !IsPlain(m.ReturnType, true) || m.Parameters.Any(p => !IsPlain(p.ParameterType, false)))
             return false;
