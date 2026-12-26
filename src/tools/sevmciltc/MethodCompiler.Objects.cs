@@ -8,8 +8,9 @@ namespace Sevm.Cil;
 /// <summary>Objects of any type: boxes, type tests, casts and calls of interfaces.</summary>
 public sealed partial class MethodCompiler
 {
-    /* Places where strings or arrays meet other objects on the stack, so they must be in boxes already. */
-    private readonly HashSet<(Mono.Cecil.Cil.Instruction, int)> joins = [];
+    /* Places where strings or arrays meet other objects on the stack, so they must be in boxes already. The same for
+     * delegates of different types. What they must be. */
+    private readonly Dictionary<(Mono.Cecil.Cil.Instruction, int), TypeReference> joins = [];
 
     /// <summary>Allocates an object in r0. With the collector, S1 changes.</summary>
     private void Allocate(TypeReference type, IReadOnlyCollection<int> references, int size, bool keepsR1)
@@ -43,9 +44,9 @@ public sealed partial class MethodCompiler
     /* ---- Boxes -------------------------------------------------------------- */
 
     /// <summary>Strings and arrays do not tell their type, so they need a box where an object of any type is wanted.</summary>
-    private static bool NeedsBox(Val v, TypeReference target) => v.Kind == Kind.Ref && Types.IsBare(v.Type) && Types.HoldsAny(target);
+    private static bool NeedsBox(Val v, TypeReference target) => v.Kind == Kind.Ref && Types.Changes(v.Type, target);
 
-    private Val BoxFor(Val v, TypeReference target) => NeedsBox(v, target) ? BoxReference(v) : v;
+    private Val BoxFor(Val v, TypeReference target) => !NeedsBox(v, target) ? v : Types.IsBare(v.Type) ? BoxReference(v) : WrapDelegate(v, target);
 
     /// <summary>Puts a string or array into a box, in the home register of the value. Null stays null.</summary>
     private Val BoxReference(Val v)
@@ -232,10 +233,18 @@ public sealed partial class MethodCompiler
             return module.Core("System.Array");
         if (bareA || bareB)
         {
-            joins.Add((target, index));
             restart = true;
-            return module.Core("System.Object");
+            return joins[(target, index)] = module.Core("System.Object");
         }
+        bool wrapA = b != null && Types.NeedsWrapper(a, b);
+        if (wrapA || (a != null && Types.NeedsWrapper(b, a)))
+        {
+            restart = true;
+            return joins[(target, index)] = wrapA ? b! : a!;
+        }
+        if (Types.IsObject(a) && Types.IsObject(b) && Generics.IsSameSource(Types.Definition(a!), Types.Definition(b!)) && Types.IsDelegate(Types.Definition(a!))
+            && !Types.IsAssignable(a!, b!) && !Types.IsAssignable(b!, a!))
+            throw new CilException(Codes.Delegates, $"{a!.FullName} and {b!.FullName} meet here; convert them to the type that both should have first");
         return Types.IsObject(a) && Types.IsObject(b) ? module.Core("System.Object") : null;
     }
 

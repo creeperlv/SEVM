@@ -455,8 +455,8 @@ public sealed partial class MethodCompiler
     private void Record(Mono.Cecil.Cil.Instruction target)
     {
         for (int i = 0; i < stack.Count; i++)
-            if (joins.Contains((target, i)) && Types.IsBare(stack[i].Type))
-                stack[i] = BoxReference(stack[i]);
+            if (joins.TryGetValue((target, i), out TypeReference? wanted))
+                stack[i] = BoxFor(stack[i], wanted);
         if (!states.TryGetValue(target, out var known))
         {
             states[target] = stack.Select(v => new Val

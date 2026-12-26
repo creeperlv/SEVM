@@ -80,10 +80,6 @@ namespace System
         public static T CreateInstance<T>() => default(T);
     }
 
-    public delegate void Action();
-    public delegate TResult Func<out TResult>();
-    public abstract class Delegate { }
-    public abstract class MulticastDelegate : Delegate { }
 
     public struct RuntimeTypeHandle { }
     public struct RuntimeFieldHandle { }
@@ -149,6 +145,19 @@ namespace System.Runtime.CompilerServices
             return (int)(address >> 32) * 31 + (int)address;
         }
     }
+
+    /// <summary>Marks extension methods, for the C# compiler.</summary>
+    [AttributeUsage(AttributeTargets.Assembly | AttributeTargets.Class | AttributeTargets.Method)]
+    public sealed class ExtensionAttribute : System.Attribute { }
+
+    [AttributeUsage(AttributeTargets.Parameter, Inherited = false)]
+    public sealed class CallerMemberNameAttribute : System.Attribute { }
+
+    [AttributeUsage(AttributeTargets.Parameter, Inherited = false)]
+    public sealed class CallerFilePathAttribute : System.Attribute { }
+
+    [AttributeUsage(AttributeTargets.Parameter, Inherited = false)]
+    public sealed class CallerLineNumberAttribute : System.Attribute { }
 
     /// <summary>Names of the parts of a tuple, for the C# compiler.</summary>
     [AttributeUsage(AttributeTargets.All, Inherited = false)]

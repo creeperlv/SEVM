@@ -46,9 +46,8 @@ public static class MethodScanner
     {
         switch (i.OpCode.Code)
         {
-            case CecilCode.Ldvirtftn:
-            case CecilCode.Ldftn when !Method((MethodReference)i.Operand).IsStatic || IsDelegateNext(i):
-                throw new CilException(Codes.Delegates, "delegates and lambdas are not supported; use virtual methods or pointers to static methods");
+            case CecilCode.Ldvirtftn or CecilCode.Ldftn when !IsDelegateNext(i) && !Method((MethodReference)i.Operand).IsStatic:
+                throw new CilException(Codes.Delegates, "only static methods have an address; use a delegate");
             case CecilCode.Calli:
                 var site = (CallSite)i.Operand;
                 if (site.CallingConvention != MethodCallingConvention.Default || site.HasThis)
@@ -84,8 +83,8 @@ public static class MethodScanner
                 break;
             case MethodReference r:
                 MethodDefinition d = Method(r);
-                if (i.OpCode.Code == CecilCode.Newobj && Types.IsDelegate(d.DeclaringType))
-                    throw new CilException(Codes.Delegates, "delegates and lambdas are not supported; use virtual methods or pointers to static methods");
+                if (i.OpCode.Code == CecilCode.Newobj && Types.IsDelegate(d.DeclaringType) && i.Previous?.OpCode.Code is not (CecilCode.Ldftn or CecilCode.Ldvirtftn))
+                    throw new CilException(Codes.Delegates, "a delegate cannot be made from a number");
                 if (d.Name == "GetType" && d.DeclaringType.FullName == "System.Object")
                     throw new CilException(Codes.Reflection, "GetType is not supported");
                 if (i.OpCode.Code == CecilCode.Newobj && !d.DeclaringType.IsValueType)
@@ -99,7 +98,8 @@ public static class MethodScanner
         }
     }
 
-    private static bool IsDelegateNext(Instruction i) =>
+    /// <summary>Whether the address of a function is only for a new delegate.</summary>
+    public static bool IsDelegateNext(Instruction i) =>
         i.Next is { OpCode.Code: CecilCode.Newobj, Operand: MethodReference r } && Types.IsDelegate(Method(r).DeclaringType);
 
     private static void CheckFinalizer(TypeDefinition t)

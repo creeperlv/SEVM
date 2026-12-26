@@ -136,8 +136,7 @@ public sealed class Synthesizer(ModuleCompiler module)
     public MethodDefinition Bridge(TypeDefinition d, MethodDefinition actual, MethodDefinition wanted)
     {
         MethodDefinition target = Types.InterfaceMethod(d, actual);
-        bool Changes(TypeReference from, TypeReference to) => Types.IsBare(from.Strip()) && Types.HoldsAny(to);
-        if (!Changes(actual.ReturnType, wanted.ReturnType) && !wanted.Parameters.Where((p, i) => Changes(p.ParameterType, actual.Parameters[i].ParameterType)).Any())
+        if (!Changes(actual, wanted))
             return target;
         if (bridges.TryGetValue((d, wanted), out MethodDefinition? known))
             return known;
@@ -155,10 +154,124 @@ public sealed class Synthesizer(ModuleCompiler module)
         return bridges[(d, wanted)] = m;
     }
 
+    /// <summary>Whether something that calls `wanted` can call `actual` only through another method.</summary>
+    private static bool Changes(MethodDefinition actual, MethodDefinition wanted, int skip = 0) => Types.Changes(actual.ReturnType, wanted.ReturnType)
+        || wanted.Parameters.Where((p, i) => Types.Changes(p.ParameterType, actual.Parameters[i + skip].ParameterType)).Any();
+
+    /* ---- Delegates ------------------------------------------------------------------------ */
+
+    private readonly Dictionary<string, MethodDefinition> delegateFunctions = [];
+
+    /// <summary>The function for a new delegate: `m` itself if it takes the target and the arguments in the right form, or one that calls it.</summary>
+    public MethodDefinition DelegateFunction(TypeDefinition d, MethodDefinition m, bool isVirtual)
+    {
+        MethodDefinition invoke = Types.Invoke(d);
+        TypeDefinition owner = m.DeclaringType;
+        isVirtual &= Types.HasSlot(m) && !(m.IsFinal || (owner.IsSealed && !owner.IsInterface));
+        if (isVirtual && !Generics.IsMethodInstance(m))
+            m = Types.Root(m);
+        /* An extension method, whose first argument is the target */
+        int skip = m.IsStatic && m.Parameters.Count == invoke.Parameters.Count + 1 ? 1 : 0;
+        bool plain = m.HasCode() && !Changes(m, invoke, skip);
+        if (plain && !m.IsStatic && !isVirtual && !owner.IsValueType && !Types.IsBare(owner) && !m.CustomAttributes.Any(a => a.AttributeType.Namespace == "sevmciltcore"))
+            return m;
+        if (plain && skip == 1 && Types.Primitive(m.ReturnType) != null && !Types.IsBare(m.Parameters[0].ParameterType.Strip()))
+            return m;
+
+        var f = new MethodDefinition($"$delegate_{Names.Method(m)}{(isVirtual ? "$virtual" : "")}", MethodAttributes.Private | MethodAttributes.HideBySig, invoke.ReturnType)
+        {
+            HasThis = true, DeclaringType = module.Core("System.Object")
+        };
+        foreach (ParameterDefinition p in invoke.Parameters)
+            f.Parameters.Add(new ParameterDefinition(p.ParameterType));
+        if (delegateFunctions.TryGetValue(f.FullName, out MethodDefinition? known))
+            return known;
+        made.Add(f);
+        ILProcessor il = f.Body.GetILProcessor();
+        if (!m.IsStatic || skip == 1)
+        {
+            TypeReference type = m.IsStatic ? m.Parameters[0].ParameterType.Strip() : owner;
+            il.Emit(OpCodes.Ldarg_0);
+            if (Types.IsBare(type))
+                il.Emit(OpCodes.Castclass, type);
+            else if (!m.IsStatic && owner.IsValueType)
+                il.Emit(OpCodes.Unbox, owner);
+        }
+        foreach (ParameterDefinition p in f.Parameters)
+            il.Emit(OpCodes.Ldarg, p);
+        il.Emit(isVirtual ? OpCodes.Callvirt : OpCodes.Call, m);
+        il.Emit(OpCodes.Ret);
+        return delegateFunctions[f.FullName] = f;
+    }
+
+    /* What a delegate for several methods needs, see System.Delegate */
+    private void DelegateList(TypeDefinition d)
+    {
+        MethodDefinition invoke = Types.Invoke(d);
+        TypeDefinition core = module.Core("System.Delegate"), number = module.Core("System.Int32");
+        FieldDefinition parts = core.Fields.First(f => f.Name == "list");
+
+        var all = new MethodDefinition("$list", MethodAttributes.Private | MethodAttributes.HideBySig, invoke.ReturnType) { HasThis = true };
+        foreach (ParameterDefinition p in invoke.Parameters)
+            all.Parameters.Add(new ParameterDefinition(p.ParameterType));
+        made.Add(all);
+        d.Methods.Add(all);
+        ILProcessor il = all.Body.GetILProcessor();
+        var i = new VariableDefinition(number);
+        all.Body.Variables.Add(i);
+        VariableDefinition? result = invoke.ReturnType.IsVoid() ? null : new VariableDefinition(invoke.ReturnType);
+        if (result != null)
+            all.Body.Variables.Add(result);
+        all.Body.InitLocals = true;
+        Instruction next = il.Create(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldc_I4_0);
+        il.Emit(OpCodes.Stloc, i);
+        il.Append(next);
+        il.Emit(OpCodes.Ldfld, parts);
+        il.Emit(OpCodes.Ldloc, i);
+        il.Emit(OpCodes.Ldelem_Ref);
+        foreach (ParameterDefinition p in all.Parameters)
+            il.Emit(OpCodes.Ldarg, p);
+        il.Emit(OpCodes.Callvirt, invoke);
+        if (result != null)
+            il.Emit(OpCodes.Stloc, result);
+        il.Emit(OpCodes.Ldloc, i);
+        il.Emit(OpCodes.Ldc_I4_1);
+        il.Emit(OpCodes.Add);
+        il.Emit(OpCodes.Dup);
+        il.Emit(OpCodes.Stloc, i);
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldfld, parts);
+        il.Emit(OpCodes.Ldlen);
+        il.Emit(OpCodes.Conv_I4);
+        il.Emit(OpCodes.Blt, next);
+        if (result != null)
+            il.Emit(OpCodes.Ldloc, result);
+        il.Emit(OpCodes.Ret);
+
+        var make = new MethodDefinition("MakeList", MethodAttributes.Assembly | MethodAttributes.Virtual | MethodAttributes.HideBySig, core);
+        make.Parameters.Add(new ParameterDefinition(parts.FieldType));
+        made.Add(make);
+        d.Methods.Add(make);
+        il = make.Body.GetILProcessor();
+        il.Emit(OpCodes.Ldarg_0); /* the target, until the next instructions change it */
+        il.Emit(OpCodes.Ldftn, all);
+        il.Emit(OpCodes.Newobj, d.Methods.First(m => m.IsConstructor && !m.IsStatic));
+        il.Emit(OpCodes.Dup);
+        il.Emit(OpCodes.Dup);
+        il.Emit(OpCodes.Stfld, core.Fields.First(f => f.Name == "target"));
+        il.Emit(OpCodes.Dup);
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Stfld, parts);
+        il.Emit(OpCodes.Ret);
+    }
+
     /* ---- Enums and structs -------------------------------------------------------------- */
 
     public void Complete(TypeDefinition d)
     {
+        if (Types.IsDelegate(d) && !d.HasGenericParameters && done.Add(d))
+            DelegateList(d);
         if (!d.IsValueType || !done.Add(d) || d.HasGenericParameters)
             return;
         if (d.IsEnum)

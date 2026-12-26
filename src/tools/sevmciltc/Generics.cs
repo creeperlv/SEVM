@@ -334,6 +334,9 @@ public static class Generics
         return true;
     }
 
+    /// <summary>Whether two types are copies of the same generic type.</summary>
+    public static bool IsSameSource(TypeDefinition a, TypeDefinition b) => types.TryGetValue(a, out var x) && types.TryGetValue(b, out var y) && x.Open == y.Open;
+
     /// <summary>The method at the same place in another copy of the same interface.</summary>
     public static MethodDefinition Same(MethodDefinition m, TypeDefinition other) => other.Methods[m.DeclaringType.Methods.IndexOf(m)];
 }

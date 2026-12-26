@@ -108,6 +108,7 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 - Structs, enums, `ref`, `out` and `in`
 - Arrays, arrays of arrays, `foreach`, also over an `IEnumerable` of your own, `switch`, pattern matching on values
 - Generic classes, structs, interfaces and methods, with constraints, `in` and `out`. `int?` and tuples
+- Delegates, lambdas with closures, and events
 - `try`, `catch`, `when`, `finally`, `throw`, `using`, and exception classes of your own
 - Strings, `Math`, `BitConverter`, and `Parse`, `TryParse` and `ToString` of integers
 - With `Sevm.Net.Standard`: `Console`, `Environment`, files, directories, streams and dates, see the [list](BCL.md#guest-library)
@@ -120,7 +121,7 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 | :--- | :--- |
 | `List<T>`, `Dictionary<K, V>` and the other collections | Arrays and classes of your own |
 | Virtual methods and interface methods with type parameters of their own, `T Get<T>()` | Type parameters of the class or interface |
-| Delegates, lambdas, events, LINQ | Abstract classes with virtual methods, or pointers to static methods (`delegate*<int, int>`) |
+| LINQ | Loops |
 | An array as an `IEnumerable`, `yield` | `foreach` over the array itself, an `IEnumerator` of your own |
 | Casts from one array type to another, `string[]` as `object[]` | Copy the elements |
 | `checked`, multi-dimensional arrays, `stackalloc`, `volatile`, reflection, `async` | – |

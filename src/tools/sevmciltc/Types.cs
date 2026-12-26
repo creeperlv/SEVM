@@ -137,8 +137,6 @@ public static class Types
         TypeDefinition d = Definition(t);
         if (d.HasGenericParameters)
             throw new CilException(Codes.Generics, $"{t.FullName} is used without arguments for its type parameters");
-        if (IsDelegate(d))
-            throw new CilException(Codes.Delegates, $"the delegate {t.FullName} is not supported; use a virtual method");
         if (d.IsEnum)
             return Primitive(d.Fields.First(f => !f.IsStatic).FieldType);
         return d.IsValueType ? null : DType.MemPtr;
@@ -151,7 +149,25 @@ public static class Types
             Struct(t);
     }
 
-    public static bool IsDelegate(TypeDefinition d) => d.BaseType?.FullName is "System.MulticastDelegate" or "System.Delegate";
+    public static bool IsDelegate(TypeDefinition d) => d.BaseType?.FullName == "System.MulticastDelegate";
+
+    /// <summary>The method of a delegate type that has its signature. It has no code.</summary>
+    public static MethodDefinition Invoke(TypeDefinition d) => d.Methods.First(m => m.Name == "Invoke");
+
+    /// <summary>Whether a value changes its form when `in` or `out` makes it a more general type.</summary>
+    public static bool Changes(TypeReference? from, TypeReference to) => from != null && ((IsBare(from.Strip()) && HoldsAny(to)) || NeedsWrapper(from, to));
+
+    /// <summary>Whether a delegate can be used as one of another type only through a third one, which changes the arguments or the result.</summary>
+    public static bool NeedsWrapper(TypeReference? from, TypeReference to)
+    {
+        from = from?.Strip();
+        to = to.Strip();
+        if (from == null || from.FullName == to.FullName || !IsObject(from) || !IsObject(to) || Definition(from) is var a && Definition(to) is var b
+                && (!IsDelegate(a) || !IsDelegate(b) || !Generics.IsVariant(a, b)))
+            return false;
+        MethodDefinition x = Invoke(Definition(from)), y = Invoke(Definition(to));
+        return Changes(x.ReturnType, y.ReturnType) || x.Parameters.Where((p, i) => Changes(y.Parameters[i].ParameterType, p.ParameterType)).Any();
+    }
 
     public static StructLayout Struct(TypeReference type)
     {
@@ -251,7 +267,7 @@ public static class Types
         f.DeclaringType.IsValueType ? Struct(f.DeclaringType).Offsets[f.Name] : Class(f.DeclaringType).Offsets[f.Name];
 
     /// <summary>Methods that implement an interface only, and cannot be overridden, need no slot.</summary>
-    public static bool HasSlot(MethodDefinition m) => m.IsVirtual && !(m.IsNewSlot && m.IsFinal);
+    public static bool HasSlot(MethodDefinition m) => m.IsVirtual && !(m.IsNewSlot && m.IsFinal) && !m.IsRuntime;
 
     public static bool SameSignature(MethodReference a, MethodReference b)
     {
@@ -331,7 +347,7 @@ public static class Types
         if (from is FunctionPointerType || to is ArrayType or FunctionPointerType)
             return false;
         TypeDefinition f = Definition(from), t = Definition(to);
-        return DerivesFrom(f, t) || (t.IsInterface && (Interfaces(f).Contains(t) || Interfaces(f).Append(f).Any(i => Generics.IsVariant(i, t))));
+        return DerivesFrom(f, t) || (IsDelegate(t) && Generics.IsVariant(f, t)) || (t.IsInterface && (Interfaces(f).Contains(t) || Interfaces(f).Append(f).Any(i => Generics.IsVariant(i, t))));
     }
 
     /// <summary>Object and interfaces, which may refer to boxes.</summary>

@@ -23,12 +23,13 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 * **Function pointers:** `delegate*<int, long>` to static methods, called with `CALL_PTR`. A cast to `ulong` and back stores them in memory; code of other modules is called the same way.
 * **Exceptions:** `try`, `catch`, `when`, `finally`, `throw`, and so `using` and `foreach` over an `IEnumerable` (section 5.5).
 * **Generics:** types, methods, constraints, `in` and `out`, `T?`, and tuples (section 5.6).
+* **Delegates:** lambdas, closures, method groups, events, several methods in one delegate, `in` and `out` (section 5.7).
 * **Interop Attributes:** `[SevmEntry]`, `[SevmExport]`, `[SevmImport]`, `[SevmSyscall(nsId, fnId)]`, `[SevmReadOnly]`.
 
 ### Rejected Features (Compile-Time Errors)
 * Unresolved `System.*` BCL calls outside the limited BCL in `SevmCore` and `Sevm.Net.Standard`.
 * Runtime reflection (`typeof`, `GetType()`), `dynamic`, `async`/`await` state machines requiring `Task` BCL types, and multi-dimensional arrays (`T[,]`).
-* Virtual methods with type parameters of their own, delegates and lambdas, `checked` arithmetic, finalizers, `stackalloc`, unmanaged function pointers.
+* Virtual methods with type parameters of their own, `checked` arithmetic, finalizers, `stackalloc`, unmanaged function pointers.
 
 ### Semantics
 * **Static constructors:** All reachable ones run once, dependencies first, from a generated `$module_init`. The generated `$entry` calls it before `Main`. Exported methods call it first, and it returns at once if it has run. This check is not atomic: a host that uses several threads makes its first call alone.
@@ -51,7 +52,7 @@ All errors in reachable code are reported, as `File.cs(line): error SCILnnn: mes
 | `SCIL001` | Input file, entry point, an assembly that does not use `SevmCore`, or a feature that needs a reference to `Sevm.Net.Standard` |
 | `SCIL002`, `SCIL003` | No longer used |
 | `SCIL004` | Generics that cannot be translated, see section 5.6 |
-| `SCIL005` | Delegates, lambdas, function pointers with a native calling convention |
+| `SCIL005` | Function pointers with a native calling convention, the address of a method that is not static, delegates that are not made from a method |
 | `SCIL006` | No longer used |
 | `SCIL007` | `is`, `as` and casts from one array type to another |
 | `SCIL008` | `checked` arithmetic |
@@ -215,6 +216,21 @@ Every set of arguments gets its own copy of a generic type or method (decision D
 * Exported methods with type parameters, or in generic types. A host could not name the copy that it wants.
 * Virtual methods and interface methods with type parameters *of their own*. Those of their type are fine.
 * A type or method that needs a copy of itself with a larger argument each time, such as `F<T>` calling `F<List<T>>`. The limit is 12 levels.
+
+### 5.7 Delegates
+A delegate is an object with three fields of `System.Delegate`: `target`, `method`, and `list`, which only a delegate for several methods has. A call is `CALL_PTR` to `method` with `target` as the first argument, as in an instance method. It costs two loads more than a call through a pointer, and ends with a `NullReferenceException` for `null`.
+
+| What the delegate is made of | `method` |
+| :--- | :--- |
+| Lambdas, and methods of classes that are not virtual | The method itself |
+| Static methods, methods of structs and strings, virtual and interface methods, `extern` methods | `System.Object::$delegate_…`, a function that brings the arguments into the right form and calls the method |
+| Extension methods with a target | The method itself, unless its result is a struct or the target a string or array |
+| Several methods, `a + b` | `$list` of the delegate type, which calls all of them. `target` is the delegate itself |
+
+* **`in` and `out`:** a `Func<Cat>` is a `Func<Animal>` without any work. Where a string or array becomes an `object`, a new delegate around the old one makes the boxes. Casts from `object` compare the exact type, so `(Func<object>)(object)text` throws an `InvalidCastException` for a `Func<string>`, unlike in .NET.
+* **Events** are the code of the C# compiler, which uses `Delegate.Combine` and `Remove`.
+* **Memory:** without `--gc`, delegates and closures stay in memory like all objects. The C# compiler makes only one object for a lambda without a closure.
+* **There is no** `Method`, `DynamicInvoke` or `BeginInvoke`.
 
 ---
 

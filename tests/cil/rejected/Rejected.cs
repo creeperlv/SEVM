@@ -14,7 +14,6 @@ public class WithFinalizer { protected virtual void Finalize() { } }
 public struct Plain { public int A; }
 public struct Four { public int A, B, C, D; }
 [StructLayout(LayoutKind.Explicit)] public struct Union { [FieldOffset(0)] public int A; [FieldOffset(0)] public float B; }
-public delegate int Function(int v);
 
 public static class Rejected
 {
@@ -32,16 +31,6 @@ public static class Rejected
     [SevmExport] public static void GenericVirtual() { x = new Converter().Same(5); } //! SCIL004
     [SevmExport] public static void GenericWithoutEnd() { x = Nest<int>(5); }
     private static int Nest<T>(int n) => n == 0 ? 0 : Nest<Box<T>>(n - 1); //! SCIL004
-
-    [SevmExport]
-    public static int Lambda()
-    {
-        int n = x;
-        Use(v => v + n); //! SCIL005
-        return 0;
-    }
-
-    private static int Use(Function f) => 0; //! SCIL005
 
     [SevmExport] public static bool Is(Thing[] t) => t is Other[]; //! SCIL007
     [SevmExport] public static Other[] Cast(Thing[] t) => (Other[])t; //! SCIL007

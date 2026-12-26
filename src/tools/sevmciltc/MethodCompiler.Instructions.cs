@@ -218,8 +218,10 @@ public sealed partial class MethodCompiler
             case CecilCode.Call: Call(MethodScanner.Method((MethodReference)i.Operand), false); break;
             case CecilCode.Callvirt: Call(MethodScanner.Method((MethodReference)i.Operand), true); break;
             case CecilCode.Calli: CallPointer((CallSite)i.Operand); break;
+            case CecilCode.Ldvirtftn: Pop(); break; /* NewDelegate looks at the instruction before it */
+            case CecilCode.Ldftn when MethodScanner.IsDelegateNext(i): break;
             case CecilCode.Ldftn: LoadFunction(MethodScanner.Method((MethodReference)i.Operand)); break;
-            case CecilCode.Newobj: New(MethodScanner.Method((MethodReference)i.Operand)); break;
+            case CecilCode.Newobj: New(MethodScanner.Method((MethodReference)i.Operand), i.Previous); break;
 
             /* Types */
             case CecilCode.Box when IsNullCheck(i): PushConstant(Kind.I8, DType.Int64, 1); break;
@@ -381,7 +383,7 @@ public sealed partial class MethodCompiler
         var target = (Mono.Cecil.Cil.Instruction)i.Operand;
         Val b = Pop(), a = Pop();
         Flush();
-        if (joins.Any(j => j.Item1 == target))
+        if (joins.Keys.Any(j => j.Item1 == target))
         {
             /* Record puts values into boxes. These may be copies of them. */
             GoHome(b);

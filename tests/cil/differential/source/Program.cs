@@ -18,6 +18,7 @@ public static class Program
         Finally.Run();
         Failures.Run();
         GenericTests.Generic.Run();
+        DelegateTests.Delegates.Run();
         Library.Run(args);
         return 42;
     }

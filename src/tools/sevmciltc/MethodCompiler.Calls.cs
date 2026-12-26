@@ -7,7 +7,7 @@ namespace Sevm.Cil;
 public sealed partial class MethodCompiler
 {
     /// <summary>What goes into a call register: a value, the address of frame memory, or nothing yet.</summary>
-    private readonly record struct Operand(Val? Value, TypeReference? Type, int FrameOffset)
+    private readonly record struct Operand(Val? Value, TypeReference? Type, int FrameOffset, int Field = -1)
     {
         public static readonly Operand Later = new(null, null, -1);
         public static Operand Address(int frameOffset) => new(null, null, frameOffset);
@@ -69,6 +69,11 @@ public sealed partial class MethodCompiler
             return scratch;
         }
         int from;
+        if (o.Field >= 0)
+        {
+            code.Emit(Ins.Load(DType.MemPtr, (byte)Use(v), (byte)(target < 0 ? scratch : target), checked((short)o.Field)));
+            return target < 0 ? scratch : target;
+        }
         if (v.Kind == Kind.Struct)
         {
             StructLayout s = StructOf(v, o.Type!);
@@ -126,6 +131,11 @@ public sealed partial class MethodCompiler
         if (m is { Name: "ToString", DeclaringType.FullName: "System.Single" or "System.Double" })
             throw new CilException(Codes.Unresolved, "formatting floating-point numbers is not available yet");
 
+        if (Types.IsDelegate(m.DeclaringType) && m.Name == "Invoke")
+        {
+            Invoke(m, self!, values);
+            return;
+        }
         if (m.Attribute("Reinterpret") != null)
         {
             Reinterpret(m, values);
@@ -390,9 +400,15 @@ public sealed partial class MethodCompiler
                 throw new CilException(Codes.Interop, $"{Names.Method(m)} cannot use the struct {t.FullName} by value");
     }
 
-    private void New(MethodDefinition constructor)
+    /* `function` is the instruction before, which says what a delegate calls. */
+    private void New(MethodDefinition constructor, Mono.Cecil.Cil.Instruction? function)
     {
         TypeDefinition type = constructor.DeclaringType;
+        if (Types.IsDelegate(type))
+        {
+            NewDelegate(type, function!);
+            return;
+        }
         List<Val> values = PopArguments(constructor);
         if (type.FullName == "System.String")
         {

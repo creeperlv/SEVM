@@ -1,6 +1,6 @@
 # SEVM Status
 
-**Last updated:** 2026-12-26 · **Current phase:** 6, .NET BCL · **Next task:** BCL-13
+**Last updated:** 2026-12-26 · **Current phase:** 6, .NET BCL · **Next task:** BCL-14
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
@@ -21,7 +21,7 @@ The VM core and the assembler tools work. The VM can run guest threads in turns,
 | 7 Garbage collector, first as a guest module | Done | 7 / 7 |
 | 9 Native collector, before Phase 8 | Done | 9 / 9 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Done | 14 / 14 |
-| 6 .NET BCL as a library for every host | In progress | 7 / 7, BCL-19, BCL-11 and BCL-12, then BCL-13 to BCL-18 |
+| 6 .NET BCL as a library for every host | In progress | 7 / 7, BCL-19, BCL-11, BCL-12 and BCL-13, then BCL-14 to BCL-18 |
 
 ## Tasks of the current phase
 
@@ -39,7 +39,8 @@ States: `todo`, `doing`, `blocked`, `done`.
 | BCL-19 | done | [Emulated threads](docs/DESIGN.md#emulated-threads): the VM runs its CPUs in turns on one thread of the host. In `sevmbcl`, `sevm-urt --emulate-threads` and both bindings |
 | BCL-11 | done | [Exceptions](docs/Tools/Exceptions.md): the instruction `EXC`, `try`, `catch`, `when`, `finally`, `throw`, `using`, `lock` and `foreach` over `IEnumerable` in C#, exceptions from `SevmCore` and `Sevm.Net.Standard`, and stack traces. `fault` blocks are translated, but untested until `yield` works (BCL-14) |
 | BCL-12 | done | Generic types and methods, one copy for each set of arguments, with `in` and `out`, `T?`, `ValueTuple` and `Tuple`. `SCIL004` stays for virtual methods with type parameters of their own |
-| BCL-13 to BCL-18 | todo | Language features and the rest of .NET, see the [plan](docs/IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs) |
+| BCL-13 | done | Delegates, lambdas, closures and events, `Func`, `Action`, `Predicate`, `EventHandler`. `in` and `out` also between strings and objects |
+| BCL-14 to BCL-18 | todo | Language features and the rest of .NET, see the [plan](docs/IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs) |
 | JS-01 | done | `sevmciltc`: function pointers, `[SevmTagged]`, `[SevmReinterpret]`, exports without a check for the initialisation |
 | JS-02 | done | `jsrt` in C#: values, strings, exact conversion of numbers to text and back |
 | JS-03 | done | Objects, functions, operators |
@@ -56,7 +57,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 ## Next steps
 
-BCL-13, delegates, lambdas and events. BCL-13 to BCL-18 bring the language features that collections, tasks and the rest of .NET need.
+BCL-14, collections, iterators and LINQ. BCL-14 to BCL-18 bring the language features that collections, tasks and the rest of .NET need.
 
 Not done since Phase 8 began: basic tests on Linux arm64 and macOS arm64.
 
