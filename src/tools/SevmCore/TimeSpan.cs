@@ -2,7 +2,7 @@ using sevmciltcore;
 
 namespace System
 {
-    public struct TimeSpan : IComparable, IComparable<TimeSpan>, IEquatable<TimeSpan>
+    public struct TimeSpan : IFormattable, IComparable, IComparable<TimeSpan>, IEquatable<TimeSpan>
     {
         public const long TicksPerMillisecond = 10000;
         public const long TicksPerSecond = 10000000;
@@ -128,6 +128,91 @@ namespace System
                 Digits(b, rest, 1000000);
             }
             return b.ToString();
+        }
+
+        public string ToString(string format, IFormatProvider provider) => ToString(format);
+
+        /// <summary>The formats c, t, T, g and G, or a text with d, h, m, s, f, F, quotes and backslashes.</summary>
+        public string ToString(string format)
+        {
+            if (String.IsNullOrEmpty(format) || format == "c" || format == "t" || format == "T")
+                return ToString();
+            Text.StringBuilder b = new Text.StringBuilder(32);
+            ulong rest = ticks < 0 ? 0 - (ulong)ticks : (ulong)ticks, days = rest / (ulong)TicksPerDay;
+            if (format.Length == 1)
+            {
+                if (format[0] != 'g' && format[0] != 'G')
+                    BadFormat();
+                if (ticks < 0)
+                    b.Append('-');
+                if (days != 0 || format[0] == 'G')
+                    b.Append(days).Append(':');
+                format = format[0] == 'g' ? "%h':'mm':'ss'.'FFFFFFF" : "hh':'mm':'ss'.'fffffff";
+            }
+            for (int i = 0, n; i < format.Length; i += n)
+            {
+                char c = format[i];
+                n = 1;
+                while (i + n < format.Length && format[i + n] == c)
+                    n++;
+                switch (c)
+                {
+                    case 'd': Padded(b, days, n, 8); break;
+                    case 'h': Padded(b, rest / (ulong)TicksPerHour % 24, n, 2); break;
+                    case 'm': Padded(b, rest / (ulong)TicksPerMinute % 60, n, 2); break;
+                    case 's': Padded(b, rest / (ulong)TicksPerSecond % 60, n, 2); break;
+                    case 'f':
+                    case 'F':
+                        if (n > 7)
+                            BadFormat();
+                        ulong fraction = rest % (ulong)TicksPerSecond;
+                        for (int k = n; k < 7; k++)
+                            fraction /= 10;
+                        int count = n;
+                        for (; c == 'F' && count > 0 && fraction % 10 == 0; count--)
+                            fraction /= 10;
+                        if (count > 0)
+                            Padded(b, fraction, count, 7);
+                        else if (b.Length > 0 && b[b.Length - 1] == '.')
+                            b.Length--;
+                        break;
+                    case '\'':
+                    case '"':
+                        n = 1;
+                        while (i + n < format.Length && format[i + n] != c)
+                            n++;
+                        if (i + n == format.Length)
+                            BadFormat();
+                        b.Append(format, i + 1, n - 1);
+                        n++;
+                        break;
+                    case '%':
+                        n = 1;
+                        if (i + 1 == format.Length || format[i + 1] == '%')
+                            BadFormat();
+                        break;
+                    case '\\':
+                        if (i + 1 == format.Length)
+                            BadFormat();
+                        b.Append(format, i + 1, 1);
+                        n = 2;
+                        break;
+                    default:
+                        BadFormat();
+                        break;
+                }
+            }
+            return b.ToString();
+        }
+
+        private static void BadFormat() => throw new FormatException("Input string was not in a correct format.");
+
+        private static void Padded(Text.StringBuilder b, ulong value, int count, int most)
+        {
+            if (count > most)
+                BadFormat();
+            string s = value.ToString();
+            b.Append('0', Math.Max(count - s.Length, 0)).Append(s);
         }
 
         private static void Digits(Text.StringBuilder b, ulong value, ulong first)

@@ -36,7 +36,6 @@ public static class Rejected
     [SevmExport] public static Other[] Cast(Thing[] t) => (Other[])t; //! SCIL007
     [SevmExport] public static int AsList(Other[] t) => ((System.Collections.Generic.IList<Thing>)t).Count; //! SCIL007
     [SevmExport] public static bool AsEnumerable(Other[] t) => ((System.Collections.Generic.IEnumerable<Thing>)t).GetEnumerator().MoveNext();
-    [SevmExport] public static string Float(double d) => d.ToString(); //! SCIL014
 
     [SevmExport] public static int Checked(int a) => checked(a + 1); //! SCIL008
     [SevmExport] public static byte CheckedCast(int a) => checked((byte)a); //! SCIL008

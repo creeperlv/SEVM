@@ -8,7 +8,7 @@ namespace System
     public enum DayOfWeek { Sunday = 0, Monday = 1, Tuesday = 2, Wednesday = 3, Thursday = 4, Friday = 5, Saturday = 6 }
 
     /// <summary>A date of the Gregorian calendar with a time in units of 100 ns. Text uses the invariant culture.</summary>
-    public struct DateTime : IComparable, IComparable<DateTime>, IEquatable<DateTime>
+    public struct DateTime : IFormattable, IComparable, IComparable<DateTime>, IEquatable<DateTime>
     {
         private const long MaxTicks = 3155378975999999999;
         private const long UnixTicks = 621355968000000000;
@@ -221,6 +221,9 @@ namespace System
         public override int GetHashCode() => (int)ticks ^ (int)(ticks >> 32);
 
         public override string ToString() => ToString("MM/dd/yyyy HH:mm:ss");
+
+        public string ToString(IFormatProvider provider) => ToString();
+        public string ToString(string format, IFormatProvider provider) => ToString(format);
 
         /// <summary>The formats o, s, u, d, D, t, T and g, or a text with d, f, F, H, h, K, M, m, s, t, y, z, quotes and backslashes.</summary>
         public string ToString(string format)

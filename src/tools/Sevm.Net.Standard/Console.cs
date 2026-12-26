@@ -77,6 +77,18 @@ namespace System
         public static void WriteLine(long value) => Out.WriteLine(value);
         public static void Write(ulong value) => Out.Write(value);
         public static void WriteLine(ulong value) => Out.WriteLine(value);
+        public static void Write(float value) => Out.Write(value);
+        public static void WriteLine(float value) => Out.WriteLine(value);
+        public static void Write(double value) => Out.Write(value);
+        public static void WriteLine(double value) => Out.WriteLine(value);
+        public static void Write(char[] buffer) => Out.Write(buffer);
+        public static void WriteLine(char[] buffer) => Out.WriteLine(buffer);
+        public static void Write(string format, params object[] arg) => Out.Write(format, arg);
+        public static void WriteLine(string format, params object[] arg) => Out.WriteLine(format, arg);
+        public static void Write(string format, object arg0) => Out.Write(format, arg0);
+        public static void WriteLine(string format, object arg0) => Out.WriteLine(format, arg0);
+        public static void Write(string format, object arg0, object arg1) => Out.Write(format, arg0, arg1);
+        public static void WriteLine(string format, object arg0, object arg1) => Out.WriteLine(format, arg0, arg1);
         public static void WriteLine() => Out.WriteLine();
 
         /// <summary>The next byte of the input, or -1 at the end.</summary>

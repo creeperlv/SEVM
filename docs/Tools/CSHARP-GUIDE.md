@@ -109,9 +109,10 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 - Arrays, arrays of arrays, `foreach`, also over an `IEnumerable` of your own, `switch`, pattern matching on values
 - Generic classes, structs, interfaces and methods, with constraints, `in` and `out`. `int?` and tuples
 - Delegates, lambdas with closures, and events
-- `List<T>`, `Dictionary<K, V>`, `HashSet<T>` and the other [collections](#collections), and `yield`
+- `List<T>`, `Dictionary<K, V>`, `HashSet<T>` and the other [collections](#collections), `yield`, and LINQ
+- `string.Format`, `$"…"`, and numbers with formats such as `F2` and `#,##0.0`
 - `try`, `catch`, `when`, `finally`, `throw`, `using`, and exception classes of your own
-- Strings, `Math`, `BitConverter`, and `Parse`, `TryParse` and `ToString` of integers
+- Strings, `Math`, `BitConverter`, and `Parse`, `TryParse` and `ToString` of numbers
 - With `Sevm.Net.Standard`: `Console`, `Environment`, files, directories, streams and dates, see the [list](BCL.md#guest-library)
 - `lock` and `Monitor` with `Sevm.Net.Standard`, in hosts with threads
 - Files, processes, threads, atomic operations and sockets through `Sevm.Net.Standard.Posix`
@@ -121,10 +122,9 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 | Not available | Instead |
 | :--- | :--- |
 | Virtual methods and interface methods with type parameters of their own, `T Get<T>()` | Type parameters of the class or interface |
-| LINQ | Loops |
 | Casts from one array type to another, `string[]` as `object[]`, `Cat[]` as `IList<Animal>` | Copy the elements, or use `IEnumerable<Animal>` |
 | `checked`, multi-dimensional arrays, `stackalloc`, `volatile`, reflection, `async` | – |
-| Formatting floating-point numbers | Convert to an integer |
+| `decimal`, cultures other than the invariant one | `double`, or integers for money |
 
 ## Differences from .NET
 
@@ -140,7 +140,7 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 
 **Boxes cost memory.** `object o = 5` allocates, as in .NET. A string or an array also gets a small box when it becomes an `object` or an interface. Without the garbage collector, these stay until the program ends, so avoid them in loops that run for long. `Memory.Free` of a variable of type `object` releases only the box.
 
-**Boxed numbers of type `float` and `double`** cannot be formatted yet: `ToString()` throws a `NotImplementedException`.
+**Numbers as text** are those of the invariant culture in .NET, to the last digit, with all standard and custom formats. A `CultureInfo` argument changes nothing. Formats with several arguments put numbers into boxes; `$"…"` does not from C# 10 on (`<LangVersion>10</LangVersion>`).
 
 ## Collections
 
@@ -157,6 +157,8 @@ They behave as in .NET, also in the order of a `Dictionary` or `HashSet` and in 
 - `ICollection.CopyTo(Array, int)` throws a `NotSupportedException`, because a `System.Array` does not know its elements. The methods with a typed array work.
 - A string as an `IEnumerable<char>` gives its bytes.
 - An array that you use through an interface gets a small box, and every access is a call. In code that has to be fast, use the array itself.
+
+`System.Linq` has the methods of .NET Standard 2.0 and works on every `IEnumerable<T>`, also with the query syntax (`from … where … select`). There is no `IQueryable`. A query makes several small objects, and each combination of types is a copy of the code, so a loop is faster and smaller.
 
 Without the garbage collector, a collection that grows leaves its old arrays in memory. Give it a capacity: `new List<int>(1000)`.
 

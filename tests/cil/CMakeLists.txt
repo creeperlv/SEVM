@@ -72,7 +72,7 @@ foreach(case
     "cast|InvalidCastException.*'Cat' to type 'Dog'" "castinterface|InvalidCastException.*'Dog' to type 'ICat'"
     "caststring|InvalidCastException.*'System.Int32\\[\\]' to type 'System.String'" "castarray|InvalidCastException.*'System.String' to"
     "unbox|InvalidCastException.*'System.Int32' to type 'System.Int64'" "unboxnull|System.NullReferenceException" "nullinterface|null"
-    "compare|System.ArgumentException" "float|S-005"
+    "compare|System.ArgumentException"
     "thrown|Unhandled exception. OwnException: own 1" "notcaught|Unhandled exception. OwnException: own 2" "again|Unhandled exception. OwnException: own 3"
     "replaced|InvalidOperationException: outer.* ---> System.NullReferenceException: Object" "thread|Unhandled exception. OwnException: own 4"
     "finally|the block runs.*Unhandled exception. OwnException: own 5" "failfast|own message" "recursion|stack overflow")

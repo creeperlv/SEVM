@@ -19,7 +19,7 @@ namespace System
     public abstract class ValueType : Object { }
 
     /// <summary>The transpiler adds the methods to every enum.</summary>
-    public abstract class Enum : ValueType, IComparable
+    public abstract class Enum : ValueType, IComparable, IFormattable
     {
         /* Every enum overrides it. */
         public virtual int CompareTo(object target)
@@ -27,6 +27,21 @@ namespace System
             SevmRuntime.WrongEnum();
             return 0;
         }
+
+        /// <summary>The formats G, F, D and X. F is the same as G, so an enum without [Flags] gives a number for several values.</summary>
+        public string ToString(string format)
+        {
+            switch (String.IsNullOrEmpty(format) ? 'G' : format.Length > 1 ? ' ' : Char.ToUpperInvariant(format[0]))
+            {
+                case 'G':
+                case 'F': return ToString();
+                case 'D': return SevmRuntime.EnumNumber(Memory.AddressOf(this), false);
+                case 'X': return SevmRuntime.EnumNumber(Memory.AddressOf(this), true);
+                default: throw new FormatException("Format string can be only \"G\", \"g\", \"X\", \"x\", \"F\", \"f\", \"D\" or \"d\".");
+            }
+        }
+
+        string IFormattable.ToString(string format, IFormatProvider provider) => ToString(format);
 
         public bool HasFlag(Enum flag) => SevmRuntime.HasFlag(Memory.AddressOf(this), Memory.AddressOf(flag));
     }

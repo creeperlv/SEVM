@@ -1,9 +1,9 @@
 using System;
 
-namespace Js
+namespace Sevm.Numbers
 {
     /// <summary>A natural number of any size, for exact conversions between numbers and text.</summary>
-    public class Big
+    public sealed class Big
     {
         private uint[] limbs;
         private int count;
@@ -18,6 +18,7 @@ namespace Js
         }
 
         public bool IsZero => count == 0;
+        public uint Low => count == 0 ? 0 : limbs[0];
 
         private void Trim()
         {
@@ -102,15 +103,19 @@ namespace Js
             Trim();
         }
 
-        /// <summary>this = floor(this / 2^n)</summary>
-        public void ShiftRight(int n)
+        /// <summary>this = floor(this / 2^n). Returns whether there was a rest.</summary>
+        public bool ShiftRight(int n)
         {
             int words = n >> 5, bits = n & 31;
+            bool rest = false;
+            for (int i = 0; i < words && i < count; i++)
+                rest |= limbs[i] != 0;
             if (words >= count)
             {
                 count = 0;
-                return;
+                return rest;
             }
+            rest |= (limbs[words] & ((1u << bits) - 1)) != 0;
             for (int i = words; i < count; i++)
             {
                 ulong v = limbs[i];
@@ -120,6 +125,7 @@ namespace Js
             }
             count -= words;
             Trim();
+            return rest;
         }
 
         /// <summary>this = floor(this / divisor). Returns the rest.</summary>
@@ -191,7 +197,7 @@ namespace Js
             while (bits > 0 && BitAt(bits - 1) == 0)
                 bits--;
             if (bits > 1024)
-                return Rt.Infinity;
+                return Double.PositiveInfinity;
             int drop = Math.Max(bits - 55, 0);
             ulong m = 0, rest = 0;
             for (int i = bits - 1; i >= drop; i--)

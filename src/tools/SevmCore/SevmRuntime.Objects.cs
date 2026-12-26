@@ -122,6 +122,16 @@ namespace System
             }
         }
 
+        internal static string EnumNumber(MemPtr o, bool hex)
+        {
+            ulong info = Memory.LoadUInt64(TypeOf(o) - Info), value = EnumValue(o);
+            int size = (int)(info >> 16);
+            if (hex)
+                return value.ToString("X" + size * 2);
+            bool signed = (info >> 8 & 0xFF) <= 4; /* a dtype */
+            return signed ? ((long)(value << 64 - 8 * size) >> 64 - 8 * size).ToString() : value.ToString();
+        }
+
         internal static void WrongEnum() => throw new ArgumentException("Object must be the same type as the enum.");
 
         /* For the methods that the transpiler adds to structs and enums */

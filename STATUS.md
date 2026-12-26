@@ -1,6 +1,6 @@
 # SEVM Status
 
-**Last updated:** 2026-12-26 · **Current phase:** 6, .NET BCL · **Next task:** BCL-14
+**Last updated:** 2026-12-26 · **Current phase:** 6, .NET BCL · **Next task:** BCL-15
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
@@ -21,7 +21,7 @@ The VM core and the assembler tools work. The VM can run guest threads in turns,
 | 7 Garbage collector, first as a guest module | Done | 7 / 7 |
 | 9 Native collector, before Phase 8 | Done | 9 / 9 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Done | 14 / 14 |
-| 6 .NET BCL as a library for every host | In progress | 7 / 7, BCL-19, BCL-11, BCL-12 and BCL-13, then BCL-14 to BCL-18 |
+| 6 .NET BCL as a library for every host | In progress | 7 / 7, BCL-19 and BCL-11 to BCL-14, then BCL-15 to BCL-18 |
 
 ## Tasks of the current phase
 
@@ -40,8 +40,9 @@ States: `todo`, `doing`, `blocked`, `done`.
 | BCL-11 | done | [Exceptions](docs/Tools/Exceptions.md): the instruction `EXC`, `try`, `catch`, `when`, `finally`, `throw`, `using`, `lock` and `foreach` over `IEnumerable` in C#, exceptions from `SevmCore` and `Sevm.Net.Standard`, and stack traces. |
 | BCL-12 | done | Generic types and methods, one copy for each set of arguments, with `in` and `out`, `T?`, `ValueTuple` and `Tuple`. `SCIL004` stays for virtual methods with type parameters of their own |
 | BCL-13 | done | Delegates, lambdas, closures and events, `Func`, `Action`, `Predicate`, `EventHandler`. `in` and `out` also between strings and objects |
-| BCL-14 | doing | Collections, arrays and strings as `IEnumerable<T>`, and `yield` are done. LINQ is next |
-| BCL-15 to BCL-18 | todo | Language features and the rest of .NET, see the [plan](docs/IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs) |
+| BCL-14 | done | Collections, arrays and strings as `IEnumerable<T>`, `yield`, and LINQ |
+| BCL-16 | doing | Numbers with all formats and back, exact as in .NET, `string.Format` and interpolated strings are done. Regular expressions are missing |
+| BCL-15, BCL-17, BCL-18 | todo | Language features and the rest of .NET, see the [plan](docs/IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs) |
 | JS-01 | done | `sevmciltc`: function pointers, `[SevmTagged]`, `[SevmReinterpret]`, exports without a check for the initialisation |
 | JS-02 | done | `jsrt` in C#: values, strings, exact conversion of numbers to text and back |
 | JS-03 | done | Objects, functions, operators |
@@ -58,7 +59,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 ## Next steps
 
-LINQ, the rest of BCL-14. BCL-15 to BCL-18 bring tasks, formatting, regular expressions and HTTP.
+BCL-15, threads and tasks. BCL-16 to BCL-18 bring regular expressions, HTTP and a decision on UTF-16 strings.
 
 Not done since Phase 8 began: basic tests on Linux arm64 and macOS arm64.
 
@@ -99,7 +100,7 @@ Rules: [AGENTS.md](AGENTS.md#stubs). Next free ID: **S-006**.
 
 | ID | Location | Missing | Replaced by |
 | :--- | :--- | :--- | :--- |
-| S-005 | `src/tools/SevmCore/Primitives.cs`: `Single.ToString`, `Double.ToString` | Formatting floating-point numbers. Throws a `NotImplementedException`; `sevmciltc` rejects direct calls (`SCIL014`) | BCL-16 |
+| – | – | No open stubs | – |
 
 ## Verified platforms
 

@@ -128,8 +128,6 @@ public sealed partial class MethodCompiler
         Val? self = m.HasThis ? Pop() : null;
         if (constraint != null)
             (m, isVirtual, self) = Constrain(m, constraint, self!, values);
-        if (m is { Name: "ToString", DeclaringType.FullName: "System.Single" or "System.Double" })
-            throw new CilException(Codes.Unresolved, "formatting floating-point numbers is not available yet");
 
         if (Types.IsDelegate(m.DeclaringType) && m.Name == "Invoke")
         {

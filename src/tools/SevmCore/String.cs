@@ -225,6 +225,21 @@ namespace System
         public static string Concat(Collections.Generic.IEnumerable<string> values) => Join<string>("", values);
         public static string Concat<T>(Collections.Generic.IEnumerable<T> values) => Join<T>("", values);
 
+        public static string Format(string format, params object[] args)
+        {
+            var b = new Text.StringBuilder(format == null ? 16 : format.Length + 16);
+            SevmRuntime.AppendFormat(b, format, args);
+            return b.ToString();
+        }
+
+        public static string Format(string format, object arg0) => Format(format, new[] { arg0 });
+        public static string Format(string format, object arg0, object arg1) => Format(format, new[] { arg0, arg1 });
+        public static string Format(string format, object arg0, object arg1, object arg2) => Format(format, new[] { arg0, arg1, arg2 });
+        public static string Format(IFormatProvider provider, string format, params object[] args) => Format(format, args);
+        public static string Format(IFormatProvider provider, string format, object arg0) => Format(format, new[] { arg0 });
+        public static string Format(IFormatProvider provider, string format, object arg0, object arg1) => Format(format, new[] { arg0, arg1 });
+        public static string Format(IFormatProvider provider, string format, object arg0, object arg1, object arg2) => Format(format, new[] { arg0, arg1, arg2 });
+
         /// <summary>The bytes of the text, as with the indexer.</summary>
         public char[] ToCharArray()
         {

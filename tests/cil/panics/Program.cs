@@ -62,7 +62,6 @@ public static class Program
             case "unboxnull": return (int)Any(null);
             case "nullinterface": return ((ICat)Any(null)).Meow().Length;
             case "compare": return ((IComparable)5).CompareTo("5");
-            case "float": return Any(1.5).ToString().Length;
             case "divide": return 5 / zero;
             case "parse": return int.Parse("5x");
             case "overflow": return int.Parse("2147483648");

@@ -125,7 +125,20 @@ namespace System.Text
         public StringBuilder Append(uint value) => AppendTemporary(value.ToString());
         public StringBuilder Append(long value) => AppendTemporary(value.ToString());
         public StringBuilder Append(ulong value) => AppendTemporary(value.ToString());
+        public StringBuilder Append(float value) => AppendTemporary(value.ToString());
+        public StringBuilder Append(double value) => AppendTemporary(value.ToString());
         public StringBuilder Append(object value) => value == null ? this : Append(value.ToString());
+
+        public StringBuilder AppendFormat(string format, params object[] args)
+        {
+            SevmRuntime.AppendFormat(this, format, args);
+            return this;
+        }
+
+        public StringBuilder AppendFormat(string format, object arg0) => AppendFormat(format, new[] { arg0 });
+        public StringBuilder AppendFormat(string format, object arg0, object arg1) => AppendFormat(format, new[] { arg0, arg1 });
+        public StringBuilder AppendFormat(string format, object arg0, object arg1, object arg2) => AppendFormat(format, new[] { arg0, arg1, arg2 });
+        public StringBuilder AppendFormat(IFormatProvider provider, string format, params object[] args) => AppendFormat(format, args);
 
         public StringBuilder AppendLine() => Append('\n');
         public StringBuilder AppendLine(string value) => Append(value).Append('\n');
