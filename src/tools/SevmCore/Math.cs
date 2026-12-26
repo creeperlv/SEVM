@@ -22,14 +22,14 @@ namespace System
         public static int Abs(int value)
         {
             if (value == Int32.MinValue)
-                SevmRuntime.FailFast("System.OverflowException: Negating the minimum value of a twos complement number is invalid.");
+                throw new OverflowException("Negating the minimum value of a twos complement number is invalid.");
             return value < 0 ? -value : value;
         }
 
         public static long Abs(long value)
         {
             if (value == Int64.MinValue)
-                SevmRuntime.FailFast("System.OverflowException: Negating the minimum value of a twos complement number is invalid.");
+                throw new OverflowException("Negating the minimum value of a twos complement number is invalid.");
             return value < 0 ? -value : value;
         }
 

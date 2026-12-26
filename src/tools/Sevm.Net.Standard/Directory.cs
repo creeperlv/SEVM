@@ -4,14 +4,13 @@ using Sevm.Net.Standard.Posix;
 
 namespace System.IO
 {
-    /// <summary>Failures end the program; use Sevm.Net.Standard.Posix.Fs to handle them.</summary>
     public static class Directory
     {
         internal static string Current()
         {
             for (int capacity = 256;; capacity *= 2)
             {
-                MemPtr buffer = Memory.Alloc((ulong)capacity);
+                MemPtr buffer = UrtRuntime.Allocate((ulong)capacity);
                 long n = Process.Getcwd(buffer, capacity);
                 string result = n >= 0 && n <= capacity ? SevmString.FromBytes(buffer, (int)n) : null;
                 Memory.Free(buffer);
@@ -110,29 +109,38 @@ namespace System.IO
             long directory = Fs.Opendir(path);
             if (directory < 0)
                 IOError.FailDirectory(path, directory);
-            string[] names = new string[8];
-            int count = 0, capacity = 256;
-            MemPtr buffer = Memory.Alloc((ulong)capacity);
-            for (;;)
+            MemPtr buffer = default;
+            try
             {
-                long n = Fs.Readdir((int)directory, buffer, capacity);
-                if (n == 0)
-                    break;
-                if (n < 0)
-                    IOError.FailDirectory(path, n);
-                if (n > capacity) /* the same name comes again */
+                string[] names = new string[8];
+                int count = 0, capacity = 256;
+                buffer = UrtRuntime.Allocate((ulong)capacity);
+                for (;;)
                 {
-                    capacity = (int)n;
-                    buffer = Memory.Realloc(buffer, (ulong)n);
-                    continue;
+                    long n = Fs.Readdir((int)directory, buffer, capacity);
+                    if (n == 0)
+                        return File.Resize(names, count);
+                    if (n < 0)
+                        IOError.FailDirectory(path, n);
+                    if (n > capacity) /* the same name comes again */
+                    {
+                        MemPtr larger = Memory.Realloc(buffer, (ulong)n);
+                        if (Memory.IsNull(larger))
+                            UrtRuntime.OutOfMemory();
+                        buffer = larger;
+                        capacity = (int)n;
+                        continue;
+                    }
+                    if (count == names.Length)
+                        names = File.Resize(names, count * 2);
+                    names[count++] = SevmString.FromBytes(buffer, (int)n);
                 }
-                if (count == names.Length)
-                    names = File.Resize(names, count * 2);
-                names[count++] = SevmString.FromBytes(buffer, (int)n);
             }
-            Memory.Free(buffer);
-            Fs.Closedir((int)directory);
-            return File.Resize(names, count);
+            finally
+            {
+                Memory.Free(buffer);
+                Fs.Closedir((int)directory);
+            }
         }
 
         private static string[] Entries(string path, string pattern, bool files, bool directories)

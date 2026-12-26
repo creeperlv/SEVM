@@ -183,7 +183,7 @@ void programs()
         fs.reset();
         auto r = run(Vm::create().value(), std::move(o)); /* mkdir fails, so the program ends */
         CHECK(!r.ok() && r.error().status == Status::Trap);
-        CHECK(!r.ok() && r.error().message.find("System.IO") != std::string::npos);
+        CHECK(!r.ok() && r.error().message.find("Unhandled exception. System.IO.IOException: Error 38 with 'notes/deep'.") != std::string::npos);
         CHECK(text == "2 b\ncontent\n");
     }
     CHECK(left.expired()); /* the VM and its files are gone */

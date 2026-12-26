@@ -57,6 +57,16 @@ public static class Hosted
         return BitConverter.DoubleToInt64Bits(1.0) == 0x3FF0000000000000 ? 0 : 4;
     }
 
+    /// <summary>The library throws, and nothing here catches it, or this does.</summary>
+    [SevmExport("parse")]
+    public static int Parse(string s, bool safe)
+    {
+        if (!safe)
+            return int.Parse(s);
+        try { return int.Parse(s); }
+        catch (FormatException) { return -1; }
+    }
+
     [SevmExport("element")] public static int Element(int i) => started[i];
 
     /* ---- Layout ---- */

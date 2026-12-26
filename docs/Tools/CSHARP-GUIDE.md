@@ -129,13 +129,11 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 
 **Strings are UTF-8.** `Length`, `s[i]`, `IndexOf` and `Substring` count bytes. For ASCII text this is the same as in .NET. `"é".Length` is 2, and `foreach` over a string gives bytes, not characters.
 
-**Errors of the library end the program.** A failed `Parse` or a missing file prints a message to standard error and exits with code 134. In another host, the call from the host fails. Use `TryParse` and `File.Exists` before, not exceptions after.
-
-**Exceptions** of your own code can be caught, and so can an index out of range, a null reference, an integer division by zero, a wrong cast and a lack of memory for an array or object. One that nothing catches ends the program in the same way. `StackTrace` does not exist yet.
+**Exceptions** can be caught, whether they come from your own code, from the library (a failed `Parse`, a missing file) or from the language (an index out of range, a null reference, an integer division by zero, a wrong cast, no memory for an array or object). One that nothing catches prints a message to standard error, and the program exits with code 134. In another host, the call from the host fails. Some messages differ from those of .NET, so check the type, not the text. `StackTrace` does not exist yet.
 
 **Boxes cost memory.** `object o = 5` allocates, as in .NET. A string or an array also gets a small box when it becomes an `object` or an interface. Without the garbage collector, these stay until the program ends, so avoid them in loops that run for long. `Memory.Free` of a variable of type `object` releases only the box.
 
-**Boxed numbers of type `float` and `double`** cannot be formatted yet: `ToString()` ends the program.
+**Boxed numbers of type `float` and `double`** cannot be formatted yet: `ToString()` throws a `NotImplementedException`.
 
 ## Garbage collector
 

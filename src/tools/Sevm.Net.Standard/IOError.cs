@@ -2,29 +2,45 @@ using Sevm.Net.Standard.Posix;
 
 namespace System.IO
 {
-    /// <summary>There are no exceptions yet, so failures end the program with the name of the exception of .NET.</summary>
+    /// <summary>Makes exceptions of error numbers.</summary>
     internal static class IOError
     {
-        internal static void Fail(string path, long error) => Fail(path, error, "System.IO.FileNotFoundException: Could not find file");
-
-        internal static void FailDirectory(string path, long error) =>
-            Fail(path, error, "System.IO.DirectoryNotFoundException: Could not find a part of the path");
-
-        private static void Fail(string path, long error, string notFound)
+        internal static void Fail(string path, long error)
         {
-            string text = error == -Errno.ENOENT ? notFound
-                : error == -Errno.EACCES || error == -Errno.EPERM || error == -Errno.EISDIR || error == -Errno.EROFS
-                    ? "System.UnauthorizedAccessException: Access denied to the path"
-                : error == -Errno.EEXIST ? "System.IO.IOException: There is already a file or directory at"
-                : error == -Errno.ENOTEMPTY ? "System.IO.IOException: Directory not empty:"
-                : error == -Errno.ENOSPC ? "System.IO.IOException: No space left for"
-                : error == -Errno.ENAMETOOLONG ? "System.IO.PathTooLongException: The path is too long:"
-                : "System.IO.IOException: Error " + (-error).ToString() + " with";
-            Environment.FailFast(text + " '" + path + "'.");
+            if (error == -Errno.ENOENT && !NoDirectory(path))
+                throw new FileNotFoundException("Could not find file '" + path + "'.", path);
+            FailDirectory(path, error);
         }
 
-        internal static void NotSupported(string what) => Environment.FailFast("System.NotSupportedException: Stream does not support " + what + ".");
-        internal static void Closed() => Environment.FailFast("System.ObjectDisposedException: Cannot access a closed file.");
+        internal static void FailDirectory(string path, long error)
+        {
+            string end = " '" + path + "'.";
+            switch (-(int)error)
+            {
+                case Errno.ENOENT:
+                case Errno.ENOTDIR: throw new DirectoryNotFoundException("Could not find a part of the path" + end);
+                case Errno.EACCES:
+                case Errno.EPERM:
+                case Errno.EISDIR:
+                case Errno.EROFS: throw new UnauthorizedAccessException("Access denied to the path" + end);
+                case Errno.ENOMEM: throw new OutOfMemoryException();
+                case Errno.EEXIST: throw new IOException("There is already a file or directory at" + end);
+                case Errno.ENOTEMPTY: throw new IOException("Directory not empty:" + end);
+                case Errno.ENOSPC: throw new IOException("No space left for" + end);
+                case Errno.ENAMETOOLONG: throw new PathTooLongException("The path is too long:" + end);
+                default: throw new IOException("Error " + (-error).ToString() + " with" + end);
+            }
+        }
+
+        /// <summary>Not even the directory of this file exists.</summary>
+        internal static bool NoDirectory(string path)
+        {
+            string directory = Path.GetDirectoryName(path);
+            return !String.IsNullOrEmpty(directory) && !Directory.Exists(directory);
+        }
+
+        internal static void NotSupported(string what) => throw new NotSupportedException("Stream does not support " + what + ".");
+        internal static void Closed(string message) => throw new ObjectDisposedException(null, message);
 
         internal static void CheckRange(byte[] buffer, int offset, int count)
         {

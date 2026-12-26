@@ -19,19 +19,15 @@ namespace System
             if (obj == null)
                 return 1;
             if (!(obj is sbyte))
-                SevmRuntime.FailFast("System.ArgumentException: Object must be of type SByte.");
+                throw new ArgumentException("Object must be of type SByte.");
             return CompareTo((sbyte)obj);
         }
 
         public static sbyte Parse(string s)
         {
-            switch (Number.ParseSigned(s, MinValue, MaxValue, out long value))
-            {
-                case Number.Ok: break;
-                case Number.Null: SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null."); break;
-                case Number.Overflow: SevmRuntime.FailFast("System.OverflowException: Value was either too large or too small for a SByte."); break;
-                default: SevmRuntime.FailFast("System.FormatException: The input string was not in a correct format."); break;
-            }
+            int status = Number.ParseSigned(s, MinValue, MaxValue, out long value);
+            if (status != Number.Ok)
+                Number.Fail(status, s, "a signed byte");
             return (sbyte)value;
         }
 
@@ -59,19 +55,15 @@ namespace System
             if (obj == null)
                 return 1;
             if (!(obj is byte))
-                SevmRuntime.FailFast("System.ArgumentException: Object must be of type Byte.");
+                throw new ArgumentException("Object must be of type Byte.");
             return CompareTo((byte)obj);
         }
 
         public static byte Parse(string s)
         {
-            switch (Number.ParseUnsigned(s, MaxValue, out ulong value))
-            {
-                case Number.Ok: break;
-                case Number.Null: SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null."); break;
-                case Number.Overflow: SevmRuntime.FailFast("System.OverflowException: Value was either too large or too small for a Byte."); break;
-                default: SevmRuntime.FailFast("System.FormatException: The input string was not in a correct format."); break;
-            }
+            int status = Number.ParseUnsigned(s, MaxValue, out ulong value);
+            if (status != Number.Ok)
+                Number.Fail(status, s, "an unsigned byte");
             return (byte)value;
         }
 
@@ -99,19 +91,15 @@ namespace System
             if (obj == null)
                 return 1;
             if (!(obj is short))
-                SevmRuntime.FailFast("System.ArgumentException: Object must be of type Int16.");
+                throw new ArgumentException("Object must be of type Int16.");
             return CompareTo((short)obj);
         }
 
         public static short Parse(string s)
         {
-            switch (Number.ParseSigned(s, MinValue, MaxValue, out long value))
-            {
-                case Number.Ok: break;
-                case Number.Null: SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null."); break;
-                case Number.Overflow: SevmRuntime.FailFast("System.OverflowException: Value was either too large or too small for an Int16."); break;
-                default: SevmRuntime.FailFast("System.FormatException: The input string was not in a correct format."); break;
-            }
+            int status = Number.ParseSigned(s, MinValue, MaxValue, out long value);
+            if (status != Number.Ok)
+                Number.Fail(status, s, "an Int16");
             return (short)value;
         }
 
@@ -139,19 +127,15 @@ namespace System
             if (obj == null)
                 return 1;
             if (!(obj is ushort))
-                SevmRuntime.FailFast("System.ArgumentException: Object must be of type UInt16.");
+                throw new ArgumentException("Object must be of type UInt16.");
             return CompareTo((ushort)obj);
         }
 
         public static ushort Parse(string s)
         {
-            switch (Number.ParseUnsigned(s, MaxValue, out ulong value))
-            {
-                case Number.Ok: break;
-                case Number.Null: SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null."); break;
-                case Number.Overflow: SevmRuntime.FailFast("System.OverflowException: Value was either too large or too small for a UInt16."); break;
-                default: SevmRuntime.FailFast("System.FormatException: The input string was not in a correct format."); break;
-            }
+            int status = Number.ParseUnsigned(s, MaxValue, out ulong value);
+            if (status != Number.Ok)
+                Number.Fail(status, s, "a UInt16");
             return (ushort)value;
         }
 
@@ -179,19 +163,15 @@ namespace System
             if (obj == null)
                 return 1;
             if (!(obj is int))
-                SevmRuntime.FailFast("System.ArgumentException: Object must be of type Int32.");
+                throw new ArgumentException("Object must be of type Int32.");
             return CompareTo((int)obj);
         }
 
         public static int Parse(string s)
         {
-            switch (Number.ParseSigned(s, MinValue, MaxValue, out long value))
-            {
-                case Number.Ok: break;
-                case Number.Null: SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null."); break;
-                case Number.Overflow: SevmRuntime.FailFast("System.OverflowException: Value was either too large or too small for an Int32."); break;
-                default: SevmRuntime.FailFast("System.FormatException: The input string was not in a correct format."); break;
-            }
+            int status = Number.ParseSigned(s, MinValue, MaxValue, out long value);
+            if (status != Number.Ok)
+                Number.Fail(status, s, "an Int32");
             return (int)value;
         }
 
@@ -219,19 +199,15 @@ namespace System
             if (obj == null)
                 return 1;
             if (!(obj is uint))
-                SevmRuntime.FailFast("System.ArgumentException: Object must be of type UInt32.");
+                throw new ArgumentException("Object must be of type UInt32.");
             return CompareTo((uint)obj);
         }
 
         public static uint Parse(string s)
         {
-            switch (Number.ParseUnsigned(s, MaxValue, out ulong value))
-            {
-                case Number.Ok: break;
-                case Number.Null: SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null."); break;
-                case Number.Overflow: SevmRuntime.FailFast("System.OverflowException: Value was either too large or too small for a UInt32."); break;
-                default: SevmRuntime.FailFast("System.FormatException: The input string was not in a correct format."); break;
-            }
+            int status = Number.ParseUnsigned(s, MaxValue, out ulong value);
+            if (status != Number.Ok)
+                Number.Fail(status, s, "a UInt32");
             return (uint)value;
         }
 
@@ -259,19 +235,15 @@ namespace System
             if (obj == null)
                 return 1;
             if (!(obj is long))
-                SevmRuntime.FailFast("System.ArgumentException: Object must be of type Int64.");
+                throw new ArgumentException("Object must be of type Int64.");
             return CompareTo((long)obj);
         }
 
         public static long Parse(string s)
         {
-            switch (Number.ParseSigned(s, MinValue, MaxValue, out long value))
-            {
-                case Number.Ok: break;
-                case Number.Null: SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null."); break;
-                case Number.Overflow: SevmRuntime.FailFast("System.OverflowException: Value was either too large or too small for an Int64."); break;
-                default: SevmRuntime.FailFast("System.FormatException: The input string was not in a correct format."); break;
-            }
+            int status = Number.ParseSigned(s, MinValue, MaxValue, out long value);
+            if (status != Number.Ok)
+                Number.Fail(status, s, "an Int64");
             return (long)value;
         }
 
@@ -299,19 +271,15 @@ namespace System
             if (obj == null)
                 return 1;
             if (!(obj is ulong))
-                SevmRuntime.FailFast("System.ArgumentException: Object must be of type UInt64.");
+                throw new ArgumentException("Object must be of type UInt64.");
             return CompareTo((ulong)obj);
         }
 
         public static ulong Parse(string s)
         {
-            switch (Number.ParseUnsigned(s, MaxValue, out ulong value))
-            {
-                case Number.Ok: break;
-                case Number.Null: SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null."); break;
-                case Number.Overflow: SevmRuntime.FailFast("System.OverflowException: Value was either too large or too small for a UInt64."); break;
-                default: SevmRuntime.FailFast("System.FormatException: The input string was not in a correct format."); break;
-            }
+            int status = Number.ParseUnsigned(s, MaxValue, out ulong value);
+            if (status != Number.Ok)
+                Number.Fail(status, s, "a UInt64");
             return (ulong)value;
         }
 
@@ -339,16 +307,16 @@ namespace System
             if (obj == null)
                 return 1;
             if (!(obj is bool))
-                SevmRuntime.FailFast("System.ArgumentException: Object must be of type Boolean.");
+                throw new ArgumentException("Object must be of type Boolean.");
             return CompareTo((bool)obj);
         }
 
         public static bool Parse(string s)
         {
             if (s == null)
-                SevmRuntime.FailFast("System.ArgumentNullException: Value cannot be null.");
+                SevmRuntime.ArgumentNull("value");
             if (!TryParse(s, out bool result))
-                SevmRuntime.FailFast("System.FormatException: String was not recognized as a valid Boolean.");
+                throw new FormatException("String '" + s + "' was not recognized as a valid Boolean.");
             return result;
         }
 
@@ -395,7 +363,7 @@ namespace System
             if (obj == null)
                 return 1;
             if (!(obj is char))
-                SevmRuntime.FailFast("System.ArgumentException: Object must be of type Char.");
+                throw new ArgumentException("Object must be of type Char.");
             return CompareTo((char)obj);
         }
 
@@ -417,8 +385,7 @@ namespace System
         public override string ToString()
         {
             /* STUB(S-005): Formatting floating-point numbers is implemented in BCL-16 */
-            SevmRuntime.FailFast("System.NotImplementedException: Formatting floating-point numbers is not implemented (S-005)");
-            return null;
+            throw new NotImplementedException("Formatting floating-point numbers is not implemented (S-005)");
         }
 
         /// <summary>NaN equals NaN here, unlike with ==.</summary>
@@ -440,7 +407,7 @@ namespace System
             if (obj == null)
                 return 1;
             if (!(obj is float))
-                SevmRuntime.FailFast("System.ArgumentException: Object must be of type Single.");
+                throw new ArgumentException("Object must be of type Single.");
             return CompareTo((float)obj);
         }
 
@@ -461,8 +428,7 @@ namespace System
         public override string ToString()
         {
             /* STUB(S-005): Formatting floating-point numbers is implemented in BCL-16 */
-            SevmRuntime.FailFast("System.NotImplementedException: Formatting floating-point numbers is not implemented (S-005)");
-            return null;
+            throw new NotImplementedException("Formatting floating-point numbers is not implemented (S-005)");
         }
 
         /// <summary>NaN equals NaN here, unlike with ==.</summary>
@@ -484,7 +450,7 @@ namespace System
             if (obj == null)
                 return 1;
             if (!(obj is double))
-                SevmRuntime.FailFast("System.ArgumentException: Object must be of type Double.");
+                throw new ArgumentException("Object must be of type Double.");
             return CompareTo((double)obj);
         }
 
@@ -547,6 +513,16 @@ namespace System
                 value = value * 10 + digit;
             }
             return overflow || (negative && !sign && value != 0) ? Overflow : Ok;
+        }
+
+        /// <summary>For Parse. The status is not Ok.</summary>
+        public static void Fail(int status, string s, string type)
+        {
+            if (status == Null)
+                SevmRuntime.ArgumentNull("s");
+            if (status == Overflow)
+                throw new OverflowException("Value was either too large or too small for " + type + ".");
+            throw new FormatException("The input string '" + s + "' was not in a correct format.");
         }
 
         public static int ParseUnsigned(string s, ulong max, out ulong value)

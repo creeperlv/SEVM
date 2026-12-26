@@ -32,7 +32,7 @@ namespace System
                 UrtRuntime.ArgumentNull("variable");
             long result = String.IsNullOrEmpty(value) ? Process.Unsetenv(variable) : Process.Setenv(variable, value);
             if (result < 0)
-                FailFast("System.ArgumentException: The name of the variable is not valid. (Parameter 'variable')");
+                throw new ArgumentException("The name of the variable is not valid.", "variable");
         }
 
         public static string CurrentDirectory

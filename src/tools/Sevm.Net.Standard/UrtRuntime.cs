@@ -12,9 +12,18 @@ namespace System
             Core.Panic(Memory.DataOf(message), message.Length);
         }
 
-        internal static void ArgumentNull(string name) => FailFast("System.ArgumentNullException: Value cannot be null. (Parameter '" + name + "')");
-        internal static void ArgumentOutOfRange(string name) => FailFast("System.ArgumentOutOfRangeException: Specified argument was out of the range of valid values. (Parameter '" + name + "')");
-        internal static void OutOfMemory() => FailFast("System.OutOfMemoryException: Insufficient memory to continue the execution of the program.");
+        internal static void ArgumentNull(string name) => throw new ArgumentNullException(name);
+        internal static void ArgumentOutOfRange(string name) => throw new ArgumentOutOfRangeException(name);
+        internal static void OutOfMemory() => throw new OutOfMemoryException();
+
+        /// <summary>A block that the caller releases.</summary>
+        internal static MemPtr Allocate(ulong size)
+        {
+            MemPtr p = Memory.Alloc(size);
+            if (Memory.IsNull(p))
+                OutOfMemory();
+            return p;
+        }
 
         /// <summary>A string with room for this many bytes. Its text starts at offset 4.</summary>
         internal static MemPtr AllocateString(int length)
@@ -45,7 +54,7 @@ namespace System
         {
             ulong library = Ffi.LoadLib(name);
             if (library == 0)
-                FailFast("System.DllNotFoundException: Unable to load shared library '" + SevmString.FromCStr(name) + "'.");
+                throw new DllNotFoundException("Unable to load shared library '" + SevmString.FromCStr(name) + "'.");
             return library;
         }
 
@@ -54,7 +63,7 @@ namespace System
         {
             ulong function = Ffi.BindFn(library, name, result, parameters);
             if (function == 0)
-                FailFast("System.EntryPointNotFoundException: Unable to find an entry point named '" + SevmString.FromCStr(name) + "' in a shared library.");
+                throw new EntryPointNotFoundException("Unable to find an entry point named '" + SevmString.FromCStr(name) + "' in a shared library.");
             return function;
         }
     }

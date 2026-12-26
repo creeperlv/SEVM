@@ -69,7 +69,7 @@ public sealed class FileTests : IDisposable
     public void ExceptionsBecomeErrorsOfTheGuest()
     {
         var e = Assert.Throws<SevmException>(() => Run(Options(new Failing(() => new UnauthorizedAccessException()), Stream.Null)));
-        Assert.Contains("UnauthorizedAccessException", e.Message);
+        Assert.Contains("Unhandled exception. System.UnauthorizedAccessException: Access denied to the path '", e.Message);
         Assert.Null(e.InnerException);
 
         /* A bug of the host is not hidden. */

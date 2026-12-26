@@ -41,9 +41,9 @@ namespace System
         public DateTime(int year, int month, int day, int hour, int minute, int second, int millisecond, DateTimeKind kind)
         {
             if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > DaysInMonth(year, month))
-                Environment.FailFast("System.ArgumentOutOfRangeException: Year, Month, and Day parameters describe an un-representable DateTime.");
+                throw new ArgumentOutOfRangeException(null, "Year, Month, and Day parameters describe an un-representable DateTime.");
             if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59)
-                Environment.FailFast("System.ArgumentOutOfRangeException: Hour, Minute, and Second parameters describe an un-representable DateTime.");
+                throw new ArgumentOutOfRangeException(null, "Hour, Minute, and Second parameters describe an un-representable DateTime.");
             if (millisecond < 0 || millisecond > 999)
                 UrtRuntime.ArgumentOutOfRange("millisecond");
             ticks = (DaysBefore(year, month) + day - 1) * TimeSpan.TicksPerDay
@@ -213,7 +213,7 @@ namespace System
             if (value == null)
                 return 1;
             if (!(value is DateTime))
-                Environment.FailFast("System.ArgumentException: Object must be of type DateTime.");
+                throw new ArgumentException("Object must be of type DateTime.");
             return CompareTo((DateTime)value);
         }
         public bool Equals(DateTime value) => ticks == value.ticks;
@@ -286,7 +286,7 @@ namespace System
             return b.ToString();
         }
 
-        private static void BadFormat() => Environment.FailFast("System.FormatException: Input string was not in a correct format.");
+        private static void BadFormat() => throw new FormatException("Input string was not in a correct format.");
 
         private static string Standard(char c)
         {

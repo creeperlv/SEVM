@@ -77,15 +77,21 @@ namespace System
     {
         private const string Text = "Specified argument was out of the range of valid values.";
         private readonly object actual;
+        private readonly string shown = ""; /* made here, because `Message` would bring the ToString of all classes into every program */
 
         public ArgumentOutOfRangeException() : base(Text) { }
         public ArgumentOutOfRangeException(string paramName) : base(Text, paramName) { }
         public ArgumentOutOfRangeException(string message, Exception innerException) : base(message, innerException) { }
         public ArgumentOutOfRangeException(string paramName, string message) : base(message, paramName) { }
-        public ArgumentOutOfRangeException(string paramName, object actualValue, string message) : base(message, paramName) { actual = actualValue; }
+        public ArgumentOutOfRangeException(string paramName, object actualValue, string message) : base(message, paramName)
+        {
+            actual = actualValue;
+            if (actualValue != null)
+                shown = "\nActual value was " + actualValue.ToString() + ".";
+        }
 
         public virtual object ActualValue => actual;
-        public override string Message => actual == null ? base.Message : base.Message + "\nActual value was " + actual.ToString() + ".";
+        public override string Message => base.Message + shown;
     }
 
     public class ArithmeticException : SystemException

@@ -24,7 +24,7 @@ namespace System
                 get
                 {
                     if (at < 0 || at >= text.Length)
-                        SevmRuntime.FailFast("System.InvalidOperationException: Enumeration has either not started or has already finished.");
+                        throw new InvalidOperationException("Enumeration has either not started or has already finished.");
                     return text[at];
                 }
             }
@@ -326,7 +326,7 @@ namespace System
             if (oldValue == null)
                 SevmRuntime.ArgumentNull("oldValue");
             if (oldValue.Length == 0)
-                SevmRuntime.FailFast("System.ArgumentException: String cannot be of zero length. (Parameter 'oldValue')");
+                throw new ArgumentException("The value cannot be an empty string.", "oldValue");
             int at = IndexOf(oldValue), start = 0;
             if (at < 0)
                 return this;

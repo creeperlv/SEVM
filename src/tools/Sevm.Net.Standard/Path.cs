@@ -118,7 +118,7 @@ namespace System.IO
             if (path == null)
                 UrtRuntime.ArgumentNull("path");
             if (path.Length == 0)
-                Environment.FailFast("System.ArgumentException: The path is empty. (Parameter 'path')");
+                throw new ArgumentException("The path is empty.", "path");
             string current = Directory.Current();
             if (RootLength(path) == 0)
                 path = Combine(current, path);

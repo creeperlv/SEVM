@@ -122,7 +122,7 @@ namespace System
             }
         }
 
-        internal static void WrongEnum() => Panic("System.ArgumentException: Object must be the same type as the enum.");
+        internal static void WrongEnum() => throw new ArgumentException("Object must be the same type as the enum.");
 
         /* For the methods that the transpiler adds to structs and enums */
         internal static int AddHash(int hash, long value) => hash * 31 + (int)value + (int)(value >> 32);

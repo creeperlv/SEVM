@@ -116,7 +116,7 @@ namespace System.IO
         public override void Write(string value)
         {
             if (closed)
-                IOError.Closed();
+                IOError.Closed("Cannot write to a closed TextWriter.");
             int rest = value == null ? 0 : value.Length, at = 0;
             while (rest > 0)
             {
@@ -135,7 +135,7 @@ namespace System.IO
         public override void Flush()
         {
             if (closed)
-                IOError.Closed();
+                IOError.Closed("Cannot write to a closed TextWriter.");
             FlushBuffer();
             BaseStream.Flush();
         }
@@ -144,9 +144,15 @@ namespace System.IO
         {
             if (closed)
                 return;
-            Flush();
-            closed = true;
-            BaseStream.Close();
+            try
+            {
+                Flush();
+            }
+            finally
+            {
+                closed = true;
+                BaseStream.Close();
+            }
         }
     }
 }

@@ -3,7 +3,6 @@ using Sevm.Net.Standard.Posix;
 
 namespace System.IO
 {
-    /// <summary>Failures end the program; use Sevm.Net.Standard.Posix.Fs to handle them.</summary>
     public static class File
     {
         private static int OpenDescriptor(string path, int flags)
@@ -27,7 +26,7 @@ namespace System.IO
         /// <summary>A constant of Posix.FileMode, or 0 if there is no such file.</summary>
         internal static int TypeOf(string path, bool follow = true)
         {
-            MemPtr stat = Memory.Alloc(64);
+            MemPtr stat = UrtRuntime.Allocate(64);
             long result = follow ? Fs.Stat(path, stat) : Fs.Lstat(path, stat);
             int type = result == 0 ? Memory.LoadInt32(stat + 16) & Sevm.Net.Standard.Posix.FileMode.TYPE_MASK : 0;
             Memory.Free(stat);
@@ -40,26 +39,32 @@ namespace System.IO
             int fd = OpenDescriptor(path, OpenFlags.RDONLY);
             ulong capacity = 4096;
             MemPtr block = Memory.Alloc(capacity);
-            long size = 0;
-            for (;;)
+            long size = 0, n = Memory.IsNull(block) ? -Errno.ENOMEM : 1;
+            while (n > 0)
             {
                 if ((ulong)size + 5 >= capacity)
                 {
+                    MemPtr larger = Memory.Realloc(block, capacity * 2);
+                    if (Memory.IsNull(larger))
+                    {
+                        n = -Errno.ENOMEM;
+                        break;
+                    }
+                    block = larger;
                     capacity *= 2;
-                    block = Memory.Realloc(block, capacity);
-                    if (Memory.IsNull(block))
-                        UrtRuntime.OutOfMemory();
                 }
-                long n = Io.Read(fd, block + 4 + size, (long)capacity - size - 5);
-                if (n == 0)
-                    break;
-                if (n < 0)
-                    IOError.Fail(path, n);
-                size += n;
+                n = Io.Read(fd, block + 4 + size, (long)capacity - size - 5);
+                if (n > 0)
+                    size += n;
             }
             Io.Close(fd);
-            if (size > Int32.MaxValue)
-                Environment.FailFast("System.IO.IOException: The file is too long.");
+            if (n < 0 || size > Int32.MaxValue)
+            {
+                Memory.Free(block);
+                if (n < 0)
+                    IOError.Fail(path, n);
+                throw new IOException("The file is too long.");
+            }
             length = (int)size;
             return block;
         }
@@ -67,26 +72,33 @@ namespace System.IO
         private static void Write(string path, MemPtr p, long length, int how = OpenFlags.TRUNC)
         {
             int fd = OpenDescriptor(path, OpenFlags.WRONLY | OpenFlags.CREAT | how);
+            long n = 0;
             while (length > 0)
             {
-                long n = Io.Write(fd, p, length);
+                n = Io.Write(fd, p, length);
                 if (n < 0)
-                    IOError.Fail(path, n);
+                    break;
                 p = p + n;
                 length -= n;
             }
             long result = Io.Close(fd);
-            if (result < 0)
-                IOError.Fail(path, result);
+            if (n < 0 || result < 0)
+                IOError.Fail(path, n < 0 ? n : result);
         }
 
         public static byte[] ReadAllBytes(string path)
         {
             MemPtr block = Read(path, out int length);
-            byte[] result = new byte[length];
-            Memory.Copy(block + 4, Memory.DataOf(result), (ulong)length);
-            Memory.Free(block);
-            return result;
+            try
+            {
+                byte[] result = new byte[length];
+                Memory.Copy(block + 4, Memory.DataOf(result), (ulong)length);
+                return result;
+            }
+            finally
+            {
+                Memory.Free(block);
+            }
         }
 
         public static void WriteAllBytes(string path, byte[] bytes)
@@ -102,9 +114,8 @@ namespace System.IO
             MemPtr block = Read(path, out int length);
             int skip = length >= 3 && Memory.LoadByte(block + 4) == 0xEF && Memory.LoadByte(block + 5) == 0xBB
                 && Memory.LoadByte(block + 6) == 0xBF ? 3 : 0;
-            string result = SevmString.FromBytes(block + 4 + skip, length - skip);
-            Memory.Free(block);
-            return result;
+            try { return SevmString.FromBytes(block + 4 + skip, length - skip); }
+            finally { Memory.Free(block); }
         }
 
         public static void WriteAllText(string path, string contents)
@@ -121,7 +132,7 @@ namespace System.IO
 
         public static string[] ReadAllLines(string path)
         {
-            StreamReader reader = OpenText(path);
+            using StreamReader reader = OpenText(path);
             string[] lines = new string[16];
             int count = 0;
             for (string line = reader.ReadLine(); line != null; line = reader.ReadLine())
@@ -130,7 +141,6 @@ namespace System.IO
                     lines = Resize(lines, count * 2);
                 lines[count++] = line;
             }
-            reader.Close();
             return Resize(lines, count);
         }
 
@@ -147,10 +157,9 @@ namespace System.IO
         {
             if (contents == null)
                 UrtRuntime.ArgumentNull("contents");
-            StreamWriter writer = CreateText(path);
+            using StreamWriter writer = CreateText(path);
             for (int i = 0; i < contents.Length; i++)
                 writer.WriteLine(contents[i]);
-            writer.Close();
         }
 
         public static FileStream Open(string path, FileMode mode) => new FileStream(path, mode);
@@ -166,11 +175,9 @@ namespace System.IO
 
         public static void Copy(string sourceFileName, string destFileName, bool overwrite)
         {
-            FileStream from = OpenRead(sourceFileName);
-            FileStream to = new FileStream(destFileName, overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.Write);
+            using FileStream from = OpenRead(sourceFileName);
+            using FileStream to = new FileStream(destFileName, overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.Write);
             from.CopyTo(to);
-            to.Close();
-            from.Close();
         }
 
         public static void Move(string sourceFileName, string destFileName) => Move(sourceFileName, destFileName, false);
@@ -193,7 +200,7 @@ namespace System.IO
             }
             else if (result < 0)
             {
-                IOError.Fail(sourceFileName, result);
+                IOError.Fail(result == -Errno.ENOENT ? destFileName : sourceFileName, result);
             }
         }
 
@@ -202,7 +209,7 @@ namespace System.IO
         {
             if (path == null)
                 UrtRuntime.ArgumentNull("path");
-            MemPtr stat = Memory.Alloc(64);
+            MemPtr stat = UrtRuntime.Allocate(64);
             DateTime result = Fs.Stat(path, stat) == 0 ? DateTime.FromUnix(Memory.LoadInt64(stat + 48))
                 : new DateTime(1601, 1, 1, 0, 0, 0, DateTimeKind.Utc);
             Memory.Free(stat);
@@ -218,7 +225,7 @@ namespace System.IO
                 UrtRuntime.ArgumentNull("path");
             if (lastWriteTimeUtc.Kind == DateTimeKind.Unspecified)
                 lastWriteTimeUtc = DateTime.SpecifyKind(lastWriteTimeUtc, DateTimeKind.Utc);
-            MemPtr times = Memory.Alloc(16);
+            MemPtr times = UrtRuntime.Allocate(16);
             Memory.Store(times, lastWriteTimeUtc.ToUnix());
             Memory.Store(times + 8, lastWriteTimeUtc.ToUnix());
             long result = Fs.Utimens(path, times);
@@ -234,7 +241,7 @@ namespace System.IO
             if (path == null)
                 UrtRuntime.ArgumentNull("path");
             long result = Fs.Unlink(path);
-            if (result < 0 && result != -Errno.ENOENT)
+            if (result < 0 && (result != -Errno.ENOENT || IOError.NoDirectory(path)))
                 IOError.Fail(path, result);
         }
     }

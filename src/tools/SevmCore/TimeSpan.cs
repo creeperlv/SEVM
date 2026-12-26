@@ -28,12 +28,12 @@ namespace System
             ticks = total * TicksPerMillisecond;
         }
 
-        private static void Overflow() => SevmRuntime.FailFast("System.OverflowException: TimeSpan overflowed because the duration is too long.");
+        private static void Overflow() => throw new OverflowException("TimeSpan overflowed because the duration is too long.");
 
         private static TimeSpan FromTicks(double value)
         {
             if (Double.IsNaN(value))
-                SevmRuntime.FailFast("System.ArgumentException: TimeSpan does not accept floating point Not-a-Number values.");
+                throw new ArgumentException("TimeSpan does not accept floating point Not-a-Number values.");
             if (value > Int64.MaxValue || value < Int64.MinValue)
                 Overflow();
             return new TimeSpan(value == Int64.MaxValue ? Int64.MaxValue : (long)value);
@@ -103,7 +103,7 @@ namespace System
             if (value == null)
                 return 1;
             if (!(value is TimeSpan))
-                SevmRuntime.FailFast("System.ArgumentException: Object must be of type TimeSpan.");
+                throw new ArgumentException("Object must be of type TimeSpan.");
             return CompareTo((TimeSpan)value);
         }
 

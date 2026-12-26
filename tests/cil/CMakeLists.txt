@@ -77,6 +77,15 @@ foreach(case
   list(GET case 1 message)
   add_test(NAME cil-panic-${argument} COMMAND sevm-urt ${out}/panics.sevm ${argument})
   set_tests_properties(cil-panic-${argument} PROPERTIES PASS_REGULAR_EXPRESSION "${message}")
+  # The same text for a `catch`, except for what no program can catch.
+  if(NOT argument MATCHES "^(thread|failfast|recursion|finally)$")
+    string(REGEX REPLACE "^Unhandled exception. " "" message "${message}")
+    string(REGEX REPLACE "^null$" "System.NullReferenceException: Object" message "${message}")
+    string(REPLACE "division by zero" "System.DivideByZeroException" message "${message}")
+    add_test(NAME cil-caught-${argument} COMMAND sevm-urt ${out}/panics.sevm caught ${argument})
+    set_tests_properties(cil-caught-${argument} PROPERTIES PASS_REGULAR_EXPRESSION "caught [^\n]*${message}"
+      FAIL_REGULAR_EXPRESSION "Unhandled")
+  endif()
 endforeach()
 
 if(SEVM_URT_FFI)

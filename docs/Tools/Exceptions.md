@@ -1,6 +1,6 @@
 # Exceptions
 
-**Status:** design for task BCL-11 of the [plan](../IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs), accepted by the owner with decisions D-45 to D-48. Implemented so far: steps BCL-11.1, the VM and the assembler tools, and BCL-11.2 and BCL-11.3, `try`, `catch`, `when`, `finally` and `throw` in C#. When a step is done, its spec is in `INSTRUCTIONS.md`, `ASSEMBLY.md` or `CILTranspiler.md`.
+**Status:** design for task BCL-11 of the [plan](../IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs), accepted by the owner with decisions D-45 to D-48. Implemented so far: steps BCL-11.1, the VM and the assembler tools, and BCL-11.2 and BCL-11.3, `try`, `catch`, `when`, `finally` and `throw` in C#, and BCL-11.4, a library that throws. When a step is done, its spec is in `INSTRUCTIONS.md`, `ASSEMBLY.md` or `CILTranspiler.md`.
 
 **Goal:** `try`, `catch`, `finally`, `throw`, `using`, `lock` and `foreach` over an `IEnumerable` in C# guests, and a library that throws where it now ends the program. Programs without them stay as fast as they are.
 
@@ -124,7 +124,7 @@ A jump out of several levels runs the `finally` blocks from the inside out, each
 
 ### Exceptions of generated code
 
-The index check, casts, `newarr` and unboxing call functions of `SevmRuntime` that end the program today. They will throw instead. If there is no memory for the exception itself, the program ends as today.
+The index check, casts, `newarr` and unboxing call functions of `SevmRuntime` that throw. If there is no memory for the exception itself, the program ends as today.
 
 `long.MinValue / -1` keeps its result, where .NET throws an `OverflowException`. `checked` stays unsupported (`SCIL008`); it becomes easy afterwards, but is not a part of this task.
 
@@ -135,8 +135,9 @@ The index check, casts, `newarr` and unboxing call functions of `SevmRuntime` th
 ## 4. The library
 
 - **`SevmCore`:** `Exception` with `Message`, `InnerException`, `StackTrace` and `ToString`, and the exceptions of `System` that it throws, such as `ArgumentNullException`, `InvalidOperationException` and `FormatException`.
-- **`Sevm.Net.Standard`:** `System.IO` exceptions, `DllNotFoundException`, `EntryPointNotFoundException`, `ObjectDisposedException` and `Monitor`.
-- About 100 places call `FailFast` with the name of an exception. They throw that exception with the same message. `Environment.FailFast` still ends the program.
+- **`Sevm.Net.Standard`:** `System.IO` exceptions, `DllNotFoundException`, `EntryPointNotFoundException`, `UnauthorizedAccessException`, `ObjectDisposedException` and `Monitor`.
+- Where the library ended the program with the name of an exception, it throws that exception. Files that a function of the library has open are closed first. `Environment.FailFast` still ends the program, and so does a program for the collector in a host without one.
+- **Missing files:** `FileNotFoundException` if the directory exists, otherwise `DirectoryNotFoundException`, as in .NET.
 - **Nothing catches it:** the program ends like now, exit code 134 or a trap for the host, with `Unhandled exception. ` in front of the text. In .NET, `finally` blocks need not run then. Here they do not run if the exception finds no handler at all. A `finally` on the way counts as a handler, so it runs, and the program ends when the exception leaves the last one.
 - **Threads:** an exception that leaves the function of a thread ends the program, as in .NET.
 - **Embedded hosts** see `SEVM_ERR_TRAP` with this text from a call, as they do today. They can call the VM again.
@@ -188,7 +189,7 @@ Each step builds, passes all tests on Windows and Linux, and is at least one com
 | BCL-11.1, done | `EXC` with its two operations, traps 1 and 2 in the VM. Specs, golden files, assembler, disassembler, C and C# constants, fuzzers | C and assembly tests: nested handlers, a handler that throws, borders of host calls, coroutines, fuel, wrong targets. No loop of `bench_vm` is slower than the noise |
 | BCL-11.2, done | `try`, `catch`, `throw`, `throw;`, `when` in the transpiler, exception types of `SevmCore`, exceptions of generated code | A program prints the same as with .NET: normal, Debug, `--gc`, and with a collection at every allocation |
 | BCL-11.3, done | `finally`, `using`, `foreach` over `IEnumerable` | The same, with `return`, `break` and `goto` out of nested `finally` blocks, and exceptions inside of them |
-| BCL-11.4 | `SevmCore` and `Sevm.Net.Standard` throw | Every message of the panic tests can also be caught. Hosts in C, C++ and C# get the text of an exception that nothing catches |
+| BCL-11.4, done | `SevmCore` and `Sevm.Net.Standard` throw | Every message of the panic tests can also be caught. Hosts in C, C++ and C# get the text of an exception that nothing catches |
 | BCL-11.5 | Stack traces | `StackTrace` names the methods from the `throw` outwards, also after `throw;` |
 | BCL-11.6 | `lock` and `Monitor`, `--lock-without-threads` | A test with threads that fails without the lock, normal and with the collector, with threads of the system and emulated ones. In a host without threads, both settings of the option |
 
@@ -196,5 +197,5 @@ BCL-11.1 comes first, because all others need it. Until 11.6 is done, `SCIL003` 
 
 ## 6. Risks
 
-- **Library size:** throwing brings exception classes and `ToString` into nearly every module. With BCL-11.2, a small program grows by 7 to 8 KB (`hello`: from 4.4 to 11.9 KB), and `jsrt` by 1.5%. The limit for this was 10 KB.
+- **Library size:** throwing brings exception classes and `ToString` into nearly every module. With BCL-11.2, a small program grows by 7 to 8 KB (`hello`: from 4.4 to 11.9 KB), and `jsrt` by 1.5%. The limit for this was 10 KB. BCL-11.4 adds 11 KB to a program that uses files (`wordcount`: from 36.0 to 47.1 KB), and nothing to `hello`.
 - **Unwritten variables:** the transpiler keeps copies of variables in registers and writes some results directly into variables. The program `Exceptions.cs` of the differential test has calls that throw in the middle of an assignment.

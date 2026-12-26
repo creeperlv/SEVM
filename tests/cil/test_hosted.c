@@ -222,6 +222,8 @@ static void core(const void* bytes, size_t length, int with_panic, int stripped)
     SEVM* v;
     SEVMCpu* c;
     char trace[512];
+    uint64_t text;
+    int safe;
     CHECK_EQ(SEVM_CreateVM(&v), SEVM_OK);
     if (collected)
         CHECK_EQ(SEVM_EnableGC(v), SEVM_OK);
@@ -239,6 +241,18 @@ static void core(const void* bytes, size_t length, int with_panic, int stripped)
     SEVM_SetRegValue_int32(c, 0, 2);
     CHECK_EQ(SEVM_Call(c, "element"), SEVM_OK);
     CHECK_EQ(SEVM_GetRegValue_int32(c, 0), 9);
+    /* An exception of the library, with a text that is no number */
+    CHECK_EQ(SEVM_Call(c, "text"), SEVM_OK);
+    text = SEVM_GetRegValue_uint64(c, 0);
+    for (safe = 0; safe < 2; safe++) {
+        SEVM_SetRegValue_uint64(c, 0, text);
+        SEVM_SetRegValue_int32(c, 1, safe);
+        CHECK_EQ(SEVM_Call(c, "parse"), safe ? SEVM_OK : SEVM_ERR_TRAP);
+        if (safe)
+            CHECK_EQ(SEVM_GetRegValue_int32(c, 0), -1);
+        else if (with_panic)
+            CHECK_STR(SEVM_GetLastErrorCPU(c), "Unhandled exception. System.FormatException: The input string 'host 5' was not in a correct format.");
+    }
     SEVM_DestroyVM_CPU(c);
     SEVM_DestroyVM(v);
 }

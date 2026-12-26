@@ -50,9 +50,15 @@ namespace System.IO
             if (bufferSize <= 0)
                 UrtRuntime.ArgumentOutOfRange("bufferSize");
             byte[] buffer = new byte[bufferSize];
-            for (int n = Read(buffer, 0, bufferSize); n != 0; n = Read(buffer, 0, bufferSize))
-                destination.Write(buffer, 0, n);
-            Memory.Free(buffer);
+            try
+            {
+                for (int n = Read(buffer, 0, bufferSize); n != 0; n = Read(buffer, 0, bufferSize))
+                    destination.Write(buffer, 0, n);
+            }
+            finally
+            {
+                Memory.Free(buffer);
+            }
         }
 
         public virtual void Close() => Dispose(true);
@@ -91,7 +97,7 @@ namespace System.IO
                 UrtRuntime.ArgumentOutOfRange("access");
             if ((mode == FileMode.Append && access != FileAccess.Write)
                 || (access == FileAccess.Read && (mode == FileMode.CreateNew || mode == FileMode.Create || mode == FileMode.Truncate)))
-                Environment.FailFast("System.ArgumentException: This FileMode is invalid with this FileAccess.");
+                throw new ArgumentException("This FileMode is invalid with this FileAccess.", "access");
             int flags = access == FileAccess.Read ? OpenFlags.RDONLY : access == FileAccess.Write ? OpenFlags.WRONLY : OpenFlags.RDWR;
             switch (mode)
             {
@@ -125,7 +131,7 @@ namespace System.IO
         private void CheckOpen()
         {
             if (fd < 0)
-                IOError.Closed();
+                IOError.Closed("Cannot access a closed file.");
         }
 
         public override long Length
@@ -178,7 +184,7 @@ namespace System.IO
                 if (buffer == null)
                     buffer = new byte[BufferSize];
                 position = 0;
-                available = 0; /* also if the next line ends the program */
+                available = 0; /* also if the next line throws */
                 available = ReadInto(buffer, 0, buffer.Length);
             }
             return available != 0;
@@ -301,7 +307,7 @@ namespace System.IO
         private void Check(bool write)
         {
             if (closed)
-                IOError.Closed();
+                IOError.Closed("Cannot access a closed Stream.");
             if (write && !writable)
                 IOError.NotSupported("writing");
         }
@@ -339,7 +345,7 @@ namespace System.IO
             if (end <= buffer.Length)
                 return;
             if (!expandable)
-                Environment.FailFast("System.NotSupportedException: Memory stream is not expandable.");
+                throw new NotSupportedException("Memory stream is not expandable.");
             int size = buffer.Length < 128 ? 256 : buffer.Length > Int32.MaxValue / 2 ? Int32.MaxValue : buffer.Length * 2;
             byte[] old = buffer, larger = new byte[size < end ? end : size];
             Memory.Copy(Memory.DataOf(old), Memory.DataOf(larger), (ulong)length);
@@ -381,7 +387,7 @@ namespace System.IO
             IOError.CheckRange(buffer, offset, count);
             Check(true);
             if (count > Int32.MaxValue - position)
-                Environment.FailFast("System.IO.IOException: Stream was too long.");
+                throw new IOException("Stream was too long.");
             if (position > length)
                 Extend(position);
             Reserve(position + count);
@@ -398,7 +404,7 @@ namespace System.IO
             if (offset > Int32.MaxValue - from)
                 UrtRuntime.ArgumentOutOfRange("offset");
             if (offset < -from)
-                Environment.FailFast("System.IO.IOException: An attempt was made to move the position before the beginning of the stream.");
+                throw new IOException("An attempt was made to move the position before the beginning of the stream.");
             position = (int)(from + offset);
             return position;
         }

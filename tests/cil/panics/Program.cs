@@ -15,7 +15,7 @@ public class OwnException : Exception
     public override string Message => "own " + code.ToString();
 }
 
-/* Each argument ends the program in another way. */
+/* Each argument ends the program in another way, or its exception is caught if `caught` stands before it. */
 public static class Program
 {
     public static int zero;
@@ -23,9 +23,24 @@ public static class Program
 
     public static int Main(string[] args)
     {
+        if (args[0] != "caught")
+            return Run(args[0]);
+        try
+        {
+            return Run(args[1]);
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine("caught " + e.ToString());
+            return 0;
+        }
+    }
+
+    private static int Run(string what)
+    {
         int[] a = new int[3];
         string s = "abc";
-        switch (args[0])
+        switch (what)
         {
             case "ok": return a.Length + s.Length;
             case "index": return a[3 + zero];
