@@ -20,6 +20,7 @@ public static class Program
         GenericTests.Generic.Run();
         DelegateTests.Delegates.Run();
         CollectionTests.Collections.Run();
+        LinqTests.Queries.Run();
         FormatTests.Formats.Run();
         Library.Run(args);
         return 42;
