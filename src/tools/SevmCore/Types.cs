@@ -18,6 +18,12 @@ namespace System
 
     public abstract class ValueType : Object { }
 
+    /// <summary>Only for the arguments of attributes. There is no reflection: the transpiler rejects `typeof` in code.</summary>
+    public abstract class Type
+    {
+        [SevmIntrinsic] public static extern Type GetTypeFromHandle(RuntimeTypeHandle handle);
+    }
+
     /// <summary>The transpiler adds the methods to every enum.</summary>
     public abstract class Enum : ValueType, IComparable, IFormattable
     {

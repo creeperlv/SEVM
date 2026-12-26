@@ -23,13 +23,13 @@ sevm_cil(library ${out}/libs/library.sevm ${CMAKE_CURRENT_SOURCE_DIR}/library/ci
 sevm_assemble(${out}/libs/bridge.sevm SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/bridge.sevmasm)
 sevm_assemble(${out}/libs/triple.sevm SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../urt/libs/triple.sevmasm)
 add_custom_target(cil_libraries ALL DEPENDS ${out}/libs/bridge.sevm ${out}/libs/triple.sevm)
-foreach(name system threads locks imports)
+foreach(name system threads locks tasks imports)
   run_program(${name} SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/${name}/Program.cs PROJECT ${CMAKE_CURRENT_SOURCE_DIR}/${name}/cil-${name}.csproj)
 endforeach()
 
 sevm_cil_again(locks_ignored ${out}/locks_ignored.sevm locks OPTIONS --lock-without-threads ignore)
 sevm_c_test(cil_test_locks test_locks.c)
-add_test(NAME cil-locks-emulated COMMAND cil_test_locks ${out}/locks.sevm ${out}/locks_ignored.sevm)
+add_test(NAME cil-locks-emulated COMMAND cil_test_locks ${out}/locks.sevm ${out}/locks_ignored.sevm ${out}/tasks.sevm)
 
 set(samples hello wordcount primes)
 if(SEVM_URT_FFI)
@@ -141,8 +141,9 @@ foreach(mode gc gc-stress)
     -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/pointers/Program.cs -DPROGRAM=${dir}/pointers.sevm -DDIR=${dir}/run/pointers -P ${run})
   run_collected(threads ${CMAKE_CURRENT_SOURCE_DIR}/threads/Program.cs)
   run_collected(locks ${CMAKE_CURRENT_SOURCE_DIR}/locks/Program.cs)
+  run_collected(tasks ${CMAKE_CURRENT_SOURCE_DIR}/tasks/Program.cs)
   sevm_cil_again(locks_ignored_${mode} ${dir}/locks_ignored.sevm locks OPTIONS ${options} --lock-without-threads ignore)
-  add_test(NAME cil-locks-emulated-${mode} COMMAND cil_test_locks ${dir}/locks.sevm ${dir}/locks_ignored.sevm collected)
+  add_test(NAME cil-locks-emulated-${mode} COMMAND cil_test_locks ${dir}/locks.sevm ${dir}/locks_ignored.sevm ${dir}/tasks.sevm collected)
   sevm_cil(sample_palindromes_${mode} ${dir}/sample_palindromes.sevm
     ${CMAKE_SOURCE_DIR}/samples/csharp/palindromes/palindromes.csproj OPTIONS ${options})
   add_test(NAME cil-sample_palindromes-${mode} COMMAND ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt>

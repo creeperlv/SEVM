@@ -225,7 +225,10 @@ int host(int argc, char** argv)
                 {"/packed", std::make_shared<Inverted>(bcl::memory(1 << 20).value())}};
     o.args.assign(argv + 2, argv + argc);
     o.inherit_stdio = true;
-    auto r = run(Vm::create().value(), std::move(o));
+    o.emulated_threads = o.args.back() == "emulated";
+    Vm vm = Vm::create().value();
+    (void)vm.enable_gc(); /* Programs that were translated without it do not use it, and the build can leave it out. */
+    auto r = run(std::move(vm), std::move(o));
     if (!r)
         std::fprintf(stderr, "%s\n", r.error().message.c_str());
     return r.value_or(1);

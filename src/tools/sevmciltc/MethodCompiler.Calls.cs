@@ -563,7 +563,7 @@ public sealed partial class MethodCompiler
             {
                 string name = values[0].Literal ?? throw new CilException(Codes.Interop, "FunctionAddress needs a literal");
                 code.DropConstant(values[0].Reg);
-                code.Emit(Ins.LoadSym(home, (uint)module.ExportedFunction(name)));
+                code.Emit(Ins.LoadSym(home, (uint)module.ExportedFunction(name, method.Module)));
                 break;
             }
             case ("Memory", "Store"):

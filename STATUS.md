@@ -1,6 +1,6 @@
 # SEVM Status
 
-**Last updated:** 2026-12-26 · **Current phase:** 6, .NET BCL · **Next task:** BCL-15
+**Last updated:** 2026-12-26 · **Current phase:** 6, .NET BCL · **Next task:** BCL-16
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
@@ -21,7 +21,7 @@ The VM core and the assembler tools work. The VM can run guest threads in turns,
 | 7 Garbage collector, first as a guest module | Done | 7 / 7 |
 | 9 Native collector, before Phase 8 | Done | 9 / 9 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Done | 14 / 14 |
-| 6 .NET BCL as a library for every host | In progress | 7 / 7, BCL-19 and BCL-11 to BCL-14, then BCL-15 to BCL-18 |
+| 6 .NET BCL as a library for every host | In progress | 7 / 7, BCL-19 and BCL-11 to BCL-15, then BCL-16 to BCL-18 |
 
 ## Tasks of the current phase
 
@@ -42,7 +42,8 @@ States: `todo`, `doing`, `blocked`, `done`.
 | BCL-13 | done | Delegates, lambdas, closures and events, `Func`, `Action`, `Predicate`, `EventHandler`. `in` and `out` also between strings and objects |
 | BCL-14 | done | Collections, arrays and strings as `IEnumerable<T>`, `yield`, and LINQ |
 | BCL-16 | doing | Numbers with all formats and back, exact as in .NET, `string.Format` and interpolated strings are done. Regular expressions are missing |
-| BCL-15, BCL-17, BCL-18 | todo | Language features and the rest of .NET, see the [plan](docs/IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs) |
+| BCL-15 | done | Threads, tasks, `async` and `await`, async streams, `Parallel`, concurrent collections, and what threads wait for. Also in hosts with emulated threads and without threads |
+| BCL-17, BCL-18 | todo | Language features and the rest of .NET, see the [plan](docs/IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs) |
 | JS-01 | done | `sevmciltc`: function pointers, `[SevmTagged]`, `[SevmReinterpret]`, exports without a check for the initialisation |
 | JS-02 | done | `jsrt` in C#: values, strings, exact conversion of numbers to text and back |
 | JS-03 | done | Objects, functions, operators |
@@ -59,7 +60,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 ## Next steps
 
-BCL-15, threads and tasks. BCL-16 to BCL-18 bring regular expressions, HTTP and a decision on UTF-16 strings.
+Regular expressions, the rest of BCL-16. Then BCL-17, sockets and HTTP, and BCL-18, a decision on UTF-16 strings.
 
 Not done since Phase 8 began: basic tests on Linux arm64 and macOS arm64.
 
@@ -88,6 +89,7 @@ Full text: [section 2 of the plan](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-sp
 | D-45 to D-48 | Exceptions: one opcode with which the VM drops frames, null pointers and division by zero can be caught, stack traces through two optional syscalls, and `lock` that can be ignored in hosts without threads |
 | D-49 | The VM can emulate threads by running its CPUs in turns |
 | D-50 | Generics: one copy for each set of arguments |
+| D-51 | Tasks: one lock for all, and in a host without threads a wait runs the work of the pool |
 | D-28 | In the limited BCL, string length and indexing count UTF-8 bytes |
 | D-30 | FFI passing rules: the transpiler, not the runtime, skips length headers; native pointers are mapped explicitly with a length; closures can be freed |
 | – | No GitHub Actions workflow. Windows x64 and Linux x64 (WSL) are verified for every task, Linux arm64 and macOS arm64 from time to time |

@@ -60,6 +60,8 @@ public sealed partial class ModuleCompiler
             Function(entry);
             if (entry.Parameters.Count > 0)
                 Guard(() => Function(UrtRuntime("Arguments", "the arguments of Main")), Names.Method(entry));
+            if (EndOfAsync(entry) is { } end)
+                Guard(() => Function(UrtRuntime(end, "async Main")), Names.Method(entry));
         }
         var exports = new List<(string? Name, MethodDefinition Method, bool Direct)>();
         foreach (MethodDefinition m in all)
@@ -86,12 +88,12 @@ public sealed partial class ModuleCompiler
 
         if (Collected)
             Function(Runtime("NoCollector")); /* for the code that ShadowStack adds */
-        while (queue.TryDequeue(out MethodDefinition? m))
+        Translate();
+        int? wait = null;
+        if (entry != null && methods.ContainsKey("System.Void System.Threading.Thread::Start()"))
         {
-            var u = new Uses();
-            uses[m] = u;
-            if (new MethodCompiler(this, m, u, diagnostics).Compile() is { } code)
-                functions.Add((methods[m.FullName].Symbol, code));
+            wait = Function(UrtRuntime("WaitForThreads", "threads"));
+            Translate();
         }
         if (diagnostics.Errors.Count > 0)
             return null;
@@ -99,7 +101,7 @@ public sealed partial class ModuleCompiler
         foreach (var (name, m, direct) in exports)
             ExportMethod(name, m, direct ? -1 : init);
         if (entry != null)
-            EntryThunk(entry, init);
+            EntryThunk(entry, init, wait);
         FillTypes();
         if (Collected)
         {
@@ -108,6 +110,17 @@ public sealed partial class ModuleCompiler
                 stack.Protect(code);
         }
         return Finish();
+    }
+
+    private void Translate()
+    {
+        while (queue.TryDequeue(out MethodDefinition? m))
+        {
+            var u = new Uses();
+            uses[m] = u;
+            if (new MethodCompiler(this, m, u, diagnostics).Compile() is { } code)
+                functions.Add((methods[m.FullName].Symbol, code));
+        }
     }
 
     private void Guard(Action action, string where)
@@ -154,12 +167,20 @@ public sealed partial class ModuleCompiler
         if (marked.Count == 0)
             return null;
         MethodDefinition entry = marked[0];
-        bool result = entry.ReturnType.IsVoid() || entry.ReturnType.Is("System.Int32");
+        bool result = entry.ReturnType.IsVoid() || entry.ReturnType.Is("System.Int32") || EndOfAsync(entry) != null;
         bool parameters = entry.Parameters.Count == 0 || (entry.Parameters.Count == 1 && entry.Parameters[0].ParameterType.Is("System.String[]"));
         if (!entry.IsStatic || !entry.HasCode() || !result || !parameters)
-            diagnostics.Add(Codes.Input, "the entry point must be static, take nothing or string[], and return void or int", entry);
+            diagnostics.Add(Codes.Input, "the entry point must be static, take nothing or string[], and return void, int, Task or Task<int>", entry);
         return entry;
     }
+
+    /* The compiler makes a method that waits for an `async Main` only in programs, and guests are libraries. */
+    private static string? EndOfAsync(MethodDefinition entry) => entry.ReturnType.FullName switch
+    {
+        "System.Threading.Tasks.Task" => "WaitForMain",
+        "System.Threading.Tasks.Task`1<System.Int32>" => "WaitForMainCode",
+        _ => null
+    };
 
     /* ---- Symbols ---------------------------------------------------------- */
 
@@ -213,17 +234,26 @@ public sealed partial class ModuleCompiler
 
     private static bool IsDirect(CustomAttribute export) => export.Properties.Any(p => p.Name == "Direct" && p.Argument.Value is true);
 
-    public int ExportedFunction(string name)
+    /// <summary>The function that a new thread or native code can call. A library can use its own as well, but they are not exported.</summary>
+    public int ExportedFunction(string name, ModuleDefinition user)
     {
-        foreach (MethodDefinition m in module.GetTypes().SelectMany(t => t.Methods))
+        foreach (MethodDefinition m in user.GetTypes().SelectMany(t => t.Methods))
             if (m.Attribute("Export") is { } a && (a.Argument(0) ?? Names.Method(m)) == name)
             {
                 int symbol = Function(m);
                 if (!Collected || IsDirect(a))
                     return symbol;
                 /* A new thread, or one of native code, has no shadow stack yet. The exported function sees to it. */
-                if (!exported.TryGetValue(m.FullName, out int thunk))
-                    exported[m.FullName] = thunk = AddSymbol(name, SymbolType.Function, SymbolFlags.Export);
+                if (exported.TryGetValue(m.FullName, out int thunk))
+                    return thunk;
+                exported[m.FullName] = thunk = AddSymbol(name, SymbolType.Function, user == module ? SymbolFlags.Export : SymbolFlags.Local);
+                if (user != module)
+                {
+                    var code = new Code { IsEntry = true };
+                    code.Emit(Instruction.CallSym((byte)m.Parameters.Count, 0, (uint)symbol));
+                    code.Emit(Instruction.Ret(0));
+                    functions.Add((thunk, code));
+                }
                 return thunk;
             }
         throw new CilException(Codes.Interop, $"no method is exported as '{name}'");
@@ -486,7 +516,7 @@ public sealed partial class ModuleCompiler
             AddFunction(name, SymbolFlags.Export, code);
     }
 
-    private void EntryThunk(MethodDefinition entry, int init)
+    private void EntryThunk(MethodDefinition entry, int init, int? wait)
     {
         var code = new Code { IsEntry = true };
         if (init >= 0)
@@ -494,8 +524,12 @@ public sealed partial class ModuleCompiler
         if (entry.Parameters.Count > 0)
             code.Emit(Instruction.CallSym(0, 0, (uint)Function(UrtRuntime("Arguments", "the arguments of Main"))));
         code.Emit(Instruction.CallSym((byte)entry.Parameters.Count, 0, (uint)methods[entry.FullName].Symbol));
-        if (entry.ReturnType.IsVoid())
+        if (EndOfAsync(entry) is { } end)
+            code.Emit(Instruction.CallSym(1, 0, (uint)Function(UrtRuntime(end, "async Main"))));
+        if (entry.ReturnType.IsVoid() || entry.ReturnType is not GenericInstanceType && EndOfAsync(entry) != null)
             code.Emit(Instruction.Set(0, 0));
+        if (wait is { } other)
+            code.Emit(Instruction.CallSym(1, 0, (uint)other)); /* returns its argument */
         code.Emit(Instruction.Ret(0));
         AddFunction("$entry", SymbolFlags.Local | SymbolFlags.Entry, code);
     }

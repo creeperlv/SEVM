@@ -43,7 +43,6 @@ namespace System.Threading
         private static Entry unused;
 
         [SevmSyscallExists(0x0006, 0x10)] private static extern bool HasThreads();
-        [SevmSyscallExists(0x0005, 0x01)] private static extern bool HasClock();
         [SevmIntrinsic] private static extern bool IgnoredWithoutThreads();
 
         /// <summary>Whether there is something to do.</summary>
@@ -105,37 +104,8 @@ namespace System.Threading
             unused = e;
         }
 
-        /* 0 in a host with emulated threads and no such syscall. Every change then starts the time again. */
-        private static long Now()
-        {
-            long now = 0;
-            if (HasClock())
-                Time.ClockGettime(1, out now);
-            return now;
-        }
-
-        /* Until something changes, or until the end. -1 is never, and 0 now. false: too late */
-        private static bool Sleep(Entry e, long end)
-        {
-            if (end == -1)
-                return Threads.CondWait(e.Changed, guard) == 0;
-            if (end == 0)
-                return false;
-            long left = end - Now();
-            if (left <= 0)
-                return false;
-            long result = Threads.CondTimedwait(e.Changed, guard, left);
-            if (result != 0 && result != -Errno.ETIMEDOUT)
-                throw new NotSupportedException("This host cannot wait for a time.");
-            return result == 0 || HasClock();
-        }
-
-        private static long End(int millisecondsTimeout)
-        {
-            if (millisecondsTimeout < -1)
-                UrtRuntime.ArgumentOutOfRange("millisecondsTimeout");
-            return millisecondsTimeout == Timeout.Infinite ? -1 : millisecondsTimeout == 0 ? 0 : Now() + millisecondsTimeout * 1000000L;
-        }
+        /* Until something changes, or until the end. false: too late */
+        private static bool Sleep(Entry e, long end) => Clock.Wait(e.Changed, guard, end);
 
         /* The guard is held. */
         private static bool Take(Entry e, long self, int depth, long end)
@@ -177,6 +147,19 @@ namespace System.Threading
             }
         }
 
+        /// <summary>For the library: does nothing in a host without threads.</summary>
+        internal static void Hold(object obj)
+        {
+            if (threads)
+                Enter(obj, -1);
+        }
+
+        internal static void Release(object obj)
+        {
+            if (threads)
+                Exit(obj);
+        }
+
         public static void Enter(object obj)
         {
             if (Check(obj))
@@ -194,7 +177,7 @@ namespace System.Threading
         public static bool TryEnter(object obj) => !Check(obj) || Enter(obj, 0);
         public static bool TryEnter(object obj, int millisecondsTimeout)
         {
-            long end = End(millisecondsTimeout);
+            long end = Clock.End(millisecondsTimeout);
             return !Check(obj) || Enter(obj, end);
         }
         public static bool TryEnter(object obj, TimeSpan timeout) => TryEnter(obj, (int)timeout.TotalMilliseconds);
@@ -244,7 +227,7 @@ namespace System.Threading
         /// <summary>Gives the lock away until another thread calls Pulse. false after the time.</summary>
         public static bool Wait(object obj, int millisecondsTimeout)
         {
-            long end = End(millisecondsTimeout);
+            long end = Clock.End(millisecondsTimeout);
             if (!Check(obj))
                 throw new NotSupportedException("This host has no threads, so nothing can end a Monitor.Wait.");
             var me = new Waiter();

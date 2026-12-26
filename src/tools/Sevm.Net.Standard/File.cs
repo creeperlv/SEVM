@@ -1,3 +1,5 @@
+using System.Threading;
+using System.Threading.Tasks;
 using sevmciltcore;
 using Sevm.Net.Standard.Posix;
 
@@ -161,6 +163,13 @@ namespace System.IO
             for (int i = 0; i < contents.Length; i++)
                 writer.WriteLine(contents[i]);
         }
+
+        public static Task<byte[]> ReadAllBytesAsync(string path, CancellationToken cancellationToken = default(CancellationToken)) => Task.Run(() => ReadAllBytes(path), cancellationToken);
+        public static Task<string> ReadAllTextAsync(string path, CancellationToken cancellationToken = default(CancellationToken)) => Task.Run(() => ReadAllText(path), cancellationToken);
+        public static Task<string[]> ReadAllLinesAsync(string path, CancellationToken cancellationToken = default(CancellationToken)) => Task.Run(() => ReadAllLines(path), cancellationToken);
+        public static Task WriteAllBytesAsync(string path, byte[] bytes, CancellationToken cancellationToken = default(CancellationToken)) => Task.Run(() => WriteAllBytes(path, bytes), cancellationToken);
+        public static Task WriteAllTextAsync(string path, string contents, CancellationToken cancellationToken = default(CancellationToken)) => Task.Run(() => WriteAllText(path, contents), cancellationToken);
+        public static Task AppendAllTextAsync(string path, string contents, CancellationToken cancellationToken = default(CancellationToken)) => Task.Run(() => AppendAllText(path, contents), cancellationToken);
 
         public static FileStream Open(string path, FileMode mode) => new FileStream(path, mode);
         public static FileStream Open(string path, FileMode mode, FileAccess access) => new FileStream(path, mode, access);

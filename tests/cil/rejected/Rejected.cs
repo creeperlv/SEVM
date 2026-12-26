@@ -85,11 +85,6 @@ public static class Rejected
 }
 
 /* What SevmCore does not have, so that the C# compiler accepts the code above. */
-namespace System
-{
-    public abstract class Type { public static extern Type GetTypeFromHandle(RuntimeTypeHandle handle); }
-}
-
 namespace System.Runtime.InteropServices
 {
     [AttributeUsage(AttributeTargets.Field)]

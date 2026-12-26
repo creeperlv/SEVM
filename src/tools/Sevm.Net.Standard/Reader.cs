@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using sevmciltcore;
 
 namespace System.IO
@@ -65,6 +66,8 @@ namespace System.IO
             return text.Take();
         }
 
+        public virtual Task<string> ReadLineAsync() => Task.Run(() => ReadLine());
+        public virtual Task<string> ReadToEndAsync() => Task.Run(() => ReadToEnd());
         public virtual void Close() => Dispose(true);
         public void Dispose() => Close();
         protected virtual void Dispose(bool disposing) { }

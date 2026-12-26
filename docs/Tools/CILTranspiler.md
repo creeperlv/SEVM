@@ -87,7 +87,7 @@ The SDK has these custom metadata attributes:
 
 | Attribute | Target | SEVM Emission Effect |
 | :--- | :--- | :--- |
-| `[SevmEntry]` | `static` method | The program starts here. Default: the entry point of the assembly, or the only static method `Main`. The generated function `$entry` has `SYM_FLAG_ENTRY` (`0x0008`); it runs `$module_init`, then passes the arguments. |
+| `[SevmEntry]` | `static` method | The program starts here. Default: the entry point of the assembly, or the only static method `Main`. It returns `void`, `int`, `Task` or `Task<int>`. The generated function `$entry` has `SYM_FLAG_ENTRY` (`0x0008`); it runs `$module_init`, then passes the arguments. |
 | `[SevmExport("alias")]` | Static method / `static` field | Sets `SYM_FLAG_EXPORT` (`0x0002`); uses `"alias"` if provided, else mangled name. If there are static constructors, the export is a small function that runs `$module_init` first. `Direct = true` leaves this function out, for modules whose users call another export before. |
 | `[SevmImport("libName")]` | `extern` method / field | Also `[SevmImport("libName", "symbol")]`; without a symbol, the plain name of the member. Emits `SYM_LIBRARY` entry for `"libName"` + `SYM_FUNCTION`/`SYM_GLOBAL` with `SYM_FLAG_IMPORT` (`0x0004`). |
 | `[SevmSyscallExists(nsId, fnId)]` | `static extern bool` method without parameters | Call sites emit `SYSCALLT` (`0x27`), which tells whether the host has the syscall. Without the numbers in the attribute, they are the two parameters of the method, and call sites emit `SYSCALLRT` (`0x29`). |
@@ -241,6 +241,20 @@ Loops over an array or a string are loops with an index. No collection is involv
 * **`yield`** is a class that the C# compiler makes. Its `Dispose`, which `foreach` calls, runs the `finally` blocks around the last `yield return`. `MoveNext` runs them in a `fault` block after an exception, see [Exceptions.md](Exceptions.md).
 
 ---
+
+### 5.9 `async` and Threads
+
+The C# compiler turns an `async` method into a struct with a method `MoveNext`. The types that this struct uses are in `Sevm.Net.Standard`, so `sevmciltc` needs nothing for it. At its first wait, the builder writes the new `Task` into the struct, moves the struct into a box, and keeps a delegate to the `MoveNext` of the box in the task. A method that never waits allocates only its task.
+
+One mutex protects all tasks, events and semaphores (decision D-51). It is held for a few instructions, never while code of the program runs. Everything that waits, waits for the same condition variable, and looks again after each change.
+
+`sevmciltc` does three things:
+
+- `Main` may return `Task` or `Task<int>`. `$entry` waits for it.
+- If the program can call `Thread.Start`, `$entry` waits after `Main` for the threads that are not in the background.
+- `Memory.FunctionAddress` also finds the functions with `[SevmExport]` in the library that calls it. They are not exported by the program. With `--gc`, they give the CPU of the new thread its shadow stack.
+
+An atomic syscall needs an address that is a multiple of the size. The elements of a `long[]` have none, because the length in front of them has 4 bytes, so `Interlocked` uses the mutex for them.
 
 ## 6. Host Syscall Binding (`[SevmSyscall]`)
 

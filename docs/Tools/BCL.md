@@ -147,6 +147,7 @@ A program sets `UseSevmNetStandard` in its project, see the [guide](CSHARP-GUIDE
 | `Sevm.Net.Standard`, for hosts with `sevmbcl` | `Console` with `In`, `Out`, `Error` and `SetOut`; `Environment` |
 | | `System.IO`: `File`, `Directory`, `Path`, `Stream`, `FileStream`, `MemoryStream`, `TextReader`, `StreamReader`, `StringReader`, `TextWriter`, `StreamWriter`, `StringWriter` |
 | | `DateTime` with `ToString(format)`, `System.Diagnostics.Stopwatch` |
+| | [Threads and tasks](CSHARP-GUIDE.md#threads-and-tasks), also in hosts without threads |
 
 A test runs the same source on .NET and in SEVM and compares the output. These differences are intended:
 
@@ -155,7 +156,7 @@ A test runs the same source on .NET and in SEVM and compares the output. These d
 - Text is UTF-8. `Length`, `Read` and `Peek` count bytes.
 - `Environment.NewLine` and `TextWriter.NewLine` are `"\n"`. `Path` uses `/`; with the files of Windows, in `sevm-urt` without `--root`, it also accepts `\` and drives.
 - `Directory.CreateDirectory` returns nothing. Dates use the invariant culture.
-- `Task`, regular expressions and HTTP do not exist yet. They are tasks BCL-15 to BCL-17 of the [plan](../IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs).
+- Regular expressions and HTTP do not exist yet. They are tasks BCL-16 and BCL-17 of the [plan](../IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs).
 
 # sevm-urt
 

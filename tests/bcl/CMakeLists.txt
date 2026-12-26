@@ -25,3 +25,17 @@ sevm_c_test(bcl_cpp test_bcl_cpp.cpp)
 target_link_libraries(bcl_cpp PRIVATE sevm_cpp sevm_bcl_static)
 add_test(NAME bcl-cpp COMMAND bcl_cpp ${guest})
 bcl_guest_test(cpp $<TARGET_FILE:bcl_cpp> -DNO_OPTIONS=1)
+
+# Tasks in a host without threads, and with emulated ones. tests/cil runs the program with threads of the system.
+set(tasks ${CMAKE_BINARY_DIR}/tests/cil)
+foreach(threads alone emulated)
+  add_test(NAME bcl-tasks-${threads} COMMAND ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:bcl_cpp> -DNO_OPTIONS=1 -DMORE_ARGS=${threads}
+    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/../cil/tasks/Program.cs -DPROGRAM=${tasks}/tasks.sevm
+    -DDIR=${CMAKE_CURRENT_BINARY_DIR}/run/tasks_${threads} -P ${CMAKE_SOURCE_DIR}/tests/urt/run.cmake)
+  if(NOT SEVM_GC)
+    continue()
+  endif()
+  add_test(NAME bcl-tasks-${threads}-gc COMMAND ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:bcl_cpp> -DNO_OPTIONS=1 -DMORE_ARGS=${threads}
+    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/../cil/tasks/Program.cs -DPROGRAM=${tasks}/gc/tasks.sevm
+    -DDIR=${CMAKE_CURRENT_BINARY_DIR}/run/tasks_${threads}_gc -P ${CMAKE_SOURCE_DIR}/tests/urt/run.cmake)
+endforeach()

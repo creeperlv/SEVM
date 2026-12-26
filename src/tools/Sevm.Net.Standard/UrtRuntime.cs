@@ -52,6 +52,16 @@ namespace System
             return result;
         }
 
+        internal static void WaitForMain(Threading.Tasks.Task main) => main.GetAwaiter().GetResult();
+        internal static int WaitForMainCode(Threading.Tasks.Task<int> main) => main.GetAwaiter().GetResult();
+
+        /// <summary>Called after Main, if the program can start threads: only those in the background end with it.</summary>
+        internal static long WaitForThreads(long exitCode)
+        {
+            Threading.Thread.WaitForOthers();
+            return exitCode;
+        }
+
         /// <summary>Handle of a native library.</summary>
         internal static ulong LoadLibrary(MemPtr name)
         {

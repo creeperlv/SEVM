@@ -1,10 +1,11 @@
+using System.Threading.Tasks;
 using System.Text;
 using sevmciltcore;
 
 namespace System.IO
 {
     /// <summary>A class for another target overrides Write(string), and everything else uses it.</summary>
-    public abstract class TextWriter : IDisposable
+    public abstract class TextWriter : IDisposable, IAsyncDisposable
     {
         /// <summary>"\n" on every platform, because a module does not know its platform.</summary>
         public virtual string NewLine { get; set; } = "\n";
@@ -61,6 +62,11 @@ namespace System.IO
         public void Write(string format, object arg0, object arg1) => Write(String.Format(format, arg0, arg1));
         public void WriteLine(string format, object arg0, object arg1) => WriteLine(String.Format(format, arg0, arg1));
 
+        public virtual Task WriteAsync(string value) => Task.Run(() => Write(value));
+        public virtual Task WriteLineAsync(string value) => Task.Run(() => WriteLine(value));
+        public Task WriteLineAsync() => WriteLineAsync(null);
+        public virtual Task FlushAsync() => Task.Run(() => Flush());
+        public virtual ValueTask DisposeAsync() => new ValueTask(Task.Run(() => Dispose()));
         public virtual void Flush() { }
         public virtual void Close() => Dispose(true);
         public void Dispose() => Close();

@@ -114,7 +114,7 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 - `try`, `catch`, `when`, `finally`, `throw`, `using`, and exception classes of your own
 - Strings, `Math`, `BitConverter`, and `Parse`, `TryParse` and `ToString` of numbers
 - With `Sevm.Net.Standard`: `Console`, `Environment`, files, directories, streams and dates, see the [list](BCL.md#guest-library)
-- `lock` and `Monitor` with `Sevm.Net.Standard`, in hosts with threads
+- `async`, `await`, `await foreach`, `Task`, `Thread` and [the others](#threads-and-tasks), with `Sevm.Net.Standard`. `lock` and `Monitor` in hosts with threads
 - Files, processes, threads, atomic operations and sockets through `Sevm.Net.Standard.Posix`
 
 ## What does not
@@ -123,7 +123,7 @@ Without `Sevm.Net.Standard`, the C# compiler reports every use of `Console` and 
 | :--- | :--- |
 | Virtual methods and interface methods with type parameters of their own, `T Get<T>()` | Type parameters of the class or interface |
 | Casts from one array type to another, `string[]` as `object[]`, `Cat[]` as `IList<Animal>` | Copy the elements, or use `IEnumerable<Animal>` |
-| `checked`, multi-dimensional arrays, `stackalloc`, `volatile`, reflection, `async` | – |
+| `checked`, multi-dimensional arrays, `stackalloc`, `volatile`, `[ThreadStatic]`, reflection | – |
 | `decimal`, cultures other than the invariant one | `double`, or integers for money |
 
 ## Differences from .NET
@@ -161,6 +161,35 @@ They behave as in .NET, also in the order of a `Dictionary` or `HashSet` and in 
 `System.Linq` has the methods of .NET Standard 2.0 and works on every `IEnumerable<T>`, also with the query syntax (`from … where … select`). There is no `IQueryable`. A query makes several small objects, and each combination of types is a copy of the code, so a loop is faster and smaller.
 
 Without the garbage collector, a collection that grows leaves its old arrays in memory. Give it a capacity: `new List<int>(1000)`.
+
+## Threads and tasks
+
+These need `Sevm.Net.Standard`:
+
+| Namespace | Types |
+| :--- | :--- |
+| `System.Threading.Tasks` | `Task`, `TaskCompletionSource`, `ValueTask`, `Parallel`, `TaskFactory` |
+| `System.Threading` | `Thread`, `ThreadPool`, `Timer`, `CancellationTokenSource`, `Interlocked`, `Volatile`, `Monitor`, `ThreadLocal`, `Mutex`, `Semaphore`, `SemaphoreSlim`, `ManualResetEvent`, `AutoResetEvent`, `ManualResetEventSlim`, `CountdownEvent`, `Barrier`, `ReaderWriterLockSlim` |
+| `System.Collections.Concurrent` | `ConcurrentDictionary`, `ConcurrentQueue`, `ConcurrentStack`, `ConcurrentBag`, `BlockingCollection` |
+| `System` | `Lazy`, `IAsyncDisposable` |
+
+`Main` can be `async` and return `Task` or `Task<int>`. Streams, readers, writers and `File` have methods such as `ReadAsync`. They use a thread of the pool for the time of the call.
+
+What happens depends on the host:
+
+| Host | Tasks |
+| :--- | :--- |
+| `sevm-urt` | Run on several threads of the system |
+| With [emulated threads](../DESIGN.md#emulated-threads) | The same, on one thread of the host |
+| Without threads | Wait until the program waits for one of them, in `Wait`, `Result`, or at the end of an `async Main`, and then run one after the other. `Thread.Start` throws a `NotSupportedException`, and a wait that can never end an `InvalidOperationException` |
+
+Differences from .NET:
+
+- There is no `SynchronizationContext`, no `AsyncLocal`, no `TaskScheduler` of your own, and no child tasks (`AttachedToParent`).
+- A thread has no `Abort`, `Interrupt` or culture. `Mutex` and events have no names for other processes.
+- An exception that nobody looks at in a failed `Task` is lost, without an event.
+- A chain of calls can be 4096 methods deep. An `async` method that calls itself before its first wait needs three of them for each call.
+- Tasks are objects, and an `async` method that waits also allocates its variables. Turn on the garbage collector in programs that run for long.
 
 ## Garbage collector
 

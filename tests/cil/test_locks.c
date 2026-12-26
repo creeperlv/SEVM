@@ -1,9 +1,10 @@
-/* `lock` of C# with emulated threads, and in a host without threads. */
+/* `lock` and tasks of C# with emulated threads, and in a host without threads. */
 #include "sevm.h"
 #include "sevm_test.h"
 #include <stdlib.h>
 
 static const char *failing, *ignoring; /* the module, translated with both settings */
+static const char* tasks;
 
 static int collected; /* the modules were translated with --gc */
 
@@ -81,6 +82,27 @@ static void emulated_threads(void)
     }
 }
 
+/* These hosts have no clock for the guest. With emulated threads, waiting for a time still works. */
+static void tasks_everywhere(void)
+{
+    static const uint32_t slices[] = { 0, 13, 1000 };
+    int i;
+    for (i = 0; i < 3; i++) {
+        SEVM* vm;
+        SEVMCpu* cpu = open_module(&vm, tasks, slices[i]);
+        SEVM_SetRegValue_int32(cpu, 0, slices[i] != 0);
+        CHECK_EQ(SEVM_Call(cpu, "tasks"), SEVM_OK);
+        CHECK_EQ(SEVM_GetRegValue_int32(cpu, 0), 0);
+        if (slices[i] == 0) {
+            SEVM_SetRegValue_int32(cpu, 0, 1);
+            CHECK_EQ(SEVM_Call(cpu, "tasks"), SEVM_ERR_TRAP);
+            CHECK(strstr(SEVM_GetLastErrorCPU(cpu), "This host cannot wait for a time.") != NULL);
+        }
+        SEVM_DestroyVM_CPU(cpu);
+        SEVM_DestroyVM(vm);
+    }
+}
+
 static void without_threads(void)
 {
     SEVM* vm;
@@ -99,12 +121,14 @@ static void without_threads(void)
 
 int main(int argc, char** argv)
 {
-    if (argc < 3 || argc > 4)
+    if (argc < 4 || argc > 5)
         return 2;
     failing = argv[1];
     ignoring = argv[2];
-    collected = argc == 4;
+    tasks = argv[3];
+    collected = argc == 5;
     RUN(emulated_threads);
     RUN(without_threads);
+    RUN(tasks_everywhere);
     return TEST_RESULT();
 }

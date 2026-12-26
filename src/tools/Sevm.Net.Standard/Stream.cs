@@ -1,3 +1,5 @@
+using System.Threading;
+using System.Threading.Tasks;
 using sevmciltcore;
 using Sevm.Net.Standard.Posix;
 
@@ -11,7 +13,8 @@ namespace System.IO
     public enum SeekOrigin { Begin = 0, Current = 1, End = 2 }
 
     /// <summary>Close it when it is no longer needed, for example with `using`.</summary>
-    public abstract class Stream : IDisposable
+    /// <summary>The asynchronous methods run the others in the thread pool.</summary>
+    public abstract class Stream : IDisposable, IAsyncDisposable
     {
         public abstract bool CanRead { get; }
         public abstract bool CanSeek { get; }
@@ -61,6 +64,26 @@ namespace System.IO
             }
         }
 
+        public Task<int> ReadAsync(byte[] buffer, int offset, int count) => ReadAsync(buffer, offset, count, CancellationToken.None);
+        public virtual Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => Task.Run(() => Read(buffer, offset, count), cancellationToken);
+        public Task WriteAsync(byte[] buffer, int offset, int count) => WriteAsync(buffer, offset, count, CancellationToken.None);
+        public virtual Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => Task.Run(() => Write(buffer, offset, count), cancellationToken);
+        public Task FlushAsync() => FlushAsync(CancellationToken.None);
+        public virtual Task FlushAsync(CancellationToken cancellationToken) => Task.Run(() => Flush(), cancellationToken);
+        public Task CopyToAsync(Stream destination) => CopyToAsync(destination, 16384, CancellationToken.None);
+        public Task CopyToAsync(Stream destination, int bufferSize) => CopyToAsync(destination, bufferSize, CancellationToken.None);
+
+        public virtual async Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken)
+        {
+            if (destination == null)
+                UrtRuntime.ArgumentNull("destination");
+            byte[] buffer = new byte[bufferSize];
+            int n;
+            while ((n = await ReadAsync(buffer, 0, buffer.Length, cancellationToken)) != 0)
+                await destination.WriteAsync(buffer, 0, n, cancellationToken);
+        }
+
+        public virtual ValueTask DisposeAsync() => new ValueTask(Task.Run(() => Dispose()));
         public virtual void Close() => Dispose(true);
         public void Dispose() => Close();
         protected virtual void Dispose(bool disposing) { }
@@ -427,6 +450,18 @@ namespace System.IO
             return result;
         }
 
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            cancellationToken.IsCancellationRequested ? Task.FromCanceled<int>(cancellationToken) : Task.FromResult(Read(buffer, offset, count));
+
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                return Task.FromCanceled(cancellationToken);
+            Write(buffer, offset, count);
+            return Task.CompletedTask;
+        }
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public virtual byte[] GetBuffer() => buffer;
 
         public virtual void WriteTo(Stream stream)
