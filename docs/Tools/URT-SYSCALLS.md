@@ -80,7 +80,7 @@ All little endian.
 | `0x04` | `fstat(fd, out)` | `EOPNOTSUPP` for directories on Windows |
 | `0x05` | `mkdir(path, len, mode)` | `mode` is ignored on Windows |
 | `0x06` | `rmdir(path, len)` | |
-| `0x07` | `unlink(path, len)` | |
+| `0x07` | `unlink(path, len)` | `EISDIR` for a directory |
 | `0x08` | `rename(a, a_len, b, b_len)` | Replaces an existing file |
 | `0x09` | `link(a, a_len, b, b_len)` | |
 | `0x0A` | `symlink(target, target_len, path, len)` | `EPERM` on Windows without the privilege |

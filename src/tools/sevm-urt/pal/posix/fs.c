@@ -65,7 +65,14 @@ static int check(int result)
 
 int pal_mkdir(const char* path, uint32_t mode) { return check(mkdir(path, (mode_t)mode)); }
 int pal_rmdir(const char* path) { return check(rmdir(path)); }
-int pal_unlink(const char* path) { return check(unlink(path)); }
+
+int pal_unlink(const char* path)
+{
+    struct stat s;
+    int r = check(unlink(path));
+    return r == -U_EPERM && lstat(path, &s) == 0 && S_ISDIR(s.st_mode) ? -U_EISDIR : r; /* POSIX and macOS have EPERM. */
+}
+
 int pal_rename(const char* from, const char* to) { return check(rename(from, to)); }
 int pal_link(const char* from, const char* to) { return check(link(from, to)); }
 int pal_symlink(const char* target, const char* path) { return check(symlink(target, path)); }

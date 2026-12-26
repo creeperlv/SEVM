@@ -64,8 +64,6 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 All planned phases are done.
 
-Not done since Phase 8 began: basic tests on Linux arm64 and macOS arm64. TLS on macOS, with OpenSSL from Homebrew, has never been built or run.
-
 ## Decisions
 
 Full text: [section 2 of the plan](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-spec-gaps).
@@ -121,8 +119,8 @@ Rules: [AGENTS.md](AGENTS.md#stubs). Next free ID: **S-006**.
 | :--- | :--- | :--- |
 | Windows x64 | MSVC 14.52 | All C and C# tests pass |
 | Linux x64 (WSL) | GCC 14.2, Clang 19 | All C and C# tests pass, the C tests also with ASan/UBSan and TSan |
-| Linux arm64 (Debian 12) | GCC 12.2 | Basic tests pass on 2026-12-21: CTest without the differential, fuzz replay, MSBuild and CMake project tests. The C# unit tests were not run |
-| macOS arm64 (15) | Apple Clang 17 | All C and C# tests pass on 2026-12-21, on .NET 11 with `DOTNET_ROLL_FORWARD=Major` |
+| Linux arm64 (Debian 12) | GCC 12.2 | Basic tests pass on 2026-12-27, with TLS: CTest without the comparisons with .NET (except network and TLS), fuzz replay, stress, Debug, MSBuild and CMake project tests. The C# unit tests were not run |
+| macOS arm64 (15) | Apple Clang 17 | CTest without the fuzz replay and all C# tests pass on 2026-12-27, on .NET 10. TLS uses OpenSSL 3 from Homebrew; 1.3 was checked by hand, because servers of .NET have only 1.2 there |
 | All other Tier-1 platforms | Not verified for now | Not verified for now |
 
 Tools found on the current development machine:

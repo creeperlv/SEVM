@@ -117,6 +117,8 @@ else
     X509Certificate2 between = Make("SEVM test intermediate", root, authority: true), leaf = Make("example.test", between);
     Secure("chain", leaf, Both, Web, between);
 }
+/* On macOS, a session of .NET cannot send any more when the client has ended its side. */
+ports.Add("half=" + (OperatingSystem.IsMacOS() ? 0 : 1));
 Listen("garbage", (s, number) =>
 {
     s.ReadByte();

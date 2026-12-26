@@ -295,6 +295,11 @@ namespace NetworkTests
                             wrong++;
                 await writer;
                 Console.WriteLine(got + " " + wrong);
+                if (Ports["half"] == 0)
+                {
+                    Console.WriteLine("half closed: not on this system");
+                    return;
+                }
                 /* Reading works after the end of writing. Not at the same time, because .NET on Windows then fails now and then. */
                 await s.WriteAsync(new byte[total], 0, total);
                 await s.ShutdownAsync();
