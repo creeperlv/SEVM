@@ -162,6 +162,13 @@ enum {
     SEVM_GC_HANDLE_GET, SEVM_GC_HANDLE_FREE, SEVM_GC_CONFIGURE, SEVM_GC_INFO
 };
 
+/* ---- Stack traces for guests ------------------------------------------------ */
+
+/* Syscalls that every VM has: the frames of the calling CPU, and the text for an address among them. */
+#define SEVM_TRACE_NAMESPACE 0x00F1u
+
+enum { SEVM_TRACE_FRAMES = 1, SEVM_TRACE_SYMBOL };
+
 /* ---- Handles and callbacks --------------------------------------------- */
 
 typedef struct SEVM SEVM;

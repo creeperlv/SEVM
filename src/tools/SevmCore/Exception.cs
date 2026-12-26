@@ -6,6 +6,8 @@ namespace System
     {
         private readonly string message;
         private readonly Exception inner;
+        internal string Trace; /* code addresses of 8 bytes instead of text, from the frame that threw outwards */
+        internal bool Again; /* thrown again, or passed on by a `try` that did not want it */
 
         public Exception() { }
         public Exception(string message) { this.message = message; }
@@ -17,6 +19,9 @@ namespace System
 
         public Exception InnerException => inner;
         public virtual string Message => message ?? "Exception of type '" + base.ToString() + "' was thrown.";
+
+        /// <summary>A line for each method, from the `throw` outwards. null before the first `throw`, and in a VM without traces.</summary>
+        public virtual string StackTrace => SevmRuntime.TraceText(Trace);
 
         public virtual Exception GetBaseException()
         {
@@ -31,7 +36,10 @@ namespace System
             string text = base.ToString(), said = Message;
             if (!string.IsNullOrEmpty(said))
                 text = text + ": " + said;
-            return inner == null ? text : text + "\n ---> " + inner.ToString() + "\n   --- End of inner exception stack trace ---";
+            if (inner != null)
+                text = text + "\n ---> " + inner.ToString() + "\n   --- End of inner exception stack trace ---";
+            string trace = StackTrace;
+            return trace == null ? text : text + "\n" + trace;
         }
     }
 
@@ -186,22 +194,81 @@ namespace System
         [SevmReinterpret] private static extern object AsObject(MemPtr p);
         [SevmReinterpret] private static extern Exception AsException(MemPtr p);
 
-        /// <summary>Every `throw` calls this. The transpiler turns the one in here into the instruction, and into a call of
-        /// Unhandled after it, which only runs if there is no handler.</summary>
-        internal static void Throw(MemPtr e) { throw AsException(e); }
+        [SevmSyscall(0x00F1, 0x01)] private static extern long Frames(MemPtr buffer, long count);
+        [SevmSyscall(0x00F1, 0x02)] private static extern long Symbol(MemPtr address, MemPtr buffer, long length);
+        [SevmSyscallExists(0x00F1, 0x01)] private static extern bool HasFrames();
+        private const int MaxFrames = 32;
+        private const int OwnFrames = 2; /* Record, and Throw or Caught */
+
+        /// <summary>Notes where an exception is thrown. Without memory, it has no trace.</summary>
+        private static void Record(Exception x)
+        {
+            x.Trace = null;
+            x.Again = false;
+            if (!HasFrames())
+                return;
+            MemPtr s = Memory.AllocData((MaxFrames + OwnFrames) * 8 + 5);
+            if (Memory.IsNull(s))
+                return;
+            long n = Frames(s + 4, MaxFrames + OwnFrames);
+            Memory.Store(s, (int)(n < MaxFrames + OwnFrames ? n : MaxFrames + OwnFrames) * 8);
+            x.Trace = Memory.AsString(s);
+        }
+
+        internal static string TraceText(string trace)
+        {
+            if (trace == null)
+                return null;
+            string text = "";
+            for (int i = OwnFrames * 8; i < trace.Length; i += 8)
+            {
+                MemPtr address = Memory.LoadMemPtr(Memory.DataOf(trace) + i);
+                int length = (int)Symbol(address, default(MemPtr), 0);
+                MemPtr line = string.Allocate(length);
+                Symbol(address, line + 4, length);
+                text = text + (i == OwnFrames * 8 ? "   at " : "\n   at ") + Memory.AsString(line);
+            }
+            return text;
+        }
+
+        /// <summary>Every `throw` calls this.</summary>
+        internal static void Throw(MemPtr e)
+        {
+            if ((ulong)e >> 32 != 0 && AsObject(e) is Exception x)
+                Record(x);
+            Raise(e);
+        }
+
+        /// <summary>The transpiler turns this `throw` into the instruction, and into a call of Unhandled after it, which only
+        /// runs if there is no handler.</summary>
+        private static void Raise(MemPtr e) { throw AsException(e); }
 
         /// <summary>`throw;`, and an exception that no `catch` of a `try` wants.</summary>
-        internal static void Rethrow(MemPtr e) =>
-            Throw(AsObject(e) is Runtime.CompilerServices.RuntimeWrappedException w ? w.Wrapped : e);
+        internal static void Rethrow(MemPtr e)
+        {
+            if (AsObject(e) is Runtime.CompilerServices.RuntimeWrappedException w)
+                Raise(w.Wrapped);
+            AsException(e).Again = true;
+            Raise(e);
+        }
 
-        /// <summary>Makes an exception of this module from what a handler receives.</summary>
+        /// <summary>Makes an exception of this module from what a handler receives. For one of the VM, the trace begins at the
+        /// method with the handler, because the frames inside of it are gone.</summary>
         internal static MemPtr Caught(MemPtr e)
         {
             ulong value = (ulong)e;
             if (value < DivideByZero) /* 0 is `throw null` */
-                return Memory.AddressOf(new NullReferenceException());
+            {
+                Exception x = new NullReferenceException();
+                Record(x);
+                return Memory.AddressOf(x);
+            }
             if (value == DivideByZero)
-                return Memory.AddressOf(new DivideByZeroException());
+            {
+                Exception x = new DivideByZeroException();
+                Record(x);
+                return Memory.AddressOf(x);
+            }
             if (value >> 32 != 0 && AsObject(e) is Exception)
                 return e;
             return Memory.AddressOf(new Runtime.CompilerServices.RuntimeWrappedException(e));
@@ -210,6 +277,8 @@ namespace System
         internal static void Unhandled(MemPtr e)
         {
             Exception x = AsException(Caught(e));
+            if (!x.Again)
+                x.Trace = null; /* all frames still exist, so the host shows them */
             string text = x is OutOfMemoryException
                 ? "Unhandled exception. System.OutOfMemoryException: Insufficient memory to continue the execution of the program." /* needs no memory */
                 : "Unhandled exception. " + x.ToString();

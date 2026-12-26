@@ -189,7 +189,7 @@ public sealed partial class MethodCompiler
         Val v = Pop();
         if (v.Kind != Kind.Ref)
             throw new CilException(Codes.Unsupported, $"{Describe(v)} is thrown");
-        if (method == module.Runtime("Throw"))
+        if (method == module.Runtime("Raise"))
         {
             code.Emit(Ins.Throw((byte)v.Reg));
             CallWithException("Unhandled", v.Reg, S0);

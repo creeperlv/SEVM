@@ -237,6 +237,17 @@ The CMake option `SEVM_SCHEDULER=OFF`, which defines `SEVM_NO_SCHEDULER`, leaves
 
 # Tools
 
+### Stack traces
+
+`SEVM_GetStackTrace` gives the host a line `  at module!function+0x10` for each frame, innermost first. Without a symbol, the line has the offset in the module.
+
+Guests get the same from two syscalls that every VM has, in the namespace `0x00F1`. A host can replace them with `SEVM_SetSyscall`. A wrong number of arguments traps.
+
+| `fn_id` | Function | Result |
+| :--- | :--- | :--- |
+| `0x01` | `trace(buf, count)` | Writes the code address of each frame as `uint64`, innermost first, at most `count`. Returns the number of frames. The first one is the function with the syscall |
+| `0x02` | `symbol(address, buf, len)` | Writes at most `len` bytes of the text for such an address, without a NUL. Returns the length of the whole text, or 0 if there is no code at the address |
+
 ## Assembler
 
 A assembler that take `ASSEMBLY.md` as reference. The assembler and linker are written in C# and share the SEF reader/writer and instruction codec with the CIL transpiler.

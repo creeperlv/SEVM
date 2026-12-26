@@ -189,7 +189,7 @@ Design and reasons: [Exceptions.md](Exceptions.md). The VM has one [handler](../
 | :--- | :--- |
 | First instruction of a `try` | `EXC handler`. The exception will be in the first register of the evaluation stack |
 | `leave` | `EXC handler` with the handler that belongs to the target, or none, if it is another one than here. Then `JMP` |
-| `throw` | Calls `SevmRuntime.Throw`, which contains `EXC throw`. Behind it, `SevmRuntime.Unhandled` calls `panic` |
+| `throw` | Calls `SevmRuntime.Throw`, which records the stack trace, and `Raise`, which contains `EXC throw`. Behind it, `SevmRuntime.Unhandled` calls `panic` |
 | `throw;` | Calls `SevmRuntime.Rethrow` with the object of the `catch` block, which has a register for it |
 
 * **The handler** is code behind the method. It sets the handler of the `try` around this one, and with `--gc` the top of the shadow stack. `SevmRuntime.Caught` makes objects of null references and divisions by zero. Then the code compares the type with that of each `catch`, runs the filters, and throws the exception again if nothing wants it.

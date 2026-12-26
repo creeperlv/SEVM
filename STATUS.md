@@ -1,6 +1,6 @@
 # SEVM Status
 
-**Last updated:** 2026-12-26 · **Current phase:** 6, .NET BCL · **Next task:** BCL-11.5
+**Last updated:** 2026-12-26 · **Current phase:** 6, .NET BCL · **Next task:** BCL-11.6
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
@@ -37,7 +37,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 | BCL-06 | done | `samples/files`; the NuGet package is built locally and not published |
 | BCL-10 | done | Interfaces, `is`, `as`, casts and boxes, in `sevmciltc` and `SevmCore`. Strings and arrays are in a box while they are an `object` ([D-44](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-spec-gaps)) |
 | BCL-19 | done | [Emulated threads](docs/DESIGN.md#emulated-threads): the VM runs its CPUs in turns on one thread of the host. In `sevmbcl`, `sevm-urt --emulate-threads` and both bindings |
-| BCL-11 | doing | [Exceptions](docs/Tools/Exceptions.md). Done: 11.1, the instruction `EXC`, 11.2 and 11.3, `try`, `catch`, `when`, `finally`, `throw`, `using` and `foreach` over `IEnumerable` in C#, with the exception types of `System`. `fault` blocks are translated, but untested until `yield` works (BCL-12). And 11.4, `SevmCore` and `Sevm.Net.Standard` throw exceptions that a guest can catch. Next: 11.5, stack traces |
+| BCL-11 | doing | [Exceptions](docs/Tools/Exceptions.md). Done: 11.1, the instruction `EXC`, 11.2 and 11.3, `try`, `catch`, `when`, `finally`, `throw`, `using` and `foreach` over `IEnumerable` in C#, with the exception types of `System`. `fault` blocks are translated, but untested until `yield` works (BCL-12). And 11.4, `SevmCore` and `Sevm.Net.Standard` throw exceptions that a guest can catch. 11.5, `StackTrace`, with two syscalls that every VM has. Next: 11.6, `lock` |
 | BCL-12 to BCL-18 | todo | Language features and the rest of .NET, see the [plan](docs/IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs) |
 | JS-01 | done | `sevmciltc`: function pointers, `[SevmTagged]`, `[SevmReinterpret]`, exports without a check for the initialisation |
 | JS-02 | done | `jsrt` in C#: values, strings, exact conversion of numbers to text and back |
@@ -55,7 +55,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 ## Next steps
 
-BCL-11.5 and BCL-11.6 of the [exceptions](docs/Tools/Exceptions.md#5-steps). BCL-11 to BCL-18 bring the language features that collections, tasks and the rest of .NET need.
+BCL-11.6 of the [exceptions](docs/Tools/Exceptions.md#5-steps). BCL-11 to BCL-18 bring the language features that collections, tasks and the rest of .NET need.
 
 Not done since Phase 8 began: basic tests on Linux arm64 and macOS arm64.
 

@@ -108,11 +108,11 @@ public class TranspilerTests
 
     /// <summary>SevmCore and the SDK must work in every host, so they may only use core.panic, which is optional.</summary>
     [Fact]
-    public void SevmCoreAndTheSdkUseNoOtherSyscallThanPanic()
+    public void SevmCoreAndTheSdkUseOnlyPanicAndTheStackTrace()
     {
         using var core = Mono.Cecil.ModuleDefinition.ReadModule(Program("hosted", "SevmCore"));
         using var sdk = Mono.Cecil.ModuleDefinition.ReadModule(Program("hosted", "sevmciltcore"));
-        Assert.Equal([((ushort)1, (ushort)2)], Syscalls(core));
+        Assert.Equal([((ushort)1, (ushort)2), ((ushort)0xF1, (ushort)1), ((ushort)0xF1, (ushort)2)], Syscalls(core).Order());
         Assert.Empty(Syscalls(sdk));
         Assert.DoesNotContain(core.GetTypes(), t => t.FullName is "System.Console" or "System.Environment" or "System.IO.File"
             or "System.Runtime.InteropServices.DllImportAttribute");

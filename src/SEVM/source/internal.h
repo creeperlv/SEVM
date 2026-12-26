@@ -294,6 +294,7 @@ void sevm_lock(SEVM* vm);
 void sevm_unlock(SEVM* vm);
 SEVM_Status sevm_vm_error(SEVM* vm, SEVM_Status status, const char* format, ...);
 SEVM_Status sevm_cpu_error(SEVMCpu* cpu, SEVM_Status status, const char* format, ...);
+SEVM_Status sevm_add_trace(SEVM* vm);
 const sevm_syscall* sevm_find_syscall(const SEVM* vm, uint32_t key);
 
 /* memory.c */

@@ -148,6 +148,85 @@ static void calls(void)
     mod_free(&m);
 }
 
+/* Syscalls 0xF1: the frames of the guest and their names. */
+static void guest_traces(void)
+{
+    SEVM* vm;
+    SEVMCpu* cpu;
+    Mod m = { 0 };
+    uint64_t block, args[4], ret = 0;
+    char text[32];
+    int i;
+    uint32_t inner;
+    m.name = "fib";
+    inner = mod_func(&m, "inner"); /* r0: buffer, r1: count */
+    op_u32(&m, SEVM_OP_SYSCALL, 2, 0, 0, SEVM_TRACE_NAMESPACE | (uint32_t)SEVM_TRACE_FRAMES << 16);
+    op_ret(&m, 0);
+    mod_func(&m, "outer");
+    op_u32(&m, SEVM_OP_CALL_SYM, 2, 0, 0, inner);
+    op_ret(&m, 0);
+    mod_func(&m, "name"); /* address, buffer, length */
+    op_u32(&m, SEVM_OP_SYSCALL, 3, 0, 0, SEVM_TRACE_NAMESPACE | (uint32_t)SEVM_TRACE_SYMBOL << 16);
+    op_ret(&m, 0);
+    mod_func(&m, "wrong");
+    op_u32(&m, SEVM_OP_SYSCALL, 1, 0, 0, SEVM_TRACE_NAMESPACE | (uint32_t)SEVM_TRACE_SYMBOL << 16);
+    op_ret(&m, 0);
+    CHECK_EQ(SEVM_CreateVM(&vm), SEVM_OK);
+    CHECK_EQ(mod_load(vm, &m, NULL), SEVM_OK);
+    CHECK_EQ(SEVM_PrepareCall(vm, &cpu), SEVM_OK);
+    block = SEVM_AllocMem(cpu, 40);
+    for (i = 1; i < 6; i++) {
+        SEVM_SetMemValue_uint64(cpu, block + 8, 7);
+        SEVM_SetRegValue_uint64(cpu, 0, block);
+        SEVM_SetRegValue_int32(cpu, 1, i);
+        CHECK_EQ(SEVM_Call(cpu, "outer"), SEVM_OK);
+        CHECK_EQ(SEVM_GetRegValue_int32(cpu, 0), 2);
+        CHECK_EQ(SEVM_GetMemValue_uint64(cpu, block + 8) == 7, i == 1);
+        CHECK_EQ(SEVM_GetMemValue_uint64(cpu, block + 16), 0);
+    }
+    for (i = 0; i < 2; i++) {
+        args[0] = SEVM_GetMemValue_uint64(cpu, block + (uint64_t)i * 8);
+        SEVM_SetRegValue_uint64(cpu, 0, args[0]);
+        SEVM_SetRegValue_uint64(cpu, 1, block + 16);
+        SEVM_SetRegValue_uint64(cpu, 2, 24);
+        CHECK_EQ(SEVM_Call(cpu, "name"), SEVM_OK);
+        ret = SEVM_GetRegValue_uint64(cpu, 0);
+        CHECK(ret < 24);
+        SEVM_GetMemValuePtrWrite(cpu, block + 16, 24, (uint8_t*)text);
+        text[ret < 24 ? ret : 0] = 0;
+        CHECK_STR(text, i ? "fib!outer+0x0" : "fib!inner+0x0");
+    }
+    /* Only the length, a part of the text, and no code */
+    SEVM_SetRegValue_uint64(cpu, 0, args[0]);
+    SEVM_SetRegValue_uint64(cpu, 2, 0);
+    CHECK_EQ(SEVM_Call(cpu, "name"), SEVM_OK);
+    CHECK_EQ(SEVM_GetRegValue_uint64(cpu, 0), ret);
+    SEVM_SetRegValue_uint64(cpu, 0, args[0]);
+    SEVM_SetRegValue_uint64(cpu, 1, block + 37);
+    SEVM_SetRegValue_uint64(cpu, 2, 3);
+    CHECK_EQ(SEVM_Call(cpu, "name"), SEVM_OK);
+    CHECK_EQ(SEVM_GetMemValue_uint8(cpu, block + 39), 'b');
+    SEVM_SetRegValue_uint64(cpu, 0, args[0]);
+    SEVM_SetRegValue_uint64(cpu, 1, block + 38);
+    SEVM_SetRegValue_uint64(cpu, 2, 3);
+    CHECK(SEVM_Call(cpu, "name") != SEVM_OK);
+    for (i = 0; i < 3; i++) {
+        SEVM_SetRegValue_uint64(cpu, 0, i == 0 ? block : i == 1 ? 0 : args[0] | 0xFFFFFFFFu);
+        CHECK_EQ(SEVM_Call(cpu, "name"), SEVM_OK);
+        CHECK_EQ(SEVM_GetRegValue_uint64(cpu, 0), 0);
+    }
+    CHECK_EQ(SEVM_Call(cpu, "wrong"), SEVM_ERR_TRAP);
+    SEVM_SetRegValue_uint64(cpu, 0, block + 0xFFFFFFFCu);
+    SEVM_SetRegValue_uint64(cpu, 1, 9);
+    CHECK(SEVM_Call(cpu, "outer") != SEVM_OK);
+    SEVM_SetRegValue_uint64(cpu, 0, block + 32); /* room for one */
+    SEVM_SetRegValue_uint64(cpu, 1, 9);
+    CHECK(SEVM_Call(cpu, "outer") != SEVM_OK);
+    SEVM_DestroyVM_CPU(cpu);
+    SEVM_DestroyVM(vm);
+    mod_free(&m);
+}
+
 static void step_and_run(void)
 {
     SEVM* vm;
@@ -429,6 +508,7 @@ int main(void)
     RUN(config_checks);
     RUN(default_stack_size);
     RUN(calls);
+    RUN(guest_traces);
     RUN(step_and_run);
     RUN(coroutines);
     RUN(nested_calls);

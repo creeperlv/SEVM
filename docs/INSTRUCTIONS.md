@@ -309,7 +309,7 @@ opcode: 2
 | `1` | `arg_count` | Number of arguments passed in `r0..r(arg_count-1)` |
 | `2` | `ret_reg` | Register in caller frame to receive the host return value (ignored if host returns void) |
 | `3` | `padding` | `0x00` |
-| `4..5` | `ns_id` | `uint16` host namespace ID (`0x0000` reserved/invalid; `0x0001`–`0x00EF` SEVM standard runtime; `0x00F0`–`0x00FF` parts of the VM itself, now only `0x00F0`, the [garbage collector](Tools/GarbageCollector.md#syscalls); `0x0100`–`0xFFFF` host application) |
+| `4..5` | `ns_id` | `uint16` host namespace ID (`0x0000` reserved/invalid; `0x0001`–`0x00EF` SEVM standard runtime; `0x00F0`–`0x00FF` parts of the VM itself, now `0x00F0`, the [garbage collector](Tools/GarbageCollector.md#syscalls), and `0x00F1`, [stack traces](DESIGN.md#stack-traces); `0x0100`–`0xFFFF` host application) |
 | `6..7` | `fn_id` | `uint16` function ID within `ns_id` |
 
 ## Syscall Test (`SYSCALLT`)

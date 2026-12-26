@@ -160,6 +160,10 @@ SEVM_Status SEVM_CreateVMEx(const SEVM_Config* config, SEVM** out)
             return SEVM_ERR_OUT_OF_MEMORY;
         }
     }
+    if (sevm_add_trace(vm) != SEVM_OK) {
+        SEVM_DestroyVM(vm);
+        return SEVM_ERR_OUT_OF_MEMORY;
+    }
     *out = vm;
     return SEVM_OK;
 }

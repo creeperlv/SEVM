@@ -1,6 +1,6 @@
 # Exceptions
 
-**Status:** design for task BCL-11 of the [plan](../IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs), accepted by the owner with decisions D-45 to D-48. Implemented so far: steps BCL-11.1, the VM and the assembler tools, and BCL-11.2 and BCL-11.3, `try`, `catch`, `when`, `finally` and `throw` in C#, and BCL-11.4, a library that throws. When a step is done, its spec is in `INSTRUCTIONS.md`, `ASSEMBLY.md` or `CILTranspiler.md`.
+**Status:** design for task BCL-11 of the [plan](../IMPLEMENTATION_PLAN.md#102-the-language-features-that-the-rest-of-net-needs), accepted by the owner with decisions D-45 to D-48. Implemented so far: steps BCL-11.1, the VM and the assembler tools, and BCL-11.2 and BCL-11.3, `try`, `catch`, `when`, `finally` and `throw` in C#, BCL-11.4, a library that throws, and BCL-11.5, stack traces. When a step is done, its spec is in `INSTRUCTIONS.md`, `ASSEMBLY.md` or `CILTranspiler.md`.
 
 **Goal:** `try`, `catch`, `finally`, `throw`, `using`, `lock` and `foreach` over an `IEnumerable` in C# guests, and a library that throws where it now ends the program. Programs without them stay as fast as they are.
 
@@ -151,7 +151,12 @@ The index check, casts, `newarr` and unboxing call functions of `SevmRuntime` th
 | `0x01` | `trace(buf, count)` | Writes the code address of each frame, innermost first, at most `count`. Returns the depth |
 | `0x02` | `symbol(address, buf, len)` | Writes the text that `SEVM_GetStackTrace` shows for it. Returns its length |
 
-`throw` stores at most 32 addresses, and `StackTrace` makes text from them only when something reads it. Both are optional for `SevmCore`: without them, `StackTrace` is `null`. The rule in `AGENTS.md` that `core.panic` is its only syscall would then name these two as well.
+`throw` stores at most 32 addresses, and `StackTrace` makes text from them only when something reads it. Both are optional for `SevmCore`: without them, `StackTrace` is `null`. Spec: [DESIGN.md](../DESIGN.md#stack-traces).
+
+- `ToString` has the trace at its end, as in .NET. It goes on to the outermost method, where .NET stops at the one that catches.
+- `throw e;` starts a new trace, and `throw;` keeps it.
+- For the traps that become exceptions, the trace begins at the method with the handler. The VM has already dropped the frames inside of it.
+- The text of an exception that nothing catches has a trace only if it was thrown again. Otherwise all frames still exist, and the host can show them.
 
 ### `lock`
 
@@ -190,7 +195,7 @@ Each step builds, passes all tests on Windows and Linux, and is at least one com
 | BCL-11.2, done | `try`, `catch`, `throw`, `throw;`, `when` in the transpiler, exception types of `SevmCore`, exceptions of generated code | A program prints the same as with .NET: normal, Debug, `--gc`, and with a collection at every allocation |
 | BCL-11.3, done | `finally`, `using`, `foreach` over `IEnumerable` | The same, with `return`, `break` and `goto` out of nested `finally` blocks, and exceptions inside of them |
 | BCL-11.4, done | `SevmCore` and `Sevm.Net.Standard` throw | Every message of the panic tests can also be caught. Hosts in C, C++ and C# get the text of an exception that nothing catches |
-| BCL-11.5 | Stack traces | `StackTrace` names the methods from the `throw` outwards, also after `throw;` |
+| BCL-11.5, done | Stack traces | `StackTrace` names the methods from the `throw` outwards, also after `throw;` |
 | BCL-11.6 | `lock` and `Monitor`, `--lock-without-threads` | A test with threads that fails without the lock, normal and with the collector, with threads of the system and emulated ones. In a host without threads, both settings of the option |
 
 BCL-11.1 comes first, because all others need it. Until 11.6 is done, `SCIL003` stays for `lock`, so no stub is needed.

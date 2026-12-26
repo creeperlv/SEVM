@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 
 public class AppException : Exception
 {
@@ -395,8 +396,90 @@ public static class Exceptions
 
     private static int Switch(int v) => v switch { 1 => 10, 2 => 20, _ => throw new ArgumentOutOfRangeException(nameof(v)) };
 
+    /* ---- Stack traces: the names of the methods, up to the one that catches ---- */
+
+    [MethodImpl(MethodImplOptions.NoInlining)] private static int One(int how) => Two(how) + 1;
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Two(int how)
+    {
+        if (how == 1)
+        {
+            try { return Three(how) + 1; }
+            catch (AppException) { zero = 0; throw; }
+        }
+        if (how == 2)
+        {
+            try { return Three(how) + 1; }
+            finally { zero = 0; }
+        }
+        if (how == 3)
+        {
+            try { return Three(how) + 1; }
+            catch (AppException e) { throw new AppException(e.StackTrace == null ? 1 : 2); }
+        }
+        if (how == 4)
+        {
+            try { return Three(how) + 1; }
+            catch (FormatException) { return 1; }
+        }
+        return Three(how) + 1;
+    }
+    [MethodImpl(MethodImplOptions.NoInlining)] private static int Three(int how) => how == 5 ? new Tracer(how).Code : throw new AppException(how);
+
+    private class Tracer
+    {
+        public int Code;
+        [MethodImpl(MethodImplOptions.NoInlining)] public Tracer(int code) { Code = code; Throw(); }
+        [MethodImpl(MethodImplOptions.NoInlining)] private void Throw() => throw new AppException(Code);
+    }
+
+    private static string Methods(string trace, string last)
+    {
+        string names = "", before = "";
+        for (int at = 0; at < trace.Length;)
+        {
+            int end = trace.IndexOf('\n', at);
+            if (end < 0)
+                end = trace.Length;
+            string line = trace.Substring(at, end - at);
+            at = end + 1;
+            if (line.IndexOf('(') < 0)
+                continue;
+            string name = line.Substring(0, line.IndexOf('('));
+            name = name.Substring(Math.Max(name.LastIndexOf('.'), name.LastIndexOf(':')) + 1);
+            if (name != before) /* .NET has the method of a `throw;` twice */
+                names += name + " ";
+            before = name;
+            if (name == last)
+                break;
+        }
+        return names;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Traces()
+    {
+        Show.Line("untraced", new AppException(1).StackTrace);
+        for (int how = 0; how <= 5; how++)
+        {
+            try { One(how); }
+            catch (AppException e)
+            {
+                Show.Line("trace" + how.ToString(), Methods(e.StackTrace, "Traces"));
+                string text = e.ToString();
+                Show.Line("text", text.StartsWith("AppException: app ") && text.EndsWith(e.StackTrace));
+            }
+        }
+        AppException kept = new AppException(1);
+        for (int i = 0; i < 2; i++)
+            try { if (i == 0) Passed(kept); else throw kept; }
+            catch (AppException e) { Show.Line("again", Methods(e.StackTrace, "Traces")); }
+    }
+    [MethodImpl(MethodImplOptions.NoInlining)] private static void Passed(Exception e) => throw e;
+
     public static void Run()
     {
+        Traces();
         for (int i = 0; i <= 23; i++)
             Show.Line("kind " + i.ToString(), Kind(i));
         for (int i = 0; i < 4; i++)
