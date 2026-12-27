@@ -29,7 +29,7 @@ The **SEVM CIL Transpiler** (`sevmciltc`) is an Ahead-Of-Time (AOT) compiler too
 
 ### Rejected Features (Compile-Time Errors)
 * Unresolved `System.*` BCL calls outside the limited BCL in `SevmCore` and `Sevm.Net.Standard`.
-* Runtime reflection (`typeof`, `GetType()`), `dynamic`, `async`/`await` state machines requiring `Task` BCL types, and multi-dimensional arrays (`T[,]`).
+* Runtime reflection, except for `GetType()` with the names of the type (section 5.3). `typeof`, `dynamic`, `async`/`await` state machines requiring `Task` BCL types, and multi-dimensional arrays (`T[,]`).
 * Virtual methods with type parameters of their own, `checked` arithmetic, finalizers, `stackalloc`, unmanaged function pointers.
 
 ### Semantics
@@ -81,7 +81,7 @@ Script projects compile with `<NoStdLib>true</NoStdLib>` against these lightweig
 | `sevmciltcore.dll` | The transpiler SDK: the attributes below, `Memory`, `MathOps` and `SevmString` | Every host |
 | `Sevm.Net.Standard.dll` | `Console`, `File`, `Environment`, `[DllImport]`, the arguments of `Main`, the binding of native functions, and the syscall declarations in `Sevm.Net.Standard.Posix` | `sevm-urt` |
 
-`SevmCore` uses `core.panic` (`0x0001:0x0002`), which a host may leave out, and the two syscalls for [stack traces](../DESIGN.md#stack-traces), which every VM has. The transpiler finds all three assemblies next to the input. `[SevmDllImport]` and `Main(string[])` need `Sevm.Net.Standard` there, even if the code does not use a type from it.
+`SevmCore` uses `core.panic` (`0x0001:0x0002`), which a host may leave out, and the syscalls for [stack traces and exceptions](../DESIGN.md#stack-traces), which every VM has. The transpiler finds all three assemblies next to the input. `[SevmDllImport]` and `Main(string[])` need `Sevm.Net.Standard` there, even if the code does not use a type from it.
 
 The SDK has these custom metadata attributes:
 
@@ -179,6 +179,7 @@ Classes, structs and array types that the program creates, boxes or tests for ha
 * **Strings and arrays** are put into a box of 16 bytes, the vtable and the reference, when an argument, variable, field, element or result of the type `object` or an interface receives them. `null` stays `null`. A cast to `string` or an array type takes the reference out again.
 * In the vtables and interface tables of structs and strings, a small function `…$boxed` passes the content of the box to the method.
 * Without `--gc`, boxes stay in memory like all objects.
+* **`GetType()`** makes a `Type` with `Name`, `FullName` and `ToString`, for logs. Two of them are equal (`==`, `Equals`) if the objects have the same type. `Name` is as in .NET, for example ``List`1``; `FullName` has no assemblies in the names of type arguments. There is nothing else, and no `typeof`.
 
 ### 5.4 Interface Dispatch
 The list of interfaces has pairs of `<Interface>::$interface` and the address of a table with the methods of the type in the order of the interface, and ends with 8 zero bytes. It contains only interfaces that the program uses, and only slots that it calls. A `callvirt` through an interface searches the list in a loop at the call site, loads the method, and uses `CALL_PTR`. Its cost grows with the number of interfaces of the type. If the class of the object is sealed and known, the call is direct.
@@ -190,10 +191,10 @@ Design and reasons: [Exceptions.md](Exceptions.md). The VM has one [handler](../
 | :--- | :--- |
 | First instruction of a `try` | `EXC handler`. The exception will be in the first register of the evaluation stack |
 | `leave` | `EXC handler` with the handler that belongs to the target, or none, if it is another one than here. Then `JMP` |
-| `throw` | Calls `SevmRuntime.Throw`, which records the stack trace, and `Raise`, which contains `EXC throw`. Behind it, `SevmRuntime.Unhandled` calls `panic` |
+| `throw` | Calls `SevmRuntime.Throw`, which records the stack trace, and `Raise`, which contains `EXC throw`. Behind it, `SevmRuntime.Unhandled` tells the VM the type and the message, and calls `panic` |
 | `throw;` | Calls `SevmRuntime.Rethrow` with the object of the `catch` block, which has a register for it |
 
-* **The handler** is code behind the method. It sets the handler of the `try` around this one, and with `--gc` the top of the shadow stack. `SevmRuntime.Caught` makes objects of null references and divisions by zero. Then the code compares the type with that of each `catch`, runs the filters, and throws the exception again if nothing wants it.
+* **The handler** is code behind the method. It sets the handler of the `try` around this one, and with `--gc` the top of the shadow stack. `SevmRuntime.Caught` makes objects of null references, divisions by zero and [exceptions of the host](Exceptions.md#exceptions-from-the-host). Then the code compares the type with that of each `catch`, runs the filters, and throws the exception again if nothing wants it.
 * **`finally`** exists once in the code, and has a register that says where to go on. A `leave` through it writes the number of its target there and jumps to the block. A handler writes the exception. At the end of the block, the code compares the number with those of all targets, and otherwise throws the exception again. A jump out of several blocks runs them from the inside out.
 * **An exception that nothing catches** still runs the `finally` blocks on its way, then ends the program. A trap that no handler can catch, such as a stack overflow, does not run them, and neither does `Environment.Exit`.
 * **Filters** (`when`) run after the search has left the methods inside, unlike in .NET. An exception in a filter means `false`, as in .NET.
@@ -354,7 +355,7 @@ When encountering `call <Method>` where `<Method>` carries `[SevmSyscall(nsId, f
 
 ```
 
-Before the validation, step 1 puts very small methods (at most 20 CIL instructions) into their callers. Such a method has no loops, local variables, attributes and exception handlers, is not virtual, and makes no calls except to others that also disappear. So a stack trace can lack a method that calls nothing, but never one that calls something. Assemblies from a Debug build stay as they are.
+Before the validation, step 1 puts very small methods (at most 20 CIL instructions) into their callers. Such a method has no loops, local variables, attributes and exception handlers, is not virtual, and makes no calls except to others that also disappear. So a stack trace can lack a method that calls nothing, but never one that calls something. `[MethodImpl(MethodImplOptions.NoInlining)]` keeps a method. Assemblies from a Debug build stay as they are.
 
 ### 7.1 Per-Method Register Map
 
@@ -413,6 +414,8 @@ sevmciltc <input.dll> -o <output.sevm> [options]
 | `--lock-without-threads <fail\|ignore>` | What [`lock`](Exceptions.md#lock) does in a host without threads: throw a `NotSupportedException`, the default, or nothing. |
 | `--gc` | Uses the [garbage collector](GarbageCollector.md) of the VM. The program then only runs in a host that turned it on, such as `sevm-urt`. |
 | `--gc-stress` | Like `--gc`, but collects at every allocation, to find errors. |
+| `--source-lines` | Adds the table with the [source lines](../DESIGN.md#source-lines) of the program and its libraries, except for those of SEVM. Needs the `.pdb` file of the input; a library without one has no lines. |
+| `--source-root <path>` | The names of the files are relative to this directory, with `/`. A file outside of it, or in its `obj` or `bin`, has only its name. Default: the current directory. |
 | `--dump-asm` | Emits human-readable `.sevmasm` disassembly alongside the binary for debugging. It assembles to the same binary, without a signature. |
 
 

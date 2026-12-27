@@ -101,6 +101,54 @@ build(app -o "${DIR}/app/collected dir" -p:SevmLockWithoutThreads=ignore)
 check("result EQUAL 0" "the program does not build with SevmLockWithoutThreads")
 build(app -o "${DIR}/app/out dir")
 
+# Source lines: the module is the same wherever the sources are, also on a build server.
+foreach(place one/app "two dir/deeper/app")
+  file(COPY ${DIR}/app/app.csproj DESTINATION "${DIR}/${place}")
+  file(WRITE "${DIR}/${place}/Game/Items.cs" "public static class Items
+{
+    public static int Give(int id)
+    {
+        try
+        {
+            return Find(id);
+        }
+        finally
+        {
+            System.Console.WriteLine(\"left\");
+        }
+    }
+
+    private static int Find(int id) =>
+        id > 5
+            ? throw new System.ArgumentException(\"no item\")
+            : id;
+}")
+  file(WRITE "${DIR}/${place}/App.cs" "using System;
+public static class App
+{
+    public static void Main()
+    {
+        try { Items.Give(7); }
+        catch (ArgumentException e) { Console.WriteLine(e.StackTrace); }
+        Items.Give(8);
+    }
+}")
+endforeach()
+build(one/app -p:SevmSourceLines=true)
+check("result EQUAL 0" "the program does not build with SevmSourceLines")
+build("two dir/deeper/app" -p:SevmSourceLines=true -p:ContinuousIntegrationBuild=true)
+check("result EQUAL 0" "the program does not build with SevmSourceLines and ContinuousIntegrationBuild")
+set(first "${DIR}/one/app/bin/Release/netstandard2.0/app.sevm")
+execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files ${first} "${DIR}/two dir/deeper/app/bin/Release/netstandard2.0/app.sevm" RESULT_VARIABLE result)
+check("result EQUAL 0" "the module depends on where the sources are")
+execute_process(COMMAND ${URT} ${first} OUTPUT_VARIABLE log ERROR_VARIABLE log)
+foreach(text "Items::Find[(]int32[)][+]0x[0-9A-F]+ in Game/Items.cs:1[67]\n" "Items::Give[(]int32[)][+]0x[0-9A-F]+ in Game/Items.cs:7\n"
+    "App::Main[(][)][+]0x[0-9A-F]+ in App.cs:6\n" "Unhandled exception. System.ArgumentException: no item\n" "App::Main[(][)][+]0x[0-9A-F]+ in App.cs:8\n")
+  check("log MATCHES [==[${text}]==]" "'${text}' is missing in the trace")
+endforeach()
+build(one/app -p:SevmSourceLines=other)
+check("NOT result EQUAL 0 AND log MATCHES \"must be true or false\"" "a wrong value of SevmSourceLines was accepted")
+
 # Clean removes the module.
 execute_process(COMMAND ${DOTNET} clean ${DIR}/app -c Release -o "${DIR}/app/out dir" OUTPUT_VARIABLE log ERROR_VARIABLE log)
 check("NOT EXISTS [[${program}]]" "clean left the module")

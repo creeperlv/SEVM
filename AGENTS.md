@@ -157,7 +157,7 @@ Rules:
 
 **C# guest libraries**
 
-- `SevmCore` and `sevmciltcore` work in every host. Their only syscalls are the optional `core.panic` and the two for [stack traces](docs/DESIGN.md#stack-traces). Whatever needs `sevm-urt` goes into `Sevm.Net.Standard`.
+- `SevmCore` and `sevmciltcore` work in every host. Their only syscalls are the optional `core.panic` and those of the VM for [stack traces and exceptions](docs/DESIGN.md#stack-traces). Whatever needs `sevm-urt` goes into `Sevm.Net.Standard`.
 
 **General**
 

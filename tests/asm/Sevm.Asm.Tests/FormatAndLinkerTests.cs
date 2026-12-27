@@ -247,6 +247,39 @@ public class LinkerTests
     }
 
     [Fact]
+    public void SourceLinesOfAllObjectsGoIntoOneTable()
+    {
+        SefFile[] objects = [Tools.Assemble(Main), Tools.Assemble(Helper), Tools.Assemble("symbols:\nexport .last\ncode:\n.last:\nnop\nhalt")];
+        objects[0].RemoveNames();
+        objects[2].RemoveNames();
+        LineRow[] first = [new(0, "a/A.cs", 3), new(8, null, 0), new(16, "B.cs", 4_000_000_000)], third = [new(0, "\u00FC.cs", 1)];
+        LineTable.Add(objects[0], [first[0], first[0] with { Offset = 4 }, first[1], new(12, "A.cs", 0), first[2]]);
+        Assert.Equal(first, LineTable.Read(objects[0]));
+        LineTable.Add(objects[2], third);
+        Assert.Empty(LineTable.Read(objects[1]));
+        objects[0].AppendNames();
+        objects[2].AppendNames();
+
+        SefFile f = Linker.Link([("a", objects[0]), ("b", objects[1])], "out", new LinkOptions { StripLocals = true });
+        uint size = (uint)objects[0].Code.Length;
+        LineRow[] expected = [.. first, new(size, null, 0)];
+        Assert.Equal(expected, LineTable.Read(f));
+        Assert.Equal(expected, LineTable.Read(SefFile.Read(f.ToBytes())));
+        SefFile again = Linker.Link([("c", objects[2]), ("f", f)], "out", new LinkOptions());
+        uint before = (uint)objects[2].Code.Length;
+        Assert.Equal([third[0], .. expected.Select(r => r with { Offset = r.Offset + before })], LineTable.Read(again));
+        Assert.Single(again.Symbols, s => s.Name == LineTable.SymbolName);
+
+        SefSymbol table = LineTable.Find(objects[2])!;
+        foreach (int word in new[] { 0, 1, 2, 3, 5 }) /* the version, both counts, the name, the file */
+        {
+            SefFile damaged = SefFile.Read(objects[2].ToBytes());
+            damaged.Data[(int)table.Offset + word * 4 + 3] = 0x7F;
+            Assert.Throws<SefException>(() => LineTable.Read(damaged));
+        }
+    }
+
+    [Fact]
     public void WholeCorpusRoundTrips()
     {
         string[] sources = [.. Directory.GetFiles(Path.Combine(Tools.Root, "tests"), "*.sevmasm", SearchOption.AllDirectories)];

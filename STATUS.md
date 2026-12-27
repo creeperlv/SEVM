@@ -1,6 +1,6 @@
 # SEVM Status
 
-**Last updated:** 2026-12-27 · **Current phase:** 6, .NET BCL, finished · **Next task:** the owner decides
+**Last updated:** 2026-12-27 · **Current phase:** 10, wishes of hosts, finished · **Next task:** the owner decides
 
 This file shows only the newest state. Plan and task definitions: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Rules for updating this file: [AGENTS.md](AGENTS.md).
 
@@ -22,6 +22,7 @@ The VM core and the assembler tools work. The VM can run guest threads in turns,
 | 9 Native collector, before Phase 8 | Done | 9 / 9 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Done | 14 / 14 |
 | 6 .NET BCL as a library for every host | Done | 17 / 17 |
+| 10 Wishes of hosts | Done | 4 / 4 (HOST-05 deferred) |
 
 ## Tasks of the current phase
 
@@ -29,6 +30,11 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 | Task | State | Notes |
 | :--- | :--- | :--- |
+| HOST-01 | done | `SEVM_AllocGCHandle` collects before it gives up |
+| HOST-02 | done | `SEVM_Throw` for exceptions that a guest can catch, `System.HostException`, and type and message of an exception that nothing catches |
+| HOST-03 | done | `sevmciltc --source-lines` and `SevmSourceLines`: files and lines in stack traces |
+| HOST-04 | done | `GetType()` with names, `NoInlining` |
+| HOST-05 | deferred | Shorter pauses of the collector. The owner wants it when a real program needs it |
 | BCL-01 | done | `sevmbcl` with file systems for directories and memory, and tests with a C host |
 | BCL-02 | done | `sevm-urt --root`, `--mount`, `--memory` |
 | BCL-05 | done | `System.IO`, `StringBuilder`, dates and more; compared with .NET, and one program runs in several hosts |
@@ -62,7 +68,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 ## Next steps
 
-All planned phases are done.
+All planned phases are done. HOST-05 waits for a program that needs it.
 
 ## Decisions
 
@@ -92,6 +98,8 @@ Full text: [section 2 of the plan](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-sp
 | D-28 | In the limited BCL, string length and indexing count UTF-8 bytes |
 | D-30 | FFI passing rules: the transpiler, not the runtime, skips length headers; native pointers are mapped explicitly with a length; closures can be freed |
 | – | No GitHub Actions workflow. Windows x64 and Linux x64 (WSL) are verified for every task, Linux arm64 and macOS arm64 from time to time |
+
+| D-56 to D-59 | Hosts can throw exceptions that a guest catches, and learn type and message of one that nothing catches. Source lines are a table in the data of the module. `GetType()` has only names |
 
 **Decided during the work on the BCL, open to changes by the owner:**
 

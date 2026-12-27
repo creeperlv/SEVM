@@ -89,7 +89,8 @@ vm.SetSyscall(0x0100, 1, call => call.Return(call.Argument<int>(0) * call.Argume
 ```
 
 - **Arguments are untrusted.** Check lengths and indices. The memory functions check every pointer, so reading through them is safe with any value.
-- **Errors.** A handler in C returns `SEVM_Trap(cpu, status, message)`. In C++ and C#, an exception does the same and never passes through the VM. In C#, it is the `InnerException` of the `SevmException` that the call throws.
+- **Errors.** A handler in C returns `SEVM_Trap(cpu, status, message)`. In C++ and C#, an exception does the same and never passes through the VM. In C#, it is the `InnerException` of the `SevmException` that the call throws. No guest can catch such an error.
+- **Exceptions for the guest.** To let a C# program catch an error, return `SEVM_Throw(cpu, "Game.UnknownItemException", message)` in C, return `sevm::Error{sevm::Status::Trap, message, "Game.UnknownItemException"}` in C++, or throw a `SevmGuestException` in C#. The program gets a [`HostException`](Tools/Exceptions.md#exceptions-from-the-host). If nothing catches it, the call fails as with any other exception. A JavaScript program cannot catch it.
 - **Calling back.** A handler may call a function of the guest with `SEVM_CallNested`, `cpu.call_nested` or `cpu.CallNested`.
 - **Waiting.** In a coroutine, a handler can suspend the guest: it returns `SEVM_YIELDED` in C, `sevm::Status::Yielded` in C++, or calls `call.Yield()` in C#. The host continues the CPU with `run` later.
 
@@ -181,6 +182,19 @@ vm.FreeHandle(list);
 ```
 
 All functions are in [GarbageCollector.md](Tools/GarbageCollector.md#hosts).
+
+## Errors
+
+A call that fails has a status and a message. If an exception ended it, the host can ask for its type and its message separately:
+
+| C | C++ | C# |
+| :--- | :--- | :--- |
+| `SEVM_GetUncaughtType(cpu)` | `cpu.uncaught_type()` | `SevmException.UncaughtType` |
+| `SEVM_GetUncaughtMessage(cpu)` | `cpu.uncaught_message()` | `SevmException.UncaughtMessage` |
+
+They are empty, or `null`, if the reason was something else: a trap from the host, an endless recursion, or an access to `null` or a division by zero without any `try` around it. The type of a program without memory is `System.OutOfMemoryException`, and the status is `SEVM_ERR_TRAP` as for all exceptions.
+
+The stack trace, from `SEVM_GetStackTrace` or `SevmException.GuestStackTrace`, has files and lines if the program was built with [`SevmSourceLines`](Tools/CSHARP-GUIDE.md#build-settings).
 
 ## Threads
 

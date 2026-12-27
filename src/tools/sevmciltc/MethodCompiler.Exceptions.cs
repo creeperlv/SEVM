@@ -236,10 +236,11 @@ public sealed partial class MethodCompiler
 
     /* ---- Search for a catch block -------------------------------------------- */
 
-    private void EmitLandings()
+    private void EmitLandings(SequencePoint[] points)
     {
         foreach (Try t in tries)
         {
+            code.Point = SourceLines.At(points, t.Clauses[0].HandlerStart.Offset);
             int outer = HandlerAt(Position(t.Clauses[0].HandlerStart));
             Land(t.Landing, outer);
             CallWithException("Caught", stackBase, stackBase);

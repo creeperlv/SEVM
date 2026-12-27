@@ -9,7 +9,7 @@ namespace Sevm.Cil;
 /// <summary>
 /// Puts the code of very small methods where they are called. A call costs more than the work of a method like
 /// `v >> 48 == tag`. Works on the instructions of .NET, before the translation. Debug builds stay as they are.
-/// Only methods without calls disappear, so that stack traces show everything that calls something.
+/// Only methods without calls disappear, so that stack traces show everything that calls something. [MethodImpl] can keep the others.
 /// </summary>
 public sealed class Inliner(ModuleCompiler module)
 {
@@ -182,7 +182,7 @@ public sealed class Inliner(ModuleCompiler module)
     private bool CanInline(MethodDefinition m)
     {
         module.Prepare(m);
-        if (!m.HasCode() || !IsOptimized(m) || m.IsConstructor || m.HasCustomAttributes
+        if (!m.HasCode() || !IsOptimized(m) || m.NoInlining || m.IsConstructor || m.HasCustomAttributes
             || (m.HasThis && m.DeclaringType.IsValueType) || m.Body.HasExceptionHandlers || m.Body.HasVariables || m.Body.Instructions.Count > MaxInstructions
             || !IsPlain(m.ReturnType, true) || m.Parameters.Any(p => !IsPlain(p.ParameterType, false)))
             return false;

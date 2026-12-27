@@ -13,6 +13,38 @@ namespace System
         private static MemPtr TypeOf(MemPtr o) => Memory.LoadMemPtr(o);
         private static string NameOf(MemPtr type) => Memory.AsString(Memory.LoadMemPtr(type - Name));
 
+        /// <summary>The type of an object. Several of them can stand for one type.</summary>
+        internal sealed class ObjectType : Type
+        {
+            private readonly MemPtr table;
+            internal ObjectType(object o) { table = TypeOf(Memory.AddressOf(o)); }
+
+            internal override ulong Id => (ulong)table;
+            public override string FullName => NameOf(table);
+            public override string Name
+            {
+                get
+                {
+                    /* Namespace.Outer+List`1[Type.Argument][] */
+                    string full = NameOf(table), rest = "";
+                    int end = full.IndexOf('['), after = end;
+                    if (end < 0)
+                        end = full.Length;
+                    else
+                    {
+                        if (full[end + 1] != ']')
+                            for (int depth = 0; after == end || depth != 0; after++)
+                                depth += full[after] == '[' ? 1 : full[after] == ']' ? -1 : 0;
+                        rest = full.Substring(after);
+                    }
+                    int start = end;
+                    while (start > 0 && full[start - 1] != '.' && full[start - 1] != '+')
+                        start--;
+                    return full.Substring(start, end - start) + rest;
+                }
+            }
+        }
+
         private static void InvalidCast(MemPtr o, string to) =>
             throw new InvalidCastException("Unable to cast object of type '" + NameOf(TypeOf(o)) + "' to type '" + to + "'.");
 

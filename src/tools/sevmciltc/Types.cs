@@ -131,7 +131,7 @@ public static class Types
             case "System.Double": return DType.Double;
             case "System.String" or "System.Object" or MemPtr: return DType.MemPtr;
             case "System.Void": return DType.Void;
-            case "System.RuntimeTypeHandle" or "System.RuntimeFieldHandle" or "System.RuntimeMethodHandle" or "System.Type":
+            case "System.RuntimeTypeHandle" or "System.RuntimeFieldHandle" or "System.RuntimeMethodHandle":
                 throw new CilException(Codes.Reflection, $"reflection with {t.FullName} is not supported");
         }
         TypeDefinition d = Definition(t);

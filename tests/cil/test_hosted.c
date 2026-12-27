@@ -276,7 +276,9 @@ static void exhaust(const void* bytes, size_t length)
     CHECK_EQ(SEVM_GetRegValue_int32(c, 0), 2000);
     SEVM_SetRegValue_int32(c, 0, 0);
     CHECK_EQ(SEVM_Call(c, "exhaust"), SEVM_ERR_TRAP);
-    CHECK(strstr(SEVM_GetLastErrorCPU(c), "System.OutOfMemoryException: Insufficient memory") != NULL);
+    CHECK(strstr(SEVM_GetLastErrorCPU(c), "Unhandled exception. System.OutOfMemoryException: Insufficient memory") != NULL);
+    CHECK_STR(SEVM_GetUncaughtType(c), "System.OutOfMemoryException");
+    CHECK_STR(SEVM_GetUncaughtMessage(c), "Insufficient memory to continue the execution of the program.");
     SEVM_DestroyVM_CPU(c);
     SEVM_DestroyVM(v);
 }
@@ -294,6 +296,46 @@ static void refused(const void* bytes, size_t length)
     CHECK(strstr(SEVM_GetLastErrorCPU(c), "System.NotSupportedException") != NULL);
     SEVM_DestroyVM_CPU(c);
     SEVM_DestroyVM(v);
+}
+
+static SEVM_Status give_item(SEVMCpu* c, uint16_t ns, uint16_t fn, const uint64_t* args, uint8_t argc,
+                             uint64_t* ret, void* user)
+{
+    char text[32];
+    (void)ns; (void)fn; (void)argc; (void)ret; (void)user;
+    if (args[0] < 3)
+        return SEVM_OK;
+    sprintf(text, "no item %d", (int)args[0]);
+    return SEVM_Throw(c, args[0] == 4 ? "System.ArgumentException" : "Game.BadItem", text);
+}
+
+static SEVM_Status give(int id, int way)
+{
+    SEVM_SetRegValue_int32(cpu, 0, id);
+    SEVM_SetRegValue_int32(cpu, 1, way);
+    return SEVM_Call(cpu, "give");
+}
+
+/* SEVM_Throw, and the exceptions that nothing catches */
+static void exceptions(void)
+{
+    int way;
+    CHECK_EQ(give(1, 1), SEVM_OK);
+    CHECK_EQ(SEVM_GetRegValue_int32(cpu, 0), 0);
+    for (way = 1; way <= 2; way++) {
+        CHECK_EQ(give(3, way), SEVM_OK);
+        CHECK_EQ(SEVM_GetRegValue_int32(cpu, 0), way);
+    }
+    CHECK_EQ(give(4, 2), SEVM_OK);
+    CHECK_EQ(SEVM_GetRegValue_int32(cpu, 0), 2);
+    CHECK(SEVM_GetUncaughtType(cpu) == NULL);
+    CHECK_EQ(give(3, 0), SEVM_ERR_TRAP);
+    CHECK_STR(SEVM_GetLastErrorCPU(cpu), "unknown syscall 0x0001:0x0002"); /* no panic, but the exception is known */
+    CHECK_STR(SEVM_GetUncaughtType(cpu), "Game.BadItem");
+    CHECK_STR(SEVM_GetUncaughtMessage(cpu), "no item 3");
+    CHECK_EQ(SEVM_Call(cpu, "lost"), SEVM_ERR_TRAP);
+    CHECK_STR(SEVM_GetUncaughtType(cpu), "Hosted+LostException");
+    CHECK_STR(SEVM_GetUncaughtMessage(cpu), "own text");
 }
 
 static SEVM_Status yield(SEVMCpu* c, uint16_t ns, uint16_t fn, const uint64_t* args, uint8_t argc,
@@ -404,9 +446,11 @@ int main(int argc, char** argv)
     SEVM_SetSyscall(vm, 0x100, 4, nothing, NULL);
     SEVM_SetSyscall(vm, 0x100, 5, nothing, NULL);
     SEVM_SetSyscall(vm, 0x100, 6, yield, NULL);
+    SEVM_SetSyscall(vm, 0x100, 7, give_item, NULL);
     CHECK_EQ(SEVM_PrepareCall(vm, &cpu), SEVM_OK);
     RUN(exports);
     RUN(read_only);
+    RUN(exceptions);
     RUN(many_arguments);
     RUN(structs);
     RUN(layout);

@@ -12,15 +12,34 @@ namespace System
         public virtual bool Equals(object obj) => this == obj;
         public virtual int GetHashCode() => RuntimeHelpers.GetHashCode(this);
 
+        /// <summary>The type of the object, for its name. There is no other reflection.</summary>
+        public Type GetType() => new SevmRuntime.ObjectType(this);
+
         public static bool ReferenceEquals(object a, object b) => a == b;
         public static bool Equals(object a, object b) => a == b || (a != null && b != null && a.Equals(b));
     }
 
     public abstract class ValueType : Object { }
 
-    /// <summary>Only for the arguments of attributes. There is no reflection: the transpiler rejects `typeof` in code.</summary>
+    /// <summary>What `GetType` returns: names, and a comparison. The transpiler rejects `typeof` in code; it works only in the
+    /// arguments of attributes.</summary>
     public abstract class Type
     {
+        internal Type() { }
+
+        /// <summary>The name without namespace, outer types and type arguments, as in .NET.</summary>
+        public abstract string Name { get; }
+        /// <summary>The same as `ToString`. The names of type arguments have no assembly, other than in .NET.</summary>
+        public abstract string FullName { get; }
+        internal abstract ulong Id { get; }
+
+        public override string ToString() => FullName;
+        public override bool Equals(object o) => Equals(o as Type);
+        public virtual bool Equals(Type o) => !ReferenceEquals(o, null) && Id == o.Id;
+        public override int GetHashCode() => Id.GetHashCode();
+        public static bool operator ==(Type a, Type b) => ReferenceEquals(a, null) ? ReferenceEquals(b, null) : a.Equals(b);
+        public static bool operator !=(Type a, Type b) => !(a == b);
+
         [SevmIntrinsic] public static extern Type GetTypeFromHandle(RuntimeTypeHandle handle);
     }
 

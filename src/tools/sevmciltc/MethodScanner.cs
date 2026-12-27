@@ -85,8 +85,6 @@ public static class MethodScanner
                 MethodDefinition d = Method(r);
                 if (i.OpCode.Code == CecilCode.Newobj && Types.IsDelegate(d.DeclaringType) && i.Previous?.OpCode.Code is not (CecilCode.Ldftn or CecilCode.Ldvirtftn))
                     throw new CilException(Codes.Delegates, "a delegate cannot be made from a number");
-                if (d.Name == "GetType" && d.DeclaringType.FullName == "System.Object")
-                    throw new CilException(Codes.Reflection, "GetType is not supported");
                 if (i.OpCode.Code == CecilCode.Newobj && !d.DeclaringType.IsValueType)
                     CheckFinalizer(d.DeclaringType);
                 if (d.Name == "InitializeArray")

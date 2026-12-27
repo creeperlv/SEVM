@@ -37,6 +37,8 @@ public sealed partial class ModuleCompiler
     public bool Stress { get; init; }
     /// <summary>Whether `lock` does nothing in a host without threads, instead of throwing.</summary>
     public bool LockWithoutThreads { get; init; }
+    /// <summary>For the table with the lines of the source. Null: without it.</summary>
+    public SourceLines? Lines { get; init; }
 
     public ModuleCompiler(ModuleDefinition module, Diagnostics diagnostics)
     {
@@ -50,6 +52,11 @@ public sealed partial class ModuleCompiler
         if (runtime == null)
         {
             diagnostics.Add(Codes.Input, "the assembly does not use SevmCore; import Sevm.Program.props in its project");
+            return null;
+        }
+        if (Lines != null && !module.HasSymbols)
+        {
+            diagnostics.Add(Codes.Input, "--source-lines needs the .pdb file of the assembly; set DebugType to portable");
             return null;
         }
         Types.Use(runtime.Module);
@@ -547,9 +554,12 @@ public sealed partial class ModuleCompiler
     private SefFile Finish()
     {
         var code = new List<byte>();
+        var lines = new List<LineRow>();
         foreach (var (symbol, c) in functions)
         {
             int start = code.Count;
+            if (Lines != null)
+                lines.AddRange(c.Points().Select(p => new LineRow((uint)(start + p.Offset), p.Point == null ? null : Lines.Name(p.Point.Document.Url), (uint)(p.Point?.StartLine ?? 0))));
             c.AppendTo(code);
             file.Symbols[symbol].Offset = (ulong)start;
         }
@@ -557,6 +567,7 @@ public sealed partial class ModuleCompiler
         file.Relocations.Sort((a, b) => a.DataOffset.CompareTo(b.DataOffset));
         file.Code = [.. code];
         file.Data = [.. data];
+        LineTable.Add(file, lines);
         return file;
     }
 }

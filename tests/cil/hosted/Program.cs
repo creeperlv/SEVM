@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using sevmciltcore;
 
 /* Exports and syscalls for test_hosted.c. There is no entry point. */
@@ -227,6 +228,45 @@ public static class Hosted
             return all.Data.Length;
         }
     }
+
+    /* ---- Exceptions of the host, and what the host learns ---- */
+
+    [SevmSyscall(0x100, 7)] private static extern void GiveItem(int id);
+
+    /// <summary>1 if the exception is as it should be; `way` selects who catches it.</summary>
+    [SevmExport("give")]
+    public static int Give(int id, int way)
+    {
+        try
+        {
+            GiveItem(id);
+            return 0;
+        }
+        catch (HostException e) when (way == 1)
+        {
+            string trace = e.StackTrace;
+            return e.TypeName == "Game.BadItem" && e.Message == "no item 3" && e.GetType().Name == "HostException"
+                && e.ToString() == "Game.BadItem: no item 3\n" + trace && trace.IndexOf("   at ") == 0 ? 1 : -1;
+        }
+        catch (ArgumentException)
+        {
+            return -2; /* the name does not make it one */
+        }
+        catch (Exception e) when (way == 2)
+        {
+            return e is HostException ? 2 : -3;
+        }
+    }
+
+    private class LostException : Exception { public override string Message => "own text"; }
+
+    [SevmExport("lost")] public static void Lost() => throw new LostException();
+
+    /* ---- [MethodImpl] ---- */
+
+    [MethodImpl(MethodImplOptions.NoInlining)] private static int Kept(int x) => x + 1;
+    private static int Merged(int x) => x + 2;
+    [SevmExport("not_inlined")] public static int NotInlined(int x) => Kept(x) * Merged(x);
 
     [SevmExport("exists")]
     public static int Exists()

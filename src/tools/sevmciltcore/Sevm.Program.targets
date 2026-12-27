@@ -20,6 +20,9 @@
       <_SevmOptions Condition="'$(SevmStripLocals)' == 'true'">$(_SevmOptions) --strip-locals</_SevmOptions>
       <_SevmOptions Condition="'$(SevmGarbageCollector)' == 'true'">$(_SevmOptions) --gc</_SevmOptions>
       <_SevmOptions Condition="'$(SevmLockWithoutThreads)' != ''">$(_SevmOptions) --lock-without-threads $(SevmLockWithoutThreads)</_SevmOptions>
+      <!-- Without the dot, a backslash at the end would escape the quote. -->
+      <SevmSourceRoot Condition="'$(SevmSourceRoot)' == ''">$(MSBuildProjectDirectory)</SevmSourceRoot>
+      <_SevmOptions Condition="'$(SevmSourceLines)' == 'true'">$(_SevmOptions) --source-lines --source-root "$(SevmSourceRoot)/."</_SevmOptions>
       <_SevmOptions Condition="'$(SevmDumpAsm)' == 'true'">$(_SevmOptions) --dump-asm</_SevmOptions>
       <_SevmOptions Condition="'$(SevmSignFile)' != ''">$(_SevmOptions) --sign "$(SevmSignFile)"</_SevmOptions>
       <_SevmPassword Condition="'$(SevmSignPassword)' != ''">--sign-password "$(SevmSignPassword)"</_SevmPassword>
@@ -33,6 +36,15 @@
       Text="SevmGarbageCollector is '$(SevmGarbageCollector)', but must be true or false" />
     <Error Condition="'$(SevmLockWithoutThreads)' != '' and '$(SevmLockWithoutThreads)' != 'fail' and '$(SevmLockWithoutThreads)' != 'ignore'"
       Text="SevmLockWithoutThreads is '$(SevmLockWithoutThreads)', but must be fail or ignore" />
+    <Error Condition="'$(SevmSourceLines)' != '' and '$(SevmSourceLines)' != 'false' and '$(SevmSourceLines)' != 'true'"
+      Text="SevmSourceLines is '$(SevmSourceLines)', but must be true or false" />
+  </Target>
+
+  <!-- A build server replaces the start of the paths in the .pdb file, so the lines would have other names there. -->
+  <Target Name="_SevmSourcePaths" BeforeTargets="PrepareForBuild" Condition="'$(SevmSourceLines)' == 'true'">
+    <PropertyGroup>
+      <DeterministicSourcePaths>false</DeterministicSourcePaths>
+    </PropertyGroup>
   </Target>
 
   <!-- Builds sevmciltc from the repository, unless SevmTranslator is the path of a sevmciltc.dll.
@@ -40,7 +52,7 @@
   <Target Name="_SevmTranslator" AfterTargets="_SevmSettings" Condition="'$(SevmModule)' == 'true'">
     <PropertyGroup>
       <_SevmTranslatorProject>$(MSBuildThisFileDirectory)../sevmciltc/sevmciltc.csproj</_SevmTranslatorProject>
-      <_SevmOnlyForProgram>OutputPath;OutDir;PublishDir;_CommandLineDefinedOutputPath;BaseOutputPath;BaseIntermediateOutputPath;IntermediateOutputPath;AssemblyName;OutputType;TargetFramework;RuntimeIdentifier;Platform;Version;NoBuild;UseSevmNetStandard;SevmModule;SevmModuleName;SevmModuleVersion;SevmOutput;SevmAuthor;SevmLicense;SevmUrl;SevmStripLocals;SevmDumpAsm;SevmSignFile;SevmSignPassword;SevmGarbageCollector;SevmLockWithoutThreads</_SevmOnlyForProgram>
+      <_SevmOnlyForProgram>OutputPath;OutDir;PublishDir;_CommandLineDefinedOutputPath;BaseOutputPath;BaseIntermediateOutputPath;IntermediateOutputPath;AssemblyName;OutputType;TargetFramework;RuntimeIdentifier;Platform;Version;NoBuild;UseSevmNetStandard;SevmModule;SevmModuleName;SevmModuleVersion;SevmOutput;SevmAuthor;SevmLicense;SevmUrl;SevmStripLocals;SevmDumpAsm;SevmSignFile;SevmSignPassword;SevmGarbageCollector;SevmLockWithoutThreads;SevmSourceLines;SevmSourceRoot</_SevmOnlyForProgram>
     </PropertyGroup>
     <MSBuild Condition="'$(_SevmBuildTranslator)' == 'true'" Projects="$(_SevmTranslatorProject)" Targets="Restore"
       Properties="Configuration=Release;MSBuildRestoreSessionId=sevm" RemoveProperties="$(_SevmOnlyForProgram)" />

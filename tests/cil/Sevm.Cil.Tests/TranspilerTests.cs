@@ -85,6 +85,58 @@ public class TranspilerTests
     }
 
     [Fact]
+    public void SourceLinesNameTheFilesOfTheProgram()
+    {
+        string path = Program("hosted", "cil-hosted"), root = Path.GetDirectoryName(Source("hosted/Program.cs"))!;
+        SefFile With(string from) => Cil.Program.Translate(path, new Diagnostics(), sourceRoot: from)!;
+        string[] source = File.ReadAllLines(Source("hosted/Program.cs"));
+        SefFile f = With(root), plain = Translate(path);
+        Assert.Empty(LineTable.Read(plain));
+        Assert.Equal(plain.Code, f.Code);
+        Assert.Equal(plain.Data, f.Data[..plain.Data.Length]);
+
+        List<LineRow> rows = LineTable.Read(f);
+        Assert.Equal(rows.OrderBy(r => r.Offset), rows);
+        LineRow At(string function) => rows.Last(r => r.Offset <= f.Symbols.Single(s => s.Name.StartsWith(function)).Offset);
+        Assert.All(rows, r => Assert.True(r.File is null or "Program.cs" && r.Line <= source.Length));
+        Assert.Contains("int Kept(int x)", source[At("Hosted::Kept(").Line - 1]);
+        Assert.Null(At("System.String::Allocate(").File); /* the library has none */
+        LineRow thrown = Assert.Single(rows, r => r.Line == Array.FindIndex(source, l => l.Contains("GiveItem(id);")) + 1);
+        SefSymbol give = f.Symbols.Single(s => s.Name.StartsWith("Hosted::Give("));
+        Assert.True(thrown.Offset > give.Offset);
+
+        /* The same in another place, and names only for what is not below the root */
+        Assert.Contains(LineTable.Read(With(Path.GetDirectoryName(root)!)), r => r.File == "hosted/Program.cs");
+        Assert.All(LineTable.Read(With(Path.Combine(root, "other"))), r => Assert.True(r.File is null or "Program.cs"));
+
+        f.StripLocals();
+        Assert.Equal(rows, LineTable.Read(f));
+    }
+
+    [Fact]
+    public void SourceLinesNeedThePdb()
+    {
+        string source = Program("hosted", "cil-hosted");
+        var (result, errors) = Run(dir =>
+        {
+            foreach (string file in Directory.GetFiles(Path.GetDirectoryName(source)!, "*.dll"))
+                File.Copy(file, Path.Combine(dir, Path.GetFileName(file)));
+            return [Path.Combine(dir, Path.GetFileName(source)), "--source-lines"];
+        });
+        Assert.Equal(1, result);
+        Assert.Contains("SCIL001: --source-lines needs the .pdb", errors);
+        Assert.Equal(2, Run(_ => [source, "--source-root", "."]).Result);
+    }
+
+    [Fact]
+    public void NoInliningKeepsTheMethod()
+    {
+        SefFile f = Translate(Program("hosted", "cil-hosted"));
+        Assert.Contains(f.Symbols, s => s.Name.StartsWith("Hosted::Kept("));
+        Assert.DoesNotContain(f.Symbols, s => s.Name.StartsWith("Hosted::Merged("));
+    }
+
+    [Fact]
     public void TheCollectorNeedsNoModule()
     {
         SefFile f = Cil.Program.Translate(Program("hosted", "cil-hosted"), new Diagnostics(), collected: true)!;
@@ -105,13 +157,13 @@ public class TranspilerTests
         m.GetTypes().SelectMany(t => t.Methods).Select(m => m.Attribute("Syscall")).OfType<Mono.Cecil.CustomAttribute>()
             .Select(a => ((ushort)a.ConstructorArguments[0].Value, (ushort)a.ConstructorArguments[1].Value));
 
-    /// <summary>SevmCore and the SDK must work in every host, so they may only use core.panic, which is optional.</summary>
+    /// <summary>SevmCore and the SDK must work in every host, so they may only use core.panic, which is optional, and what every VM has.</summary>
     [Fact]
-    public void SevmCoreAndTheSdkUseOnlyPanicAndTheStackTrace()
+    public void SevmCoreAndTheSdkUseOnlyPanicAndWhatEveryVmHas()
     {
         using var core = Mono.Cecil.ModuleDefinition.ReadModule(Program("hosted", "SevmCore"));
         using var sdk = Mono.Cecil.ModuleDefinition.ReadModule(Program("hosted", "sevmciltcore"));
-        Assert.Equal([((ushort)1, (ushort)2), ((ushort)0xF1, (ushort)1), ((ushort)0xF1, (ushort)2)], Syscalls(core).Order());
+        Assert.Equal([((ushort)1, (ushort)2), ((ushort)0xF1, (ushort)1), ((ushort)0xF1, (ushort)2), ((ushort)0xF1, (ushort)3), ((ushort)0xF1, (ushort)4)], Syscalls(core).Order());
         Assert.Empty(Syscalls(sdk));
         Assert.DoesNotContain(core.GetTypes(), t => t.FullName is "System.Console" or "System.Environment" or "System.IO.File"
             or "System.Runtime.InteropServices.DllImportAttribute");

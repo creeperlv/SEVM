@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 
 /* Type tests, casts, interfaces and boxes */
 namespace TypeTests
@@ -326,8 +327,46 @@ namespace TypeTests
             Line("loop", sum);
         }
 
+        private class Of<T>
+        {
+            public class Inside { }
+            public string Name(T v) => v.GetType().Name;
+        }
+
+        /* The names of types, which are the only reflection */
+        private static void Names()
+        {
+            object[] all =
+            {
+                new Tile(1), new Pair(), new Large(), new object(), 5, 'c', 2.5, true, 7L, "text", Kind.Second, new int[2], new string[1][], new int[0][][],
+                new Of<int>(), new Of<Of<string>>(), new Of<Pair>.Inside(), new Of<int>[1], new List<string>(), new Dictionary<int, List<Pair>>(),
+                new Dictionary<string, int>[3][], new Exception("x"), new FormatException(), (Action)Names, (Func<int, string>)(x => ""), new { A = 1, B = "b" }
+            };
+            foreach (object o in all)
+                Line("GetType", o.GetType().Name);
+            foreach (object o in new object[] { new Tile(1), 5, "text", new int[2], new string[1][], new Exception() })
+            {
+                Line("FullName", o.GetType().FullName);
+                Line("ToString", o.GetType().ToString() + " " + o.GetType());
+            }
+            Line("value", 5.GetType().Name + "s".GetType().Name + new Pair().GetType().Name + new int[1].GetType().Name + new Of<long>().Name(1) + new Of<string>().Name("s"));
+            int? some = 3, none = null;
+            Line("nullable", some.GetType().Name);
+            try { Line("none", none.GetType().Name); } catch (NullReferenceException e) { Line("none", e.GetType().Name); }
+            object nothing = null;
+            try { Line("null", nothing.GetType().Name); } catch (NullReferenceException e) { Line("null", e.GetType().Name); }
+            Square a = new Tile(1), b = new Tile(2), c = new Square(1);
+            Type t = a.GetType(), missing = null;
+            Line("same", t == b.GetType() ? 1 : 0);
+            Line("other", t != c.GetType() && !(t == c.GetType()) ? 1 : 0);
+            Line("Equals", t.Equals(b.GetType()) && t.Equals((object)b.GetType()) && !t.Equals(c.GetType()) && !t.Equals("Tile") && t != null && missing == null ? 1 : 0);
+            Line("hash", t.GetHashCode() == b.GetType().GetHashCode() ? 1 : 0);
+            Line("interpolated", $"{a.GetType()} {c.GetType().Name}");
+        }
+
         public static void Run()
         {
+            Names();
             Tests();
             Interfaces();
             Boxes();

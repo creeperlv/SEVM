@@ -120,6 +120,7 @@ public sealed partial class MethodCompiler
             }
             return null;
         }
+        SequencePoint[] points = module.Lines == null ? [] : SourceLines.Points(method);
         Mono.Cecil.Cil.Instruction? at = null;
         try
         {
@@ -128,12 +129,14 @@ public sealed partial class MethodCompiler
                 restart = false;
                 at = null;
                 Reset();
+                code.Point = SourceLines.At(points, 0);
                 int prologue = Prologue();
                 PrepareHandlers();
                 bool reachable = true;
                 foreach (var i in method.Body.Instructions)
                 {
                     at = i;
+                    code.Point = SourceLines.At(points, i.Offset);
                     if (labels.TryGetValue(i, out int label))
                     {
                         if (reachable)
@@ -153,7 +156,7 @@ public sealed partial class MethodCompiler
                     EnterTry(i);
                     reachable = Translate(i);
                 }
-                EmitLandings();
+                EmitLandings(points);
                 Epilogue(prologue);
             } while (restart);
             return code;

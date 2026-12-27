@@ -17,6 +17,8 @@ public static class Program
         --gc                                                release unused objects; not every host has the garbage collector
         --gc-stress                                         the same with a collection at every allocation, to find errors
         --lock-without-threads <fail|ignore>                what lock does in a host without threads (default: fail)
+        --source-lines                                      add files and lines to stack traces
+        --source-root <directory>                           what the names of the files are relative to (default: here)
         --dump-asm                                          also write <output>.sevmasm
         """;
 
@@ -48,7 +50,7 @@ public static class Program
     private static int Run(string[] args)
     {
         string? input = null;
-        bool strip = false, dump = false, collected = false, stress = false;
+        bool strip = false, dump = false, collected = false, stress = false, lines = false;
         var options = new Dictionary<string, string>();
         for (int i = 0; i < args.Length; i++)
         {
@@ -57,9 +59,11 @@ public static class Program
                 strip = true;
             else if (a == "--dump-asm")
                 dump = true;
+            else if (a == "--source-lines")
+                lines = true;
             else if (a is "--gc" or "--gc-stress")
                 (collected, stress) = (true, stress || a == "--gc-stress");
-            else if (a is "-o" or "--name" or "--author" or "--version" or "--license" or "--url" or "--sign" or "--sign-password" or "--lock-without-threads")
+            else if (a is "-o" or "--name" or "--author" or "--version" or "--license" or "--url" or "--sign" or "--sign-password" or "--lock-without-threads" or "--source-root")
                 options[a] = ++i < args.Length ? args[i] : throw new UsageException($"{a} needs a value");
             else if (a.StartsWith('-'))
                 throw new UsageException($"unknown option {a}");
@@ -74,11 +78,14 @@ public static class Program
             throw new UsageException("--sign-password needs --sign");
         if (options.GetValueOrDefault("--lock-without-threads") is not (null or "fail" or "ignore"))
             throw new UsageException("--lock-without-threads must be fail or ignore");
+        if (options.ContainsKey("--source-root") && !lines)
+            throw new UsageException("--source-root needs --source-lines");
         using X509Certificate2? certificate = options.TryGetValue("--sign", out string? pfx)
             ? LoadCertificate(pfx, options.GetValueOrDefault("--sign-password")) : null;
 
         var diagnostics = new Diagnostics();
-        SefFile? file = Translate(input, diagnostics, collected, stress, options.GetValueOrDefault("--lock-without-threads") == "ignore");
+        SefFile? file = Translate(input, diagnostics, collected, stress, options.GetValueOrDefault("--lock-without-threads") == "ignore",
+            lines ? options.GetValueOrDefault("--source-root") ?? "." : null);
         foreach (Diagnostic d in diagnostics.Errors)
             Console.Error.WriteLine(d);
         if (file == null)
@@ -107,8 +114,9 @@ public static class Program
         return X509CertificateLoader.LoadPkcs12(File.ReadAllBytes(path), password, flags);
     }
 
-    /// <summary>Returns a file without names in its data section, or null after errors.</summary>
-    public static SefFile? Translate(string path, Diagnostics diagnostics, bool collected = false, bool stress = false, bool lockWithoutThreads = false)
+    /// <summary>Returns a file without names in its data section, or null after errors. With `sourceRoot`, it has the lines of the
+    /// source, in files below this directory.</summary>
+    public static SefFile? Translate(string path, Diagnostics diagnostics, bool collected = false, bool stress = false, bool lockWithoutThreads = false, string? sourceRoot = null)
     {
         using var resolver = new Resolver(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var parameters = new ReaderParameters
@@ -118,7 +126,8 @@ public static class Program
             SymbolReaderProvider = new DefaultSymbolReaderProvider(throwIfNoSymbol: false)
         };
         using AssemblyDefinition assembly = AssemblyDefinition.ReadAssembly(path, parameters);
-        SefFile? file = new ModuleCompiler(assembly.MainModule, diagnostics) { Collected = collected, Stress = stress, LockWithoutThreads = lockWithoutThreads }.Compile();
+        SefFile? file = new ModuleCompiler(assembly.MainModule, diagnostics) { Collected = collected, Stress = stress, LockWithoutThreads = lockWithoutThreads,
+            Lines = sourceRoot == null ? null : new SourceLines(sourceRoot) }.Compile();
         if (file != null)
         {
             file.Name = assembly.Name.Name;

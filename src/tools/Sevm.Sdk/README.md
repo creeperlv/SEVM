@@ -27,6 +27,7 @@ public static class Program
 | `OutputType` | `Exe` makes a module. Other projects are libraries, which become a part of the modules that use them |
 | `SevmModule` | `true` makes a module of a library, for a host or for other modules |
 | `UseSevmNetStandard` | `true` adds `Console`, `File`, `Environment`, `Posix` and `DllImport`. They work only in `sevm-urt`, so leave it out for your own host |
+| `SevmSourceLines` | `true` adds files and lines to stack traces |
 | `SevmGarbageCollector` | `true` releases unused objects. The program then needs a host with the garbage collector of the VM, such as `sevm-urt` |
 
 JavaScript needs no C# in the project. Each item is the main file of a module, and the imported files become a part of it. `docs/Tools/JAVASCRIPT-GUIDE.md` in the repository tells more.

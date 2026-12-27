@@ -50,6 +50,8 @@ A project with `OutputType` `Exe` becomes a module. Other projects are libraries
 | `SevmStripLocals` | `true` removes the names of internal functions |
 | `SevmLockWithoutThreads` | What `lock` does in a [host without threads](Exceptions.md#lock): `fail`, the default, throws a `NotSupportedException`, and `ignore` does nothing |
 | `SevmGarbageCollector` | `true` releases unused objects, see [below](#garbage-collector) |
+| `SevmSourceLines` | `true` adds files and lines to stack traces, such as `in Game/Items.cs:16`. The module gets larger, by 12 bytes for each statement, but not slower. The libraries of SEVM have no lines |
+| `SevmSourceRoot` | The names of the files are relative to this directory. Default: that of the project. A file outside of it has only its name. So the module is the same on every machine |
 | `SevmDumpAsm` | `true` also writes a `.sevmasm` file |
 | `SevmSignFile`, `SevmSignPassword` | Signs the module with a `.pfx` file. Do not write the password into the project: pass it with `-p:SevmSignPassword=…` or as an environment variable |
 | `SevmTranslator` | Path of a `sevmciltc.dll` that is used instead of building it |

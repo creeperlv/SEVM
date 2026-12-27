@@ -1,4 +1,6 @@
+using Mono.Cecil.Cil;
 using Sevm.Format;
+using Instruction = Sevm.Format.Instruction;
 
 namespace Sevm.Cil;
 
@@ -11,6 +13,8 @@ public sealed class Code
         public bool Skip { get; set; }
         /// <summary>ShadowStack puts the code here that drops the frames of calls that did not return.</summary>
         public bool ResetsFrame { get; init; }
+        /// <summary>Where it is in the source. Null: the same as the instruction before.</summary>
+        public SequencePoint? Point { get; init; }
     }
 
     private List<Item> items = [];
@@ -28,6 +32,10 @@ public sealed class Code
     internal SortedSet<int> References { get; } = [];
     /// <summary>The host calls this function. The CPU may have no shadow stack yet.</summary>
     internal bool IsEntry { get; init; }
+    /// <summary>The place in the source of the next instructions.</summary>
+    internal SequencePoint? Point { get; set; }
+
+    private void Add(Instruction i, int label, bool resetsFrame = false) => items.Add(new Item(i, label) { ResetsFrame = resetsFrame, Point = Point });
 
     internal void Rebuild(List<Item> changed, int[] moved)
     {
@@ -39,7 +47,7 @@ public sealed class Code
 
     public int Emit(Instruction i)
     {
-        items.Add(new Item(i, -1));
+        Add(i, -1);
         return items.Count - 1;
     }
 
@@ -59,11 +67,11 @@ public sealed class Code
     }
 
     /// <summary>Exceptions continue at a label from here on, with the exception in `register`.</summary>
-    public void Handler(int register, int label) => items.Add(new Item(Instruction.Handler((byte)register, 0), label));
-    public void ResetFrame() => items.Add(new Item(Instruction.Nop(), -1) { ResetsFrame = true });
+    public void Handler(int register, int label) => Add(Instruction.Handler((byte)register, 0), label);
+    public void ResetFrame() => Add(Instruction.Nop(), -1, true);
 
-    public void Jump(int label) => items.Add(new Item(Instruction.Jmp(0), label));
-    public void JumpIf(int register, bool ifZero, int label) => items.Add(new Item(Instruction.JmpIf((byte)register, ifZero, 0), label));
+    public void Jump(int label) => Add(Instruction.Jmp(0), label);
+    public void JumpIf(int register, bool ifZero, int label) => Add(Instruction.JmpIf((byte)register, ifZero, 0), label);
 
     /// <summary>Lets the last instruction write to another register, if it writes to `from`.</summary>
     public bool TryRetarget(int from, int to)
@@ -94,11 +102,28 @@ public sealed class Code
             items.RemoveAt(items.Count - 1);
     }
 
-    public void AppendTo(List<byte> code)
+    private int[] Offsets()
     {
         var offsets = new int[items.Count + 1];
         for (int i = 0; i < items.Count; i++)
             offsets[i + 1] = offsets[i] + (items[i].Skip ? 0 : items[i].Instruction.Size);
+        return offsets;
+    }
+
+    /// <summary>The offsets where another place in the source begins. The first is 0.</summary>
+    internal IEnumerable<(int Offset, SequencePoint? Point)> Points()
+    {
+        int[] offsets = Offsets();
+        SequencePoint? last = items.FirstOrDefault(i => i is { Skip: false, Point: not null })?.Point;
+        yield return (0, last);
+        for (int i = 0; i < items.Count; i++)
+            if (items[i] is { Skip: false, Point: { } p } && p != last)
+                yield return (offsets[i], last = p);
+    }
+
+    public void AppendTo(List<byte> code)
+    {
+        int[] offsets = Offsets();
         for (int i = 0; i < items.Count; i++)
         {
             if (items[i].Skip)

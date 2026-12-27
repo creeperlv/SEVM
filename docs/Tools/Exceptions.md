@@ -65,8 +65,9 @@ In assembly: `exc handler $20 .catch`, `exc handler none` and `exc throw $20`. T
 | :--- | :--- | :--- |
 | 1 | Access to memory or call through the null slot | `NullReferenceException` |
 | 2 | Integer division by zero | `DivideByZeroException` |
+| 3 | None: a host function called `SEVM_Throw` (D-56) | `HostException` |
 
-The panic callback of the host is not called for a trap that is caught. Everything else stays a trap that no guest can catch: access outside of a block, stack overflow, wrong instructions, and every error or trap from a host function. A host can still rely on `SEVM_Trap` to end a guest. .NET cannot catch a stack overflow either.
+The panic callback of the host is not called for a trap that is caught. Everything else stays a trap that no guest can catch: access outside of a block, stack overflow, wrong instructions, and every error or trap from a host function, except for `SEVM_Throw`. A host can still rely on `SEVM_Trap` to end a guest. .NET cannot catch a stack overflow either.
 
 ## 3. The transpiler
 
@@ -140,7 +141,21 @@ The index check, casts, `newarr` and unboxing call functions of `SevmRuntime` th
 - **Missing files:** `FileNotFoundException` if the directory exists, otherwise `DirectoryNotFoundException`, as in .NET.
 - **Nothing catches it:** the program ends like now, exit code 134 or a trap for the host, with `Unhandled exception. ` in front of the text. In .NET, `finally` blocks need not run then. Here they do not run if the exception finds no handler at all. A `finally` on the way counts as a handler, so it runs, and the program ends when the exception leaves the last one.
 - **Threads:** an exception that leaves the function of a thread ends the program, as in .NET.
-- **Embedded hosts** see `SEVM_ERR_TRAP` with this text from a call, as they do today. They can call the VM again.
+- **Embedded hosts** see `SEVM_ERR_TRAP` with this text from a call, as they do today. They can call the VM again. `SEVM_GetUncaughtType` and `SEVM_GetUncaughtMessage` give them the name of the type and the message (D-57), also in a host without `panic`.
+
+### Exceptions from the host
+
+**Decision D-56:** a host function throws with `SEVM_Throw(cpu, type, message)`. In C#, it arrives as a `System.HostException`:
+
+```csharp
+try { Players.Give(item); }
+catch (HostException e) when (e.TypeName == "Game.UnknownItemException") { … }
+```
+
+- `catch (Exception)` gets it as well. Another type never does, not even with the same name as `TypeName`, because the host knows no classes of the guest.
+- `ToString` and the report of an exception that nothing catches show `TypeName` instead of `System.HostException`.
+- Its trace begins at the method with the handler, as for the numbers 1 and 2.
+- A module that was translated with an older `SevmCore` gets a `RuntimeWrappedException`.
 
 ### Stack traces
 

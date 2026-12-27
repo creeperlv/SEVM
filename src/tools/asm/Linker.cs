@@ -36,10 +36,21 @@ public static class Linker
         var inputs = new List<Input>();
         var code = new List<byte>();
         var data = new List<byte>();
+        var lines = new List<LineRow>();
         foreach (var (path, file) in objects)
         {
             SefFile copy = SefFile.Read(file.ToBytes());
             copy.RemoveNames();
+            foreach (LineRow r in LineTable.Read(copy))
+                lines.Add(r with { Offset = r.Offset + (uint)code.Count });
+            if (LineTable.Find(copy) is { } table)
+            {
+                /* The result gets one table for all. */
+                if (table.Offset + table.Size == (ulong)copy.Data.Length)
+                    copy.Data = copy.Data[..(int)table.Offset];
+                table.Size = 0;
+            }
+            lines.Add(new LineRow((uint)(code.Count + copy.Code.Length), null, 0));
             while (data.Count % 8 != 0)
                 data.Add(0);
             var map = new int[copy.Symbols.Count];
@@ -67,6 +78,7 @@ public static class Linker
             SefFile.RemapCode(result.Code.AsSpan(input.CodeBase, input.File.Code.Length), input.Map);
             Relocate(input, result);
         }
+        LineTable.Add(result, lines);
         if (options.StripLocals)
             result.StripLocals();
         result.AppendNames();
@@ -118,7 +130,7 @@ public static class Linker
                 SefSymbol s = input.File.Symbols[i];
                 if (s.Type == SymbolType.Library)
                     Library(input, (uint)i);
-                if (s.Type == SymbolType.Library || s.IsUnbound)
+                if (s.Type == SymbolType.Library || s.IsUnbound || s == LineTable.Find(input.File))
                     continue;
                 uint library = s.ModuleIndex == SefFile.NoIndex ? SefFile.NoIndex : (uint)Library(input, s.ModuleIndex);
                 if (!s.IsDefined && shared.TryGetValue((s.Type, s.Name, library), out int known))

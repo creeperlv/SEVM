@@ -20,6 +20,9 @@ namespace System
         public Exception InnerException => inner;
         public virtual string Message => message ?? "Exception of type '" + base.ToString() + "' was thrown.";
 
+        /// <summary>What reports call the type.</summary>
+        internal virtual string TypeText() => base.ToString();
+
         /// <summary>A line for each method, from the `throw` outwards. null before the first `throw`, and in a VM without traces.</summary>
         public virtual string StackTrace => SevmRuntime.TraceText(Trace);
 
@@ -33,7 +36,7 @@ namespace System
 
         public override string ToString()
         {
-            string text = base.ToString(), said = Message;
+            string text = TypeText(), said = Message;
             if (!string.IsNullOrEmpty(said))
                 text = text + ": " + said;
             if (inner != null)
@@ -186,17 +189,33 @@ namespace System
         public TimeoutException(string message, Exception innerException) : base(message, innerException) { }
     }
 
+    /// <summary>A function of the host threw it, with SEVM_Throw. The type that the host names does not have to exist here, so
+    /// only `catch` for this class or for Exception gets it.</summary>
+    public sealed class HostException : Exception
+    {
+        private readonly string name;
+
+        internal HostException(string typeName, string message) : base(message) { name = typeName; }
+
+        /// <summary>The name of the type that the host gave, such as "Game.UnknownItemException".</summary>
+        public string TypeName => name;
+        internal override string TypeText() => name;
+    }
+
     internal static partial class SevmRuntime
     {
         /* What the VM throws, see EXC in docs/INSTRUCTIONS.md. */
-        private const ulong DivideByZero = 2;
+        private const ulong DivideByZero = 2, FromHost = 3;
 
         [SevmReinterpret] private static extern object AsObject(MemPtr p);
         [SevmReinterpret] private static extern Exception AsException(MemPtr p);
 
         [SevmSyscall(0x00F1, 0x01)] private static extern long Frames(MemPtr buffer, long count);
         [SevmSyscall(0x00F1, 0x02)] private static extern long Symbol(MemPtr address, MemPtr buffer, long length);
+        [SevmSyscall(0x00F1, 0x03)] private static extern long Thrown(long part, MemPtr buffer, long length);
+        [SevmSyscall(0x00F1, 0x04)] private static extern void Uncaught(MemPtr type, long typeLength, MemPtr message, long messageLength);
         [SevmSyscallExists(0x00F1, 0x01)] private static extern bool HasFrames();
+        [SevmSyscallExists(0x00F1, 0x04)] private static extern bool HasUncaught();
         private const int MaxFrames = 32;
         private const int OwnFrames = 2; /* Record, and Throw or Caught */
 
@@ -252,6 +271,15 @@ namespace System
             Raise(e);
         }
 
+        /// <summary>The type (0) or the message (1) of what SEVM_Throw threw.</summary>
+        private static string ThrownText(int part)
+        {
+            int length = (int)Thrown(part, default(MemPtr), 0);
+            MemPtr s = string.Allocate(length);
+            Thrown(part, s + 4, length);
+            return Memory.AsString(s);
+        }
+
         /// <summary>Makes an exception of this module from what a handler receives. For one of the VM, the trace begins at the
         /// method with the handler, because the frames inside of it are gone.</summary>
         internal static MemPtr Caught(MemPtr e)
@@ -269,6 +297,12 @@ namespace System
                 Record(x);
                 return Memory.AddressOf(x);
             }
+            if (value == FromHost)
+            {
+                Exception x = new HostException(ThrownText(0), ThrownText(1));
+                Record(x);
+                return Memory.AddressOf(x);
+            }
             if (value >> 32 != 0 && AsObject(e) is Exception)
                 return e;
             return Memory.AddressOf(new Runtime.CompilerServices.RuntimeWrappedException(e));
@@ -279,15 +313,28 @@ namespace System
             Exception x = AsException(Caught(e));
             if (!x.Again)
                 x.Trace = null; /* all frames still exist, so the host shows them */
-            string text = x is OutOfMemoryException
-                ? "Unhandled exception. System.OutOfMemoryException: Insufficient memory to continue the execution of the program." /* needs no memory */
-                : "Unhandled exception. " + x.ToString();
+            if (x is OutOfMemoryException)
+                NoMemory();
+            string text = "Unhandled exception. " + x.ToString();
+            Report(x.TypeText(), x.Message ?? "");
             while (true)
                 Panic(text);
         }
 
-        /// <summary>There is no memory for the OutOfMemoryException.</summary>
-        internal static void NoMemory() => Panic("System.OutOfMemoryException: Insufficient memory to continue the execution of the program.");
+        /// <summary>Tells the host about an exception that nothing catches, before the panic.</summary>
+        private static void Report(string type, string message)
+        {
+            if (HasUncaught())
+                Uncaught(Memory.DataOf(type), type.Length, Memory.DataOf(message), message.Length);
+        }
+
+        /// <summary>Nothing catches an OutOfMemoryException, or there is no memory for it. This needs none.</summary>
+        internal static void NoMemory()
+        {
+            Report("System.OutOfMemoryException", "Insufficient memory to continue the execution of the program.");
+            while (true)
+                Panic("Unhandled exception. System.OutOfMemoryException: Insufficient memory to continue the execution of the program.");
+        }
         internal static void OutOfMemory() => throw new OutOfMemoryException();
         internal static void IndexOutOfRange() => throw new IndexOutOfRangeException();
     }

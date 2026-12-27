@@ -98,7 +98,7 @@ public sealed class SefFile
 
     /* ---- Writing -------------------------------------------------------------- */
 
-    /// <summary>Removes local symbols. Those still needed lose only their name.</summary>
+    /// <summary>Removes local symbols. Those still needed lose only their name. The table of source lines stays.</summary>
     public void StripLocals()
     {
         var needed = new HashSet<uint>(Relocations.Select(r => r.SymbolIndex));
@@ -114,7 +114,7 @@ public sealed class SefFile
             map[i] = -1;
             if (local && !needed.Contains((uint)i) && (s.Flags & (SymbolFlags.Entry | SymbolFlags.ReadOnly)) == 0)
                 continue;
-            if (local)
+            if (local && s.Name != LineTable.SymbolName)
                 s.Name = "";
             map[i] = kept.Count;
             kept.Add(s);
