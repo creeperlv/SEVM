@@ -117,7 +117,7 @@ Namespace `0x00F0`. All sizes are `uint64`. A wrong number of arguments traps.
 | `0x06` | `gc_detach()` | Releases it early. `SEVM_DestroyVM_CPU` does so too |
 | `0x07` | `gc_reset()` | Empties it |
 | `0x08` | `gc_add_roots(address, layout)` | Static data of a module, once for each module |
-| `0x09` | `gc_handle_new(ptr) -> handle` | Keeps an object alive |
+| `0x09` | `gc_handle_new(ptr) -> handle` | Keeps an object alive. Collects first if there is no memory for the handle; `ptr` stays |
 | `0x0A` | `gc_handle_get(handle) -> ptr` | |
 | `0x0B` | `gc_handle_free(handle)` | |
 | `0x0C` | `gc_configure(option, value) -> known` | `1`: size of new shadow stacks (default 256 KiB). `2`: smallest heap before a collection (default 1 MiB). `3`: growth in percent (default 100). `4`: stress mode, 0 or 1. For the first three, 0 sets the default. Returns 0 for any other option |
@@ -131,6 +131,7 @@ The lists of static data and handles count for `memory_limit`.
 | :--- | :--- | :--- | :--- |
 | `SEVM_AllocGCObject(cpu, layout, size, &ptr)` | `cpu.alloc_object` | `cpu.AllocateObject`, `cpu.NewString` | A zeroed object, as from `gc_alloc`. May collect first. The [layout](#layouts) can be in a block of the host; 16 zeroed bytes are one without references |
 | `SEVM_NewGCHandle(vm, ptr)` | `vm.new_handle` | `vm.NewHandle` | Keeps an object alive for the host. 0 if there is no memory left |
+| `SEVM_AllocGCHandle(cpu, ptr, &handle)` | `cpu.new_handle` | `cpu.NewHandle` | The same, but if there is no memory left, collects and tries again. The object needs no other handle for that. `SEVM_ERR_OUT_OF_MEMORY` does not trap the CPU |
 | `SEVM_GetGCHandle(vm, handle)` | `vm.handle_target` | `vm.GetHandleTarget` | The object, 0 if this is not a handle |
 | `SEVM_FreeGCHandle(vm, handle)` | `vm.free_handle` | `vm.FreeHandle` | |
 | `SEVM_CollectGarbage(cpu)` | `cpu.collect` | `cpu.CollectGarbage` | Collects now. Traps like the syscall if data of the guest is [invalid](#untrusted-data) |

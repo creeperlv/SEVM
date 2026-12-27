@@ -218,7 +218,12 @@ public sealed unsafe class SevmCpu : IDisposable
         string message = Text.FromNative(NativeMethods.SEVM_GetLastErrorCPU(handle));
         Exception? inner = Pending ?? PendingOnThread;
         Pending = PendingOnThread = null;
-        return new SevmException(status, message, StackTrace, inner);
+        byte* type = NativeMethods.SEVM_GetUncaughtType(handle);
+        return new SevmException(status, message, StackTrace, inner)
+        {
+            UncaughtType = type == null ? null : Text.FromNative(type),
+            UncaughtMessage = type == null ? null : Text.FromNative(NativeMethods.SEVM_GetUncaughtMessage(handle))
+        };
     }
 
     /* ---- Registers ---- */
@@ -261,6 +266,18 @@ public sealed unsafe class SevmCpu : IDisposable
         SevmStatus status = NativeMethods.SEVM_AllocGCObject(handle, layout, size, &p);
         return status == SevmStatus.OutOfMemory ? throw new SevmException(status, "out of memory")
             : status == SevmStatus.Ok ? p : throw Error(status);
+    }
+
+    /// <summary>
+    /// Keeps an object of the garbage collector alive for the host, until <see cref="SevmVm.FreeHandle"/>. If there is no
+    /// memory for the handle, this collects and tries again. The object itself needs no other handle for that.
+    /// </summary>
+    public uint NewHandle(ulong pointer)
+    {
+        uint h;
+        SevmStatus status = NativeMethods.SEVM_AllocGCHandle(handle, pointer, &h);
+        return status == SevmStatus.OutOfMemory ? throw new SevmException(status, "out of memory")
+            : status == SevmStatus.Ok ? h : throw Error(status);
     }
 
     /// <summary>Releases the objects of the garbage collector that nothing refers to.</summary>

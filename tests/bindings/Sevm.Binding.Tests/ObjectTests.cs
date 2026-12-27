@@ -248,9 +248,69 @@ public class ObjectTests
         Fails(SevmStatus.InvalidArgument, "reserved", () => vm.SetSyscall(0, 1, c => { }));
     }
 
+    /// <summary>At the memory limit, there is room for the handle only after a collection.</summary>
+    [Fact]
+    public void HandlesCollect()
+    {
+        using var vm = new SevmVm(new SevmConfig { MemoryLimit = 100000 }) { ModuleResolver = File_ };
+        vm.RegisterNative("host", "clock", c => c.Return(0));
+        vm.LoadModule(File_("guest"));
+        vm.EnableGC();
+        using SevmCpu cpu = vm.CreateCpu();
+        ulong o = 0;
+        while (vm.GCObjects < 600) /* each with a header */
+            o = cpu.Call<ulong>("new_object");
+        ulong before = vm.GCCollections;
+        Action fill = () => { while (true) vm.NewHandle(0); };
+        Fails(SevmStatus.OutOfMemory, "", fill);
+        Assert.Equal(before, vm.GCCollections);
+        uint h = cpu.NewHandle(o);
+        Assert.Equal(o, vm.GetHandleTarget(h));
+        Assert.Equal((1ul, before + 1), (vm.GCObjects, vm.GCCollections));
+        fill = () => { while (true) cpu.NewHandle(o); };
+        Fails(SevmStatus.OutOfMemory, "out of memory", fill);
+        Assert.Equal(1ul, vm.GCObjects);
+    }
+
     private sealed class BadException : Exception
     {
         public override string Message => throw new InvalidOperationException();
+    }
+
+    [Fact]
+    public void ExceptionsThatTheGuestCatches()
+    {
+        using SevmVm vm = NewVm();
+        using SevmCpu cpu = vm.CreateCpu();
+        string? panic = null;
+        vm.PanicHandler = (c, s, m) => panic = m;
+        vm.SetSyscall(0x100, 1, c =>
+        {
+            if (c.Argument<int>(0) == 1)
+                throw new SevmGuestException("Game.BadItem", "no item \u00FC");
+            c.Return(7);
+        });
+        Assert.Equal(7, cpu.Call<int>("catch_syscall", 0, 0));
+        Assert.Equal(3, cpu.Call<int>("catch_syscall", 1, 0));
+        Assert.Null(panic);
+        /* What the guest caught is not the reason of a later failure. */
+        SevmException e = Fails(SevmStatus.Trap, "division", () => cpu.Call("divide", 1, 0));
+        Assert.Equal((null, null, null), (e.InnerException, e.UncaughtType, e.UncaughtMessage));
+
+        e = Fails(SevmStatus.Trap, "Unhandled exception. Game.BadItem: no item \u00FC", () => cpu.Call("call_syscall", 1, 0));
+        Assert.Equal(("Game.BadItem", "no item \u00FC"), (e.UncaughtType, e.UncaughtMessage));
+        Assert.Equal("Unhandled exception. Game.BadItem: no item \u00FC", panic);
+        Assert.Contains("at guest!call_syscall", e.GuestStackTrace);
+        vm.SetSyscall(0x100, 1, _ => throw new SevmException(SevmStatus.Trap, "a trap"));
+        e = Fails(SevmStatus.Trap, "a trap", () => cpu.Call("catch_syscall", 1, 0));
+        Assert.Null(e.UncaughtType);
+
+        ulong text = cpu.Allocate(8);
+        cpu.WriteBytes(text, "TypeText"u8.ToArray());
+        e = Fails(SevmStatus.Trap, "division by zero", () => cpu.Call("uncaught", text, 4, text + 4, 4));
+        Assert.Equal(("Type", "Text"), (e.UncaughtType, e.UncaughtMessage));
+        Assert.Throws<ArgumentException>(() => new SevmGuestException("", "x"));
+        Assert.Equal("", new SevmGuestException("T", null!).Message);
     }
 
     [Fact]

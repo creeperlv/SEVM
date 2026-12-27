@@ -309,7 +309,7 @@ opcode: 2
 | `1` | `arg_count` | Number of arguments passed in `r0..r(arg_count-1)` |
 | `2` | `ret_reg` | Register in caller frame to receive the host return value (ignored if host returns void) |
 | `3` | `padding` | `0x00` |
-| `4..5` | `ns_id` | `uint16` host namespace ID (`0x0000` reserved/invalid; `0x0001`–`0x00EF` SEVM standard runtime; `0x00F0`–`0x00FF` parts of the VM itself, now `0x00F0`, the [garbage collector](Tools/GarbageCollector.md#syscalls), and `0x00F1`, [stack traces](DESIGN.md#stack-traces); `0x0100`–`0xFFFF` host application) |
+| `4..5` | `ns_id` | `uint16` host namespace ID (`0x0000` reserved/invalid; `0x0001`–`0x00EF` SEVM standard runtime; `0x00F0`–`0x00FF` parts of the VM itself, now `0x00F0`, the [garbage collector](Tools/GarbageCollector.md#syscalls), and `0x00F1`, [stack traces and exceptions](DESIGN.md#stack-traces); `0x0100`–`0xFFFF` host application) |
 | `6..7` | `fn_id` | `uint16` function ID within `ns_id` |
 
 ## Syscall Test (`SYSCALLT`)
@@ -370,7 +370,9 @@ Two kinds of traps are thrown instead if there is a handler. The value is then a
 | `1` | `LOAD`, `STORE`, `MEMCPY` or `CALL_PTR` with a pointer into the null slot |
 | `2` | Integer division by zero in `MATH2` |
 
-A pointer into the null slot is below 2³², so `1` and `2` are never the address of an object. All other traps, those of host functions, `HALT`, and `SEVM_RequestStop` end the call without asking a handler.
+A host function can throw an exception with [`SEVM_Throw`](DESIGN.md#exceptions-and-the-host). The value is then `3`, and the guest reads its texts with a syscall.
+
+A pointer into the null slot is below 2³², so these numbers are never the address of an object. All other traps, those of host functions such as `SEVM_Trap`, `HALT`, and `SEVM_RequestStop` end the call without asking a handler.
 
 ## Calling Convention
 

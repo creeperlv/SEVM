@@ -3,6 +3,8 @@
  * They are not in interp.c, because more code there makes its loop slower. */
 #include "internal.h"
 
+#include <string.h>
+
 /* Continues in the innermost frame that has a handler, without the frames inside of it. 0 if there is
  * none before the next host function. */
 static int throw_value(SEVMCpu* cpu, uint64_t value)
@@ -73,4 +75,65 @@ SEVM_Status sevm_math2_failed(SEVMCpu* cpu, const uint8_t* ip, int result)
     if (throw_value(cpu, SEVM_EXC_DIVIDE_BY_ZERO))
         return SEVM_OK;
     return sevm_trap(cpu, SEVM_ERR_TRAP, "integer division by zero");
+}
+
+/* ---- Exceptions of host functions ------------------------------------------------------- */
+
+int sevm_set_thrown(SEVMCpu* cpu, const char* type, size_t type_length, const char* message,
+                    size_t message_length, int uncaught)
+{
+    sevm_thrown* t = &cpu->thrown;
+    char* text = NULL;
+    if (type_length < SIZE_MAX - 2 && message_length < SIZE_MAX - 2 - type_length)
+        text = (char*)sevm_alloc(cpu->vm, type_length + message_length + 2);
+    sevm_free(cpu->vm, t->text);
+    memset(t, 0, sizeof *t);
+    if (!text)
+        return 0;
+    if (type_length)
+        memcpy(text, type, type_length);
+    text[type_length] = 0;
+    if (message_length)
+        memcpy(text + type_length + 1, message, message_length);
+    text[type_length + 1 + message_length] = 0;
+    t->text = text;
+    t->type_length = type_length;
+    t->message_length = message_length;
+    t->uncaught = uncaught;
+    return 1;
+}
+
+SEVM_Status SEVM_Throw(SEVMCpu* cpu, const char* type, const char* message)
+{
+    if (!cpu || !cpu->run_depth || cpu->state != SEVM_CPU_ACTIVE || !type || !*type)
+        return SEVM_ERR_INVALID_ARGUMENT;
+    if (!message)
+        message = "";
+    if (!sevm_set_thrown(cpu, type, strlen(type), message, strlen(message), 0))
+        return sevm_trap(cpu, SEVM_ERR_OUT_OF_MEMORY, "out of memory for an exception");
+    cpu->state = SEVM_CPU_THROWING;
+    return SEVM_ERR_TRAP;
+}
+
+SEVM_Status sevm_host_failed(SEVMCpu* cpu)
+{
+    const sevm_thrown* t = &cpu->thrown;
+    if (cpu->state == SEVM_CPU_TRAPPED)
+        return cpu->status;
+    cpu->state = SEVM_CPU_ACTIVE;
+    if (throw_value(cpu, SEVM_EXC_HOST))
+        return SEVM_OK;
+    cpu->thrown.uncaught = 1;
+    return sevm_trap(cpu, SEVM_ERR_TRAP, "Unhandled exception. %s%s%s", t->text, t->message_length ? ": " : "",
+                     t->text + t->type_length + 1);
+}
+
+const char* SEVM_GetUncaughtType(const SEVMCpu* cpu)
+{
+    return cpu && cpu->thrown.uncaught ? cpu->thrown.text : NULL;
+}
+
+const char* SEVM_GetUncaughtMessage(const SEVMCpu* cpu)
+{
+    return cpu && cpu->thrown.uncaught ? cpu->thrown.text + cpu->thrown.type_length + 1 : NULL;
 }

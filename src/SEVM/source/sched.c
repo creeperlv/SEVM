@@ -393,6 +393,11 @@ static SEVM_Status settle(SEVM* vm, SEVMCpu* cpu, SEVMCpu* primary)
             sevm_cpu_error(primary, s, "%.500s", vm->error);
             primary->state = SEVM_CPU_TRAPPED;
             primary->status = s;
+            if (cpu->thrown.uncaught) { /* `cpu` is about to go */
+                sevm_free(vm, primary->thrown.text);
+                primary->thrown = cpu->thrown;
+                memset(&cpu->thrown, 0, sizeof cpu->thrown);
+            }
         }
         remove_threads(vm);
         return s;

@@ -64,6 +64,9 @@ enum class Status : std::int32_t {
 struct Error {
     Status status = Status::Trap;
     std::string message;
+    /* Only for an error that a host function returns. If this is set, the guest gets an exception with this
+     * type name and the message, and can catch it. The status is not used then. */
+    std::string throws{};
 };
 
 /* Thrown only by Result::value(). */
@@ -250,6 +253,9 @@ public:
     explicit CpuView(SEVMCpu* cpu) noexcept : cpu_(cpu) {}
     SEVMCpu* handle() const noexcept { return cpu_; }
     std::string last_error() const { return SEVM_GetLastErrorCPU(cpu_); }
+    /* The exception that ended the last call because nothing caught it. Without one, the type is empty. */
+    std::string uncaught_type() const { return text_or_empty(SEVM_GetUncaughtType(cpu_)); }
+    std::string uncaught_message() const { return text_or_empty(SEVM_GetUncaughtMessage(cpu_)); }
 
     /* ---- Registers of the current frame ---- */
 
@@ -282,6 +288,16 @@ public:
         if (s == SEVM_ERR_OUT_OF_MEMORY)
             return Error{Status::OutOfMemory, "out of memory"};
         return s == SEVM_OK ? Result<Ptr>(p) : Result<Ptr>(error(s));
+    }
+    /* Keeps an object of the collector alive for the host, until Vm::free_handle. Without memory for the handle,
+     * this collects and tries again; the object needs no other handle for that. */
+    Result<std::uint32_t> new_handle(Ptr object) const
+    {
+        std::uint32_t handle = 0;
+        const SEVM_Status s = SEVM_AllocGCHandle(cpu_, object, &handle);
+        if (s == SEVM_ERR_OUT_OF_MEMORY)
+            return Error{Status::OutOfMemory, "out of memory"};
+        return s == SEVM_OK ? Result<std::uint32_t>(handle) : Result<std::uint32_t>(error(s));
     }
     /* Releases the objects of the garbage collector that nothing refers to. */
     Result<void> collect() const { return check(SEVM_CollectGarbage(cpu_)); }
@@ -416,6 +432,8 @@ public:
     }
 
 protected:
+    static std::string text_or_empty(const char* text) { return text ? text : ""; }
+
     /* With more than 16 arguments, r15 points to a block with those from the 16th on. */
     class Overflow {
     public:
@@ -579,6 +597,8 @@ namespace detail {
 
 inline SEVM_Status finish(const HostCall& c, const Error& e)
 {
+    if (!e.throws.empty())
+        return SEVM_Throw(c.cpu().handle(), e.throws.c_str(), e.message.c_str());
     return SEVM_Trap(c.cpu().handle(), static_cast<SEVM_Status>(e.status), e.message.c_str());
 }
 inline SEVM_Status finish(const HostCall&, Status s) { return static_cast<SEVM_Status>(s); }
@@ -959,7 +979,8 @@ public:
             return state_->error(s);
         return static_cast<Status>(s);
     }
-    /* A handle keeps an object of the collector alive for the host, until free_handle. */
+    /* A handle keeps an object of the collector alive for the host, until free_handle. At the memory limit,
+     * CpuView::new_handle can still find room. */
     Result<std::uint32_t> new_handle(Ptr object)
     {
         std::uint32_t handle = SEVM_NewGCHandle(state_->vm, object);

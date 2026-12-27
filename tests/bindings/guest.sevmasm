@@ -23,6 +23,8 @@ export .callback
 export .bad_callback
 export .coroutine
 export .divide
+export .catch_syscall
+export .uncaught
 export .forever
 export .triple_twice
 export .make_text
@@ -209,6 +211,21 @@ ret $1
 .divide:
 math2 div int32 $0 $1 $2
 ret $2
+
+; Like call_syscall, but an exception becomes the result.
+.catch_syscall:
+exc handler $9 .caught
+syscall 2 $2 0x0100 0x0001
+ret $2
+.caught:
+ret $9
+
+; uncaught(type, length, message, length): tells about an exception of its own, and traps
+.uncaught:
+syscall 4 $4 0x00F1 0x0004
+set.int64 $0 0
+math2 div int64 $0 $0 $0
+ret $0
 
 .forever:
 jmp .forever

@@ -23,6 +23,7 @@ This is the working plan for building SEVM. It turns [GOAL.md](../GOAL.md), [DES
 13. [Phase 7: Garbage collector](#13-phase-7-garbage-collector)
 14. [Phase 8: JavaScript](#14-phase-8-javascript)
 15. [Phase 9: Native collector (before Phase 8)](#15-phase-9-native-collector-before-phase-8)
+16. [Phase 10: Wishes of hosts](#16-phase-10-wishes-of-hosts)
 
 ---
 
@@ -137,6 +138,10 @@ Entries marked **★** change an on-disk format or a documented API and deserve 
 | D-53 | Strings with UTF-16 would match .NET in `Length` and `s[i]`. BCL-18 asks again. | They stay UTF-8. Hosts read them without a copy, the syscalls take them, files and HTTP contain them, and ASCII text takes half the memory. UTF-16 would need a conversion at every call of the host, and break every existing module and host. What was missing without UTF-16 now exists: `Rune`, `Encoding`, and methods that know all of Unicode. |
 | D-54 | `HttpClient` needs TLS for `https`, and the runtime has none. A TLS library would be a new dependency, and one of our own a security risk. | BCL-17 has HTTP/1.1 without TLS. `https` fails with `SecureConnectionError`, unless the program sets `Sevm.Net.Standard.Tls.Connect` to a function that turns a connection into an encrypted stream. A later task can add syscalls for the TLS of the system: Schannel, OpenSSL, Network.framework. The owner decides whether and when. |
 | D-55 | The owner wants `https` in `HttpClient` (D-54). | BCL-20: syscalls `tls` for the client side of TLS 1.2 and 1.3, with Schannel on Windows and OpenSSL elsewhere, which the owner approved as a dependency. It is loaded when a program first needs it, so it is not needed to build or to run other programs. A session works on buffers and not on sockets: it does not wait, works over any stream, and suits hosts with emulated threads. That is also why macOS uses an installed OpenSSL and not Network.framework, which wants to own the connection. Without OpenSSL, `open` gives `ENOSYS`. The guest library checks the certificate through the system; nothing checks for revocation. `Tls.Connect` stays for programs with a TLS of their own |
+| D-56 ★ | A guest cannot catch an error of a host function, because limits of the host rely on `SEVM_Trap`. | Wish of the owner: `SEVM_Throw` next to it. The VM gives the handler the number 3, as for the traps of D-46, and keeps the texts, because only the guest can make its own objects. In C#, it is always a `HostException`: a type with the name that the host gives may not exist in the program, or be left out of it. |
+| D-57 ★ | Hosts had to read the type of an exception from the text of the panic, which can change. | Wish of the owner: type and message separately. The guest reports them with a syscall of the VM before `panic`, so hosts without `panic` get them too. The status stays `SEVM_ERR_TRAP`, also without memory: the exception can come from a `throw` of the program, and the type tells the rest. |
+| D-58 ★ | Stack traces have only offsets. Lines need a new part of the binary format, or a second file. | Wish of the owner: optional, and the same module on every machine. The table is a global with the name `$lines`, so the format, old modules and signatures do not change, and there is no second file to lose. Paths are relative to a directory; those outside of it keep only their name. |
+| D-59 ★ | There is no reflection, but logs need the name of a type. | Wish of the owner: `GetType()` with names and comparison. The names exist anyway, for `ToString` and casts. |
 
 ---
 
@@ -724,3 +729,17 @@ Design: [GarbageCollector.md](Tools/GarbageCollector.md). Threads come last, so 
 | NGC-09 | Objects from the host: `SEVM_AllocGCObject`, also in C++ and C#. Hosts that hand out strings and arrays for a while had to free them themselves | Objects of the host live as those of the guest do, also with a memory limit and in stress mode |
 
 **Exit criteria:** all C# tests pass on both verified platforms with the collector, in normal and stress mode.
+
+---
+
+## 16. Phase 10: Wishes of hosts
+
+What a game engine with scripts in C# needs. Requested by the owner after Phase 6.
+
+| ID | Task | Done when |
+| :--- | :--- | :--- |
+| HOST-01 | `SEVM_AllocGCHandle`: collects if there is no memory for the handle, and keeps the object alive meanwhile. In C, C++ and C# | At the memory limit, a handle for an object that nothing else refers to works if there is garbage |
+| HOST-02 | `SEVM_Throw`, `SEVM_GetUncaughtType` and `SEVM_GetUncaughtMessage`, in C, C++ and C#; `HostException` and the report in `SevmCore` (D-56, D-57) | C# scripts catch exceptions of C and C# hosts. `SEVM_Trap` stays impossible to catch. Without a handler, the call ends, and the host knows type and message, also for `OutOfMemoryException` |
+| HOST-03 | Source lines in stack traces: `$lines` in the VM, `sevmciltc --source-lines`, the linker, and properties for projects (D-58) | A damaged table does no harm. Two copies of a project in different directories give the same module |
+| HOST-04 | `GetType()` with names (D-59), and `[MethodImpl(MethodImplOptions.NoInlining)]` | Names equal those of .NET. The method stays in the module |
+| HOST-05, deferred | Shorter pauses of the collector: marking in steps, with a budget of time or work for each call | Deferred by the owner until a real program has the problem. A collection needs about 2 ms for 100,000 small objects, and a turn of the engine has 50 ms. It needs a barrier at every store of a reference, in `sevmciltc` and `sevmjsc` |

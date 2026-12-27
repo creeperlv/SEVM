@@ -1,3 +1,4 @@
+SEVM_AllocGCHandle
 SEVM_AllocGCObject
 SEVM_AllocMem
 SEVM_BeginCall
@@ -56,6 +57,8 @@ SEVM_GetRegValue_uint64
 SEVM_GetRegValue_uint8
 SEVM_GetStackTrace
 SEVM_GetThreadId
+SEVM_GetUncaughtMessage
+SEVM_GetUncaughtType
 SEVM_GetUserData
 SEVM_GetVM
 SEVM_GetVersion
@@ -98,6 +101,7 @@ SEVM_SetSyscall
 SEVM_SetUserData
 SEVM_StatusName
 SEVM_Step
+SEVM_Throw
 SEVM_Trap
 SEVM_UnpinMem
 SEVM_WriteMemValuePtr

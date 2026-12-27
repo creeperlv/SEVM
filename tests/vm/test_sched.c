@@ -126,6 +126,12 @@ static SEVM_Status host_exit(SEVMCpu* cpu, uint16_t ns, uint16_t fn, const uint6
     *r = a[0];
     return SEVM_EndThreads(cpu, (int64_t)a[0]);
 }
+static SEVM_Status host_throw(SEVMCpu* cpu, uint16_t ns, uint16_t fn, const uint64_t* a, uint8_t n,
+                              uint64_t* r, void* user)
+{
+    (void)ns; (void)fn; (void)a; (void)n; (void)r; (void)user;
+    return SEVM_Throw(cpu, "Game.Lost", "in a thread");
+}
 static void on_panic(SEVMCpu* cpu, SEVM_Status s, const char* message, void* user)
 {
     (void)cpu; (void)s; (void)message;
@@ -175,6 +181,7 @@ static void open_host(Host* h, Mod* m, uint32_t slice, int with_clock)
     CHECK_EQ(SEVM_SetSyscall(h->vm, 0x100, 2, host_nested, h), SEVM_OK);
     CHECK_EQ(SEVM_SetSyscall(h->vm, 0x100, 3, host_exit, h), SEVM_OK);
     CHECK_EQ(SEVM_SetSyscall(h->vm, 0x100, 4, host_other_cpu, h), SEVM_OK);
+    CHECK_EQ(SEVM_SetSyscall(h->vm, 0x100, 5, host_throw, h), SEVM_OK);
     SEVM_SetPanicHandler(h->vm, on_panic, h);
     CHECK_EQ(mod_load(h->vm, m, NULL), SEVM_OK);
     CHECK_EQ(SEVM_PrepareCall(h->vm, &h->cpu), SEVM_OK);
@@ -387,6 +394,21 @@ static void trap_in_thread(void)
     check_notes(&h, "1"); /* the id of the main thread */
     CHECK_EQ(h.panics, 1);
     CHECK_EQ(SEVM_RunThreads(h.vm, 0), SEVM_HALTED);
+    close_host(&h);
+
+    memset(&m, 0, sizeof m);
+    begin(&m, "a"); /* an exception that nothing catches: the call of the host knows it */
+    sys(&m, 0x100, 5, 0);
+    ret(&m, 0);
+    begin(&m, "main");
+    start(&m, 10, 0);
+    join(&m, 0);
+    ret(&m, 0);
+    open_host(&h, &m, 0, 0);
+    CHECK_EQ(call(&h, "main"), SEVM_ERR_TRAP);
+    CHECK_STR(SEVM_GetLastErrorCPU(h.cpu), "thread 2: Unhandled exception. Game.Lost: in a thread");
+    CHECK_STR(SEVM_GetUncaughtType(h.cpu), "Game.Lost");
+    CHECK_STR(SEVM_GetUncaughtMessage(h.cpu), "in a thread");
     close_host(&h);
 }
 

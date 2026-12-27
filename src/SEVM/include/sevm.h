@@ -100,7 +100,8 @@ enum {
 };
 enum {
     SEVM_EXC_NULL_POINTER = 1,
-    SEVM_EXC_DIVIDE_BY_ZERO = 2
+    SEVM_EXC_DIVIDE_BY_ZERO = 2,
+    SEVM_EXC_HOST = 3 /* from SEVM_Throw */
 };
 
 enum {
@@ -162,12 +163,13 @@ enum {
     SEVM_GC_HANDLE_GET, SEVM_GC_HANDLE_FREE, SEVM_GC_CONFIGURE, SEVM_GC_INFO
 };
 
-/* ---- Stack traces for guests ------------------------------------------------ */
+/* ---- Stack traces and exceptions for guests ----------------------------------- */
 
-/* Syscalls that every VM has: the frames of the calling CPU, and the text for an address among them. */
+/* Syscalls that every VM has: the frames of the calling CPU, the text for an address among them, what
+ * SEVM_Throw threw, and the report of an exception that nothing catches. */
 #define SEVM_TRACE_NAMESPACE 0x00F1u
 
-enum { SEVM_TRACE_FRAMES = 1, SEVM_TRACE_SYMBOL };
+enum { SEVM_TRACE_FRAMES = 1, SEVM_TRACE_SYMBOL, SEVM_TRACE_THROWN, SEVM_TRACE_UNCAUGHT };
 
 /* ---- Handles and callbacks --------------------------------------------- */
 
@@ -246,6 +248,9 @@ SEVM_API uint64_t SEVM_GetGCInfo(SEVM* vm, uint32_t what);
 SEVM_API SEVM_Status SEVM_AllocGCObject(SEVMCpu* cpu, uint64_t layout, size_t size, uint64_t* out);
 /* A handle keeps an object alive for the host. 0 if there is no memory left. */
 SEVM_API uint32_t SEVM_NewGCHandle(SEVM* vm, uint64_t ptr);
+/* The same, but collects and tries again before it gives up. `ptr` needs no other handle for that.
+ * SEVM_ERR_OUT_OF_MEMORY does not trap the CPU. */
+SEVM_API SEVM_Status SEVM_AllocGCHandle(SEVMCpu* cpu, uint64_t ptr, uint32_t* out);
 SEVM_API uint64_t SEVM_GetGCHandle(SEVM* vm, uint32_t handle); /* the object; 0 for an invalid handle */
 SEVM_API SEVM_Status SEVM_FreeGCHandle(SEVM* vm, uint32_t handle);
 /* Collects now. The CPU traps if data that the guest gave to the collector is invalid. */
@@ -278,6 +283,14 @@ SEVM_API const char* SEVM_GetLastErrorCPU(const SEVMCpu* cpu);
 /* Only from inside a SEVM_HostFunc: the calling instruction traps with this
  * message. The handler returns the result of this function. */
 SEVM_API SEVM_Status SEVM_Trap(SEVMCpu* cpu, SEVM_Status status, const char* message);
+/* Only from inside a SEVM_HostFunc: the calling instruction throws an exception that the guest can
+ * catch. `type` is the name of its type, such as "System.ArgumentException". If nothing catches it, the
+ * call ends with SEVM_ERR_TRAP. The handler returns the result of this function. */
+SEVM_API SEVM_Status SEVM_Throw(SEVMCpu* cpu, const char* type, const char* message);
+/* The exception that ended the last call, because nothing caught it: from the guest or from SEVM_Throw.
+ * NULL if there was none. Valid until the next call on this CPU. Panic handlers can use them too. */
+SEVM_API const char* SEVM_GetUncaughtType(const SEVMCpu* cpu);
+SEVM_API const char* SEVM_GetUncaughtMessage(const SEVMCpu* cpu);
 
 /* Arguments come from r0-r15 of the host frame (SEVM_SetRegValue_*), the result
  * is in its r0. The CPU is never destroyed by a call. SEVM_OK: finished. */

@@ -14,4 +14,4 @@ using SevmCpu cpu = vm.CreateCpu();
 int quotient = cpu.Call<int>("divide", 6, 3);
 ```
 
-Errors of the guest, such as a division by zero or an access outside of its memory, throw a `SevmException`. The VM stays usable.
+Errors of the guest, such as a division by zero or an access outside of its memory, throw a `SevmException`. The VM stays usable. A host function can throw a `SevmGuestException`, which the guest can catch.

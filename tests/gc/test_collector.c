@@ -1013,6 +1013,31 @@ static void from_the_host(void)
     leaf = layout(&g, 0, 0, none, none);
     for (i = 0; i < 1000; i++) /* far beyond the limit, but nothing refers to them */
         CHECK_EQ(SEVM_AllocGCObject(g.cpu, leaf, 1000, &a), SEVM_OK);
+    /* The list of handles needs memory that only garbage has. */
+    for (i = 0; i < 8; i++)
+        CHECK(SEVM_NewGCHandle(g.vm, 0) != 0);
+    call(g.cpu, "gc_configure", 2, 1 << 20); /* no collection before the limit */
+    CHECK_EQ(SEVM_CollectGarbage(g.cpu), SEVM_OK);
+    for (i = 0; i < 90; i++)
+        CHECK_EQ(SEVM_AllocGCObject(g.cpu, leaf, 1000, &a), SEVM_OK);
+    while (SEVM_NewGCHandle(g.vm, 0) != 0)
+        ;
+    b = SEVM_GetGCInfo(g.vm, SEVM_GC_INFO_COLLECTIONS);
+    CHECK_EQ(SEVM_NewGCHandle(g.vm, a), 0);
+    CHECK_EQ(SEVM_AllocGCHandle(g.cpu, a, &h), SEVM_OK);
+    CHECK_EQ(SEVM_GetGCHandle(g.vm, h), a);
+    CHECK_EQ(SEVM_GetGCInfo(g.vm, SEVM_GC_INFO_COLLECTIONS), b + 1);
+    CHECK(alive(&g, a)); /* nothing else referred to it */
+    CHECK_EQ(SEVM_GetGCInfo(g.vm, SEVM_GC_INFO_OBJECTS), 1);
+    CHECK_EQ(SEVM_AllocGCObject(g.cpu, leaf, 80000, &b), SEVM_OK); /* in use, so a collection does not help */
+    CHECK(SEVM_NewGCHandle(g.vm, b) != 0);
+    while (SEVM_AllocGCHandle(g.cpu, b, &h) == SEVM_OK)
+        CHECK(h != 0);
+    CHECK_EQ(SEVM_AllocGCHandle(g.cpu, b, &h), SEVM_ERR_OUT_OF_MEMORY);
+    CHECK_EQ(h, 0);
+    CHECK(alive(&g, a) && alive(&g, b));
+    CHECK_EQ(SEVM_AllocGCHandle(g.cpu, a, NULL), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_AllocGCHandle(NULL, a, &h), SEVM_ERR_INVALID_ARGUMENT);
     CHECK_EQ(SEVM_AllocGCObject(g.cpu, leaf, 200000, &a), SEVM_ERR_OUT_OF_MEMORY);
     CHECK_EQ(a, 0);
     CHECK_EQ(call(g.cpu, "gc_info", 2, 0), SEVM_GetGCInfo(g.vm, SEVM_GC_INFO_OBJECTS)); /* the CPU did not trap */

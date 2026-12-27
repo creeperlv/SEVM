@@ -40,6 +40,15 @@ uint32_t SEVM_NewGCHandle(SEVM* vm, uint64_t ptr)
     return 0;
 }
 
+SEVM_Status SEVM_AllocGCHandle(SEVMCpu* cpu, uint64_t ptr, uint32_t* out)
+{
+    (void)cpu;
+    (void)ptr;
+    if (out)
+        *out = 0;
+    return SEVM_ERR_INVALID_ARGUMENT;
+}
+
 uint64_t SEVM_GetGCHandle(SEVM* vm, uint32_t handle)
 {
     (void)vm;
@@ -278,8 +287,8 @@ static int is_full(const sevm_gc* gc, uint64_t size)
 
 /* The mark of an object is the number of the last collection that found it, so
  * a collection that stops because of bad data needs no cleaning up.
- * With `size`, only collects if there is no room for an object of this size. */
-static SEVM_Status collect(SEVMCpu* cpu, const uint64_t* size)
+ * With `size`, only collects if there is no room for an object of this size. `kept` stays alive. */
+static SEVM_Status collect_except(SEVMCpu* cpu, const uint64_t* size, uint64_t kept)
 {
     SEVM* vm = cpu->vm;
     sevm_block* released;
@@ -298,6 +307,7 @@ static SEVM_Status collect(SEVMCpu* cpu, const uint64_t* size)
     vm->gc.collections++;
     if (++vm->gc.mark == 0)
         vm->gc.mark = 1;
+    mark(&c, SEVM_PTR_SLOT(kept));
     if (scan_roots(&c)) {
         while (c.marked) {
             const sevm_block* b = c.marked;
@@ -318,6 +328,11 @@ static SEVM_Status collect(SEVMCpu* cpu, const uint64_t* size)
     sevm_unlock(vm);
     sevm_release(vm, released);
     return SEVM_OK;
+}
+
+static SEVM_Status collect(SEVMCpu* cpu, const uint64_t* size)
+{
+    return collect_except(cpu, size, 0);
 }
 
 /* ---- Functions of the guest ------------------------------------------------------- */
@@ -539,11 +554,28 @@ SEVM_Status SEVM_FreeGCHandle(SEVM* vm, uint32_t handle)
     return vm && use_handle(vm, handle, 1, &value) ? SEVM_OK : SEVM_ERR_INVALID_ARGUMENT;
 }
 
+/* The handle is 0 if there is no memory even after a collection. */
+static SEVM_Status new_handle(SEVMCpu* cpu, uint64_t ptr, uint32_t* handle)
+{
+    SEVM_Status s;
+    *handle = SEVM_NewGCHandle(cpu->vm, ptr);
+    if (*handle)
+        return SEVM_OK;
+    s = collect_except(cpu, NULL, ptr);
+    if (s == SEVM_OK)
+        *handle = SEVM_NewGCHandle(cpu->vm, ptr);
+    return s;
+}
+
 static SEVM_Status handle_call(SEVMCpu* cpu, uint16_t fn, uint64_t argument, uint64_t* ret)
 {
     uint64_t value;
-    if (fn == SEVM_GC_HANDLE_NEW)
-        return (*ret = SEVM_NewGCHandle(cpu->vm, argument)) != 0 ? SEVM_OK : out_of_memory(cpu);
+    if (fn == SEVM_GC_HANDLE_NEW) {
+        uint32_t handle;
+        SEVM_Status s = new_handle(cpu, argument, &handle);
+        *ret = handle;
+        return s != SEVM_OK || handle ? s : out_of_memory(cpu);
+    }
     if (!use_handle(cpu->vm, argument, fn == SEVM_GC_HANDLE_FREE, &value))
         return sevm_trap(cpu, SEVM_ERR_TRAP, "garbage collector: %llu is not a handle",
                          (unsigned long long)argument);
@@ -602,6 +634,17 @@ SEVM_Status SEVM_AllocGCObject(SEVMCpu* cpu, uint64_t address, size_t size, uint
     if (!cpu || !out || !cpu->vm->gc.enabled)
         return SEVM_ERR_INVALID_ARGUMENT;
     s = alloc(cpu, address, size, out);
+    return s == SEVM_OK && !*out ? SEVM_ERR_OUT_OF_MEMORY : s;
+}
+
+SEVM_Status SEVM_AllocGCHandle(SEVMCpu* cpu, uint64_t ptr, uint32_t* out)
+{
+    SEVM_Status s;
+    if (out)
+        *out = 0;
+    if (!cpu || !out || !cpu->vm->gc.enabled)
+        return SEVM_ERR_INVALID_ARGUMENT;
+    s = new_handle(cpu, ptr, out);
     return s == SEVM_OK && !*out ? SEVM_ERR_OUT_OF_MEMORY : s;
 }
 

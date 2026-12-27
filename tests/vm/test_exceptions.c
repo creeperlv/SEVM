@@ -10,23 +10,35 @@ static int panics;
 static uint64_t nested_function;
 static SEVM_Status nested_status;
 
+static char panic_type[64]; /* what a panic handler gets */
 static void on_panic(SEVMCpu* c, SEVM_Status status, const char* message, void* user)
 {
-    (void)c; (void)status; (void)message; (void)user;
+    const char* type = SEVM_GetUncaughtType(c);
+    (void)status; (void)message; (void)user;
+    sprintf(panic_type, "%.60s", type ? type : "");
     panics++;
 }
 
-enum { CALL_BACK = 1, FAIL, YIELD, STOP };
+enum { CALL_BACK = 1, FAIL, YIELD, STOP, THROW, THROW_WRONG };
+static SEVM_Status throw_status;
 static SEVM_Status host(SEVMCpu* c, uint16_t ns, uint16_t fn, const uint64_t* args, uint8_t argc,
                         uint64_t* ret, void* user)
 {
     (void)ns; (void)argc; (void)user;
-    switch (fn) {
+    switch (fn ? fn : THROW) { /* 0: called as a native function */
     case CALL_BACK:
         nested_status = SEVM_CallNested(c, nested_function, args, 1, ret);
         return nested_status;
     case FAIL: return SEVM_Trap(c, SEVM_ERR_TRAP, "the host failed");
     case YIELD: *ret = args[0]; return SEVM_YIELDED;
+    case THROW:
+        throw_status = SEVM_Throw(c, "Game.BadItem", args[0] == 1 ? "no item 1" : args[0] == 2 ? "" : NULL);
+        CHECK_EQ(SEVM_Throw(c, "Second", "is ignored"), SEVM_ERR_INVALID_ARGUMENT);
+        CHECK_EQ(SEVM_CallNested(c, nested_function, args, 1, ret), SEVM_ERR_INVALID_ARGUMENT);
+        if (args[0] == 4)
+            return SEVM_Trap(c, SEVM_ERR_OUT_OF_BOUNDS, "a trap wins");
+        return args[0] == 3 ? SEVM_OK : throw_status; /* it is not needed */
+    case THROW_WRONG: return SEVM_Throw(c, args[0] ? "" : NULL, "text");
     default: SEVM_RequestStop(vm, 55); return SEVM_OK;
     }
 }
@@ -74,6 +86,9 @@ static void load(void)
     SEVM_SetSyscall(vm, 0x100, FAIL, host, NULL);
     SEVM_SetSyscall(vm, 0x100, YIELD, host, NULL);
     SEVM_SetSyscall(vm, 0x100, STOP, host, NULL);
+    SEVM_SetSyscall(vm, 0x100, THROW, host, NULL);
+    SEVM_SetSyscall(vm, 0x100, THROW_WRONG, host, NULL);
+    SEVM_RegisterNative(vm, "game", "give", host, NULL);
     CHECK_EQ(mod_load(vm, &m, NULL), SEVM_OK);
     mod_free(&m);
     memset(&m, 0, sizeof m);
@@ -325,6 +340,127 @@ static void host_functions(void)
     unload();
 }
 
+/* What a guest reads with thrown(part, buf, len) and tells with uncaught(...). */
+static uint64_t told(const char* function, uint64_t a, uint64_t b, uint64_t c, uint64_t d)
+{
+    SEVM_SetRegValue_uint64(cpu, 1, b);
+    SEVM_SetRegValue_uint64(cpu, 2, c);
+    SEVM_SetRegValue_uint64(cpu, 3, d);
+    CHECK_EQ(run(function, a), SEVM_OK);
+    return SEVM_GetRegValue_uint64(cpu, 0);
+}
+
+static void host_throws(void)
+{
+    uint32_t h, give, native, library;
+    uint64_t text, i;
+    char* big;
+    library = mod_symbol(&m, "game", SEVM_SYM_LIBRARY, 0, SEVM_NO_INDEX, 0, 0);
+    native = mod_symbol(&m, "give", SEVM_SYM_NATIVE, SEVM_SYM_FLAG_IMPORT, library, 0, 0);
+    give = mod_func(&m, "give_item");
+    op_sys(&m, 1, 0, 0x100, THROW);
+    op_ret(&m, 0);
+    mod_func(&m, "catches");
+    h = handler(9);
+    call(give, 1, 0);
+    op_ret(&m, 0);
+    here(h);
+    op_ret(&m, 9);
+    mod_func(&m, "same_frame");
+    h = handler(9);
+    op_sys(&m, 1, 0, 0x100, THROW);
+    op_ret(&m, 0);
+    here(h);
+    op_ret(&m, 9);
+    mod_func(&m, "call_back"); /* its handler is on the other side of a host function */
+    h = handler(9);
+    op_sys(&m, 1, 0, 0x100, CALL_BACK);
+    op_ret(&m, 0);
+    here(h);
+    op_ret(&m, 9);
+    mod_func(&m, "wrong");
+    op_sys(&m, 1, 0, 0x100, THROW_WRONG);
+    op_ret(&m, 0);
+    mod_func(&m, "native_throws");
+    op_u32(&m, SEVM_OP_CALL_SYM, 1, 0, 0, native);
+    op_ret(&m, 0);
+    mod_func(&m, "native_catches");
+    h = handler(9);
+    op_u32(&m, SEVM_OP_CALL_SYM, 1, 0, 0, native);
+    op_ret(&m, 0);
+    here(h);
+    op_ret(&m, 9);
+    mod_func(&m, "thrown");
+    op_sys(&m, 3, 0, SEVM_TRACE_NAMESPACE, SEVM_TRACE_THROWN);
+    op_ret(&m, 0);
+    mod_func(&m, "uncaught");
+    op_sys(&m, 4, 0, SEVM_TRACE_NAMESPACE, SEVM_TRACE_UNCAUGHT);
+    op_ret(&m, 0);
+    load();
+    SEVM_FindSymbol(vm, "give_item", &nested_function);
+    CHECK(SEVM_GetUncaughtType(cpu) == NULL && SEVM_GetUncaughtMessage(cpu) == NULL);
+    CHECK(SEVM_GetUncaughtType(NULL) == NULL && SEVM_GetUncaughtMessage(NULL) == NULL);
+    CHECK_EQ(SEVM_Throw(NULL, "T", "x"), SEVM_ERR_INVALID_ARGUMENT);
+    CHECK_EQ(SEVM_Throw(cpu, "T", "x"), SEVM_ERR_INVALID_ARGUMENT); /* outside of a host function */
+    text = SEVM_AllocMem(cpu, 16);
+    CHECK_EQ(told("thrown", 0, text, 16, 0), 0); /* nothing yet */
+
+    RETURNS("catches", 1, SEVM_EXC_HOST);
+    CHECK_EQ(panics, 0);
+    CHECK(throw_status != SEVM_OK);
+    CHECK(SEVM_GetUncaughtType(cpu) == NULL);
+    CHECK_EQ(told("thrown", 0, text, 16, 0), 12);
+    CHECK(!memcmp(SEVM_GetMemValuePtr(cpu, text), "Game.BadItem\0", 13));
+    CHECK_EQ(told("thrown", 1, text, 4, 0), 9);
+    CHECK(!memcmp(SEVM_GetMemValuePtr(cpu, text), "no i.Bad", 8));
+    CHECK_EQ(told("thrown", 1, 0, 0, 0), 9);
+    FAILS("thrown", 2, SEVM_ERR_TRAP, "no part 2");
+    RETURNS("same_frame", 0, SEVM_EXC_HOST);
+    CHECK_EQ(told("thrown", 1, text, 16, 0), 0);
+    RETURNS("same_frame", 3, SEVM_EXC_HOST);
+    FAILS("catches", 4, SEVM_ERR_OUT_OF_BOUNDS, "a trap wins");
+    CHECK(SEVM_GetUncaughtType(cpu) == NULL);
+
+    FAILS("give_item", 1, SEVM_ERR_TRAP, "Unhandled exception. Game.BadItem: no item 1");
+    CHECK_STR(panic_type, "Game.BadItem");
+    CHECK_STR(SEVM_GetUncaughtType(cpu), "Game.BadItem");
+    CHECK_STR(SEVM_GetUncaughtMessage(cpu), "no item 1");
+    FAILS("call_back", 2, SEVM_ERR_TRAP, "Unhandled exception. Game.BadItem");
+    CHECK_STR(SEVM_GetLastErrorCPU(cpu), "Unhandled exception. Game.BadItem");
+    CHECK_STR(SEVM_GetUncaughtMessage(cpu), "");
+    FAILS("wrong", 0, SEVM_ERR_INVALID_ARGUMENT, "syscall 0x0100");
+    FAILS("wrong", 1, SEVM_ERR_INVALID_ARGUMENT, "syscall 0x0100");
+    CHECK(SEVM_GetUncaughtType(cpu) == NULL); /* of the call before */
+
+    /* The guest tells about its own. */
+    SEVM_WriteMemValuePtr(cpu, text, "TypeAndText", 11);
+    told("uncaught", text, 4, text + 7, 4);
+    CHECK_STR(SEVM_GetUncaughtType(cpu), "Type");
+    CHECK_STR(SEVM_GetUncaughtMessage(cpu), "Text");
+    told("uncaught", 0, 0, 0, 0);
+    CHECK_STR(SEVM_GetUncaughtType(cpu), "");
+    SEVM_SetRegValue_uint64(cpu, 1, 17);
+    CHECK_EQ(run("uncaught", text), SEVM_ERR_OUT_OF_BOUNDS);
+    SEVM_SetRegValue_uint64(cpu, 1, 1);
+    SEVM_SetRegValue_uint64(cpu, 3, UINT64_MAX);
+    CHECK_EQ(run("uncaught", text), SEVM_ERR_OUT_OF_BOUNDS);
+    /* A long text ends before the character that does not fit. */
+    big = (char*)malloc(70001);
+    for (i = 0; big && i < 35000; i++)
+        memcpy(big + 1 + i * 2, "\xC3\xA4", 2);
+    if (big) {
+        big[0] = 'x';
+        text = SEVM_AllocMem(cpu, 70001);
+        SEVM_WriteMemValuePtr(cpu, text, big, 70001);
+        told("uncaught", text, 1, text, 70001);
+        CHECK_EQ(strlen(SEVM_GetUncaughtMessage(cpu)), 65535);
+        free(big);
+    }
+    RETURNS("native_catches", 1, SEVM_EXC_HOST);
+    FAILS("native_throws", 1, SEVM_ERR_TRAP, "Unhandled exception. Game.BadItem: no item 1");
+    unload();
+}
+
 /* Handlers stay while a CPU is stopped, and no guest can use them to run on. */
 static void stopping(void)
 {
@@ -452,6 +588,7 @@ int main(void)
     RUN(frames);
     RUN(traps);
     RUN(host_functions);
+    RUN(host_throws);
     RUN(stopping);
     RUN(wrong_instructions);
     RUN(modules);

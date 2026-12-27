@@ -40,4 +40,28 @@ public sealed class SevmException : Exception
 
     /// <summary>The functions of the guest that were running.</summary>
     public string GuestStackTrace { get; }
+
+    /// <summary>
+    /// The full name of the exception that the guest did not catch, such as "System.OutOfMemoryException". null if the call
+    /// failed in another way. An exception of <see cref="SevmGuestException"/> has the name that the host gave it.
+    /// </summary>
+    public string? UncaughtType { get; internal set; }
+
+    /// <summary>Its message, without its name.</summary>
+    public string? UncaughtMessage { get; internal set; }
+}
+
+/// <summary>
+/// A host function throws it to throw an exception in the guest, which can catch it. In a module written in C#, it arrives as
+/// a System.HostException. If nothing catches it, the call fails with a <see cref="SevmException"/> whose
+/// <see cref="SevmException.UncaughtType"/> is <see cref="TypeName"/>. All other exceptions end the call at once.
+/// </summary>
+public class SevmGuestException : Exception
+{
+    /// <param name="typeName">The name that the guest sees, such as "Game.UnknownItemException".</param>
+    /// <param name="message">What went wrong.</param>
+    public SevmGuestException(string typeName, string message) : base(message ?? "") =>
+        TypeName = string.IsNullOrEmpty(typeName) ? throw new ArgumentException("The exception needs a type name.", nameof(typeName)) : typeName;
+
+    public string TypeName { get; }
 }

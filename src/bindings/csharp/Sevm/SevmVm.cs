@@ -19,7 +19,8 @@ public sealed class SevmModule
 }
 
 /// <summary>A function of this program that the guest can call.</summary>
-/// <param name="call">Its arguments and result. An exception becomes a trap, so the call of the guest fails.</param>
+/// <param name="call">Its arguments and result. An exception becomes a trap, so the call of the guest fails, except for a
+/// <see cref="SevmGuestException"/>, which the guest can catch.</param>
 public delegate void SevmHostFunction(SevmCall call);
 
 /// <summary>
@@ -126,6 +127,12 @@ public sealed unsafe class SevmVm : IDisposable
             var status = SevmStatus.Ok;
             slot.Function(new SevmCall(owner, ns, fn, args, count, ret, &status));
             return status;
+        }
+        catch (SevmGuestException e)
+        {
+            /* Not reported: if the guest catches it, a later failure has nothing to do with it. */
+            fixed (byte* type = Text.ToNative(e.TypeName), message = Text.ToNative(e.Message))
+                return NativeMethods.SEVM_Throw(cpu, type, message);
         }
         catch (Exception e)
         {
@@ -365,7 +372,10 @@ public sealed unsafe class SevmVm : IDisposable
 
     private static void Sleep(IntPtr user, long nanoseconds) => Thread.Sleep((int)(nanoseconds / 1000000));
 
-    /// <summary>Keeps an object of the garbage collector alive for the host, until <see cref="FreeHandle"/>.</summary>
+    /// <summary>
+    /// Keeps an object of the garbage collector alive for the host, until <see cref="FreeHandle"/>. At the memory limit,
+    /// <see cref="SevmCpu.NewHandle"/> can still find room.
+    /// </summary>
     public uint NewHandle(ulong pointer)
     {
         uint h = NativeMethods.SEVM_NewGCHandle(handle, pointer);

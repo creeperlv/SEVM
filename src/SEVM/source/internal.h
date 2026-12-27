@@ -179,7 +179,15 @@ struct sevm_frame {
     sevm_frame* next; /* cached frame, reused by the next call */
 };
 
-typedef enum { SEVM_CPU_IDLE, SEVM_CPU_ACTIVE, SEVM_CPU_TRAPPED } sevm_cpu_state;
+/* THROWING: from SEVM_Throw until the host function returns. */
+typedef enum { SEVM_CPU_IDLE, SEVM_CPU_ACTIVE, SEVM_CPU_TRAPPED, SEVM_CPU_THROWING } sevm_cpu_state;
+
+/* The last exception of the host, or one that nothing caught. */
+typedef struct {
+    char* text; /* type and message, each with a NUL; NULL if there was none */
+    size_t type_length, message_length;
+    int uncaught;
+} sevm_thrown;
 
 #ifndef SEVM_NO_SCHEDULER
 /* Emulated threads, see sched.c. */
@@ -233,6 +241,7 @@ struct SEVMCpu {
     int64_t exit_code;
     SEVM_Status status;
     void* user;
+    sevm_thrown thrown;
 #ifndef SEVM_NO_GC
     uint64_t gc_stack; /* MemPtr of the shadow stack; written under the VM lock */
     /* Guarded by the VM lock. */
@@ -352,6 +361,11 @@ SEVM_Status sevm_exception(SEVMCpu* cpu, const uint8_t* ip);
 SEVM_Status sevm_access_failed(SEVMCpu* cpu, SEVM_Status s, const char* what, uint64_t ptr, uint64_t length);
 SEVM_Status sevm_call_failed(SEVMCpu* cpu, uint64_t ptr);
 SEVM_Status sevm_math2_failed(SEVMCpu* cpu, const uint8_t* ip, int result);
+/* After a host function that left the CPU trapped or throwing. */
+SEVM_Status sevm_host_failed(SEVMCpu* cpu);
+/* Copies both texts. Returns 0 without memory. */
+int sevm_set_thrown(SEVMCpu* cpu, const char* type, size_t type_length, const char* message,
+                    size_t message_length, int uncaught);
 SEVM_Status sevm_finish(SEVMCpu* cpu, uint64_t value); /* SEVM_HALTED */
 /* Runs the loop with the CPU marked as running. 0: no limit. */
 SEVM_Status sevm_run(SEVMCpu* cpu, uint64_t limit, int no_yield);

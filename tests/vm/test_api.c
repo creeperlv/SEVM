@@ -227,6 +227,65 @@ static void guest_traces(void)
     mod_free(&m);
 }
 
+/* The global `$lines`: code offsets with a file and a line, and what happens if it is damaged. */
+static uint32_t put_lines(Mod* m, const uint32_t* words, size_t count)
+{
+    Buf b = { 0 };
+    size_t i;
+    uint32_t at, size;
+    for (i = 0; i < count; i++)
+        buf_int(&b, words[i], 4);
+    buf_put(&b, "a/B.cs\0C.cs", 12);
+    size = (uint32_t)b.n;
+    at = mod_data(m, b.p, b.n);
+    buf_free(&b);
+    return mod_symbol(m, "$lines", SEVM_SYM_GLOBAL, SEVM_SYM_FLAG_LOCAL | SEVM_SYM_FLAG_READONLY, SEVM_NO_INDEX, at, size);
+}
+
+static void source_lines(void)
+{
+    /* version, files, rows, names of the files, rows of offset, file, line */
+    static const uint32_t good[] = { 1, 2, 3, 56, 63, 0, 0, 7, 16, 1, 4000000000u, 24, 0, 0 };
+    static const struct { int word; uint32_t value; } damage[] = {
+        { 0, 2 }, { 1, 0xFFFFFFFFu }, { 1, 0 }, { 2, 0xFFFFFFFFu }, { 2, 0x15555556u }, { 2, 0 }, { 3, 68 }, { 3, 0xFFFFFFF0u },
+        { 6, 2 }, { 6, 0xFFFFFFFFu }, { 5, 100 }
+    };
+    size_t i;
+    for (i = 0; i <= sizeof damage / sizeof damage[0]; i++) {
+        SEVM* vm;
+        SEVMCpu* cpu;
+        Mod m = { 0 };
+        char trace[256];
+        uint32_t words[14], crash, middle;
+        memcpy(words, good, sizeof words);
+        if (i)
+            words[damage[i - 1].word] = damage[i - 1].value;
+        m.name = "m";
+        crash = mod_func(&m, "crash");
+        op_mem(&m, SEVM_OP_LOAD, SEVM_T_INT32, 0, 1, 0);
+        op_ret(&m, 0);
+        middle = mod_func(&m, "middle");
+        op_u32(&m, SEVM_OP_CALL_SYM, 1, 0, 0, crash);
+        op_ret(&m, 0); /* without a line */
+        mod_func(&m, "outer");
+        op_u32(&m, SEVM_OP_CALL_SYM, 1, 0, 0, middle);
+        op_ret(&m, 0);
+        put_lines(&m, words, 14);
+        CHECK_EQ(SEVM_CreateVM(&vm), SEVM_OK);
+        CHECK_EQ(mod_load(vm, &m, NULL), SEVM_OK);
+        CHECK_EQ(SEVM_PrepareCall(vm, &cpu), SEVM_OK);
+        SEVM_SetRegValue_uint64(cpu, 0, 0);
+        CHECK_EQ(SEVM_Call(cpu, "outer"), SEVM_ERR_OUT_OF_BOUNDS);
+        SEVM_GetStackTrace(cpu, trace, sizeof trace);
+        if (!i)
+            CHECK_STR(trace, "  at m!crash+0x0 in a/B.cs:7\n  at m!middle+0x0 in C.cs:4000000000\n  at m!outer+0x0\n");
+        else
+            CHECK(!strncmp(trace, "  at m!crash+0x0\n", 17));
+        SEVM_DestroyVM(vm);
+        mod_free(&m);
+    }
+}
+
 static void step_and_run(void)
 {
     SEVM* vm;
@@ -509,6 +568,7 @@ int main(void)
     RUN(default_stack_size);
     RUN(calls);
     RUN(guest_traces);
+    RUN(source_lines);
     RUN(step_and_run);
     RUN(coroutines);
     RUN(nested_calls);

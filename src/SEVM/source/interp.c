@@ -335,10 +335,13 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
             if (s->type == SEVM_SYM_NATIVE) {
                 uint64_t ret = 0;
                 SEVM_Status st = s->native->handler(cpu, 0, 0, r, ip[1], &ret, s->native->user);
-                if (cpu->state == SEVM_CPU_IDLE)
-                    return SEVM_HALTED;
-                if (cpu->state == SEVM_CPU_TRAPPED)
-                    return cpu->status;
+                if (cpu->state != SEVM_CPU_ACTIVE) {
+                    if (cpu->state == SEVM_CPU_IDLE)
+                        return SEVM_HALTED;
+                    if (sevm_host_failed(cpu) != SEVM_OK)
+                        return cpu->status;
+                    goto caught;
+                }
                 if (st != SEVM_OK && st != SEVM_YIELDED && st != SEVM_HALTED)
                     return sevm_trap(cpu, st, "native function '%.100s' failed: %.200s", s->name,
                                      cpu->error[0] ? cpu->error : SEVM_StatusName(st));
@@ -407,10 +410,13 @@ SEVM_Status sevm_interpret(SEVMCpu* cpu, uint64_t limit)
                      (unsigned long long)fn);
             cpu->error[0] = 0;
             st = sc->handler(cpu, (uint16_t)ns, (uint16_t)fn, r, ip[1], &ret, sc->user);
-            if (cpu->state == SEVM_CPU_IDLE)
-                return SEVM_HALTED;
-            if (cpu->state == SEVM_CPU_TRAPPED)
-                return cpu->status;
+            if (cpu->state != SEVM_CPU_ACTIVE) {
+                if (cpu->state == SEVM_CPU_IDLE)
+                    return SEVM_HALTED;
+                if (sevm_host_failed(cpu) != SEVM_OK)
+                    return cpu->status;
+                goto caught;
+            }
             if (st == SEVM_HALTED)
                 return sevm_finish(cpu, ret);
             if (st != SEVM_OK && st != SEVM_YIELDED) {
@@ -501,6 +507,7 @@ SEVM_Status SEVM_BeginCall(SEVMCpu* cpu, uint64_t func_ptr)
 #endif
     sevm_unwind(cpu);
     cpu->error[0] = 0;
+    cpu->thrown.uncaught = 0;
     sevm_lock(cpu->vm); /* the CPU is not running: a heap slot could vanish meanwhile */
     b = SEVM_PTR_SLOT(func_ptr) == SEVM_SLOT_STACK ? NULL
                                                    : sevm_lookup(cpu->vm, SEVM_PTR_SLOT(func_ptr));

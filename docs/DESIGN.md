@@ -172,11 +172,11 @@ The authoritative declarations are in [sevm.h](../src/SEVM/include/sevm.h). Hand
 | Host functions | `SEVM_SetSyscall`, `SEVM_RegisterNative` (`SYM_NATIVE`) |
 | Modules | `SEVM_LoadModule`, `SEVM_SetModuleResolverFunc`, `SEVM_SetSignatureVerifier`, `SEVM_GetModuleName`, `SEVM_GetEntryPoint`, `SEVM_FindSymbol` |
 | CPUs | `SEVM_CreateVM_CPU` (no stack), `SEVM_PrepareCall` (with the default stack), `SEVM_PrepareCallEx`, `SEVM_DestroyVM_CPU`, `SEVM_GetLastErrorCPU`, `SEVM_GetStackTrace` |
-| Calls | `SEVM_Call`, `SEVM_CallPtr`, `SEVM_CallCoroutine`, `SEVM_CallNested`, `SEVM_BeginCall`, `SEVM_Step`, `SEVM_Run`, `SEVM_GetExitCode`, `SEVM_Trap` |
+| Calls | `SEVM_Call`, `SEVM_CallPtr`, `SEVM_CallCoroutine`, `SEVM_CallNested`, `SEVM_BeginCall`, `SEVM_Step`, `SEVM_Run`, `SEVM_GetExitCode`, `SEVM_Trap`, `SEVM_Throw`, `SEVM_GetUncaughtType`, `SEVM_GetUncaughtMessage` |
 | Registers | `SEVM_GetRegValuePtr`, `SEVM_GetRegValue_<T>`, `SEVM_SetRegValue_<T>` |
 | Memory | `SEVM_AllocMem`, `SEVM_ReAllocMem`, `SEVM_FreeMem`, `SEVM_GetMemSize`, `SEVM_MemMap`, `SEVM_GetMemSlotCount`, `SEVM_GetMemNextSlotID` |
 | Memory access | `SEVM_GetMemValuePtr` (read only), `SEVM_GetMemValuePtrMut`, `SEVM_GetMemValuePtrWrite` (copy out), `SEVM_WriteMemValuePtr` (copy in), `SEVM_GetMemValue_<T>`, `SEVM_SetMemValue_<T>` |
-| [Garbage collector](Tools/GarbageCollector.md#hosts), can be left out of the build | `SEVM_EnableGC`, `SEVM_AllocGCObject`, `SEVM_CollectGarbage`, `SEVM_ResetGCStack`, `SEVM_NewGCHandle`, `SEVM_GetGCHandle`, `SEVM_FreeGCHandle`, `SEVM_GetGCInfo` |
+| [Garbage collector](Tools/GarbageCollector.md#hosts), can be left out of the build | `SEVM_EnableGC`, `SEVM_AllocGCObject`, `SEVM_CollectGarbage`, `SEVM_ResetGCStack`, `SEVM_NewGCHandle`, `SEVM_AllocGCHandle`, `SEVM_GetGCHandle`, `SEVM_FreeGCHandle`, `SEVM_GetGCInfo` |
 | [Emulated threads](#emulated-threads), can be left out of the build | `SEVM_EnableEmulatedThreads`, `SEVM_RunThreads`, `SEVM_GetThreadId`, `SEVM_EndThreads` |
 | Concurrency | `SEVM_PinMem`, `SEVM_UnpinMem`, `SEVM_EnterBlocking`, `SEVM_ExitBlocking` |
 
@@ -239,14 +239,36 @@ The CMake option `SEVM_SCHEDULER=OFF`, which defines `SEVM_NO_SCHEDULER`, leaves
 
 ### Stack traces
 
-`SEVM_GetStackTrace` gives the host a line `  at module!function+0x10` for each frame, innermost first. Without a symbol, the line has the offset in the module.
+`SEVM_GetStackTrace` gives the host a line `  at module!function+0x10` for each frame, innermost first. Without a symbol, the line has the offset in the module. With [source lines](#source-lines), it ends with ` in Game/Items.cs:16`.
 
-Guests get the same from two syscalls that every VM has, in the namespace `0x00F1`. A host can replace them with `SEVM_SetSyscall`. A wrong number of arguments traps.
+Guests get the same from syscalls that every VM has, in the namespace `0x00F1`, which also has those for [exceptions and the host](#exceptions-and-the-host). A host can replace them with `SEVM_SetSyscall`. A wrong number of arguments traps.
 
 | `fn_id` | Function | Result |
 | :--- | :--- | :--- |
 | `0x01` | `trace(buf, count)` | Writes the code address of each frame as `uint64`, innermost first, at most `count`. Returns the number of frames. The first one is the function with the syscall |
 | `0x02` | `symbol(address, buf, len)` | Writes at most `len` bytes of the text for such an address, without a NUL. Returns the length of the whole text, or 0 if there is no code at the address |
+| `0x03` | `thrown(part, buf, len)` | Writes at most `len` bytes of the type name (part 0) or the message (part 1) of the last exception from `SEVM_Throw` on this CPU. Returns the length of the whole text. Any other part traps |
+| `0x04` | `uncaught(type, type_len, message, message_len)` | Tells the host which exception ends the program, before the call of `panic`. Texts above 64 KiB are cut. No result |
+
+### Exceptions and the host
+
+- **`SEVM_Throw(cpu, type, message)`** in a host function throws an exception at the instruction that called it. If a frame has a [handler](INSTRUCTIONS.md#exceptions-exc), it receives the value 3, and reads the texts with `thrown`. Without a handler, the call ends with `SEVM_ERR_TRAP` and the message `Unhandled exception. type: message`. If the host function traps after it, the trap wins.
+- **`SEVM_Trap`** and every other error of a host function end the call, and no guest can catch them.
+- **`SEVM_GetUncaughtType` and `SEVM_GetUncaughtMessage`** return the exception that ended the last call on the CPU: one from `SEVM_Throw`, or what the guest reported with `uncaught`. They return `NULL` if there was none. The panic handler can use them too. If a [guest thread](#emulated-threads) ends the program, the CPU of the call has the texts. A host with its own loop over `SEVM_RunThreads` gets them only in the panic handler, because the CPU of the thread is gone afterwards.
+- The texts come from the guest. Do not use them for decisions about security.
+
+### Source lines
+
+A module can say where its code comes from. The table is an ordinary read-only global with the name `$lines`, so the binary format does not change, and a VM that does not know it ignores it. `sevmciltc --source-lines` makes it, `sevmasm link` joins the tables of all objects, and `--strip-locals` keeps it. All numbers are `uint32`:
+
+| Part | Content |
+| :--- | :--- |
+| Header | Version `1`, number of files, number of rows |
+| Files | For each, the distance of its name from the start of the table. The name is UTF-8 and ends with NUL |
+| Rows | Code offset, number of the file, line. A row is valid up to the next one. Line 0: not known |
+| Names | |
+
+The rows are in the order of their code offsets. The VM reads the table only for a stack trace. It checks every number, and leaves the line out if one is wrong.
 
 ## Assembler
 

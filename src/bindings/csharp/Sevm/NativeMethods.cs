@@ -60,6 +60,7 @@ internal static unsafe class NativeMethods
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern ulong SEVM_GetGCInfo(VmHandle vm, uint what);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_AllocGCObject(CpuHandle cpu, ulong layout, nuint size, ulong* @out);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern uint SEVM_NewGCHandle(VmHandle vm, ulong ptr);
+    [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_AllocGCHandle(CpuHandle cpu, ulong ptr, uint* @out);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern ulong SEVM_GetGCHandle(VmHandle vm, uint handle);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_FreeGCHandle(VmHandle vm, uint handle);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_CollectGarbage(CpuHandle cpu);
@@ -78,6 +79,9 @@ internal static unsafe class NativeMethods
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern void* SEVM_GetUserData(IntPtr cpu);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern byte* SEVM_GetLastErrorCPU(CpuHandle cpu);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_Trap(IntPtr cpu, SevmStatus status, byte* message);
+    [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_Throw(IntPtr cpu, byte* type, byte* message);
+    [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern byte* SEVM_GetUncaughtType(CpuHandle cpu);
+    [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern byte* SEVM_GetUncaughtMessage(CpuHandle cpu);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_Call(CpuHandle cpu, byte* funcName);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_CallPtr(CpuHandle cpu, ulong funcPtr);
     [DllImport(Library, CallingConvention = Cdecl, ExactSpelling = true)] internal static extern SevmStatus SEVM_CallCoroutine(CpuHandle cpu, byte* funcName);

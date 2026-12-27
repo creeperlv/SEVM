@@ -29,6 +29,7 @@ typedef int32_t (*type_SEVM_GetThreadId)(const SEVMCpu*);
 typedef SEVM_Status (*type_SEVM_EndThreads)(SEVMCpu*, int64_t);
 typedef uint64_t (*type_SEVM_GetGCInfo)(SEVM*, uint32_t);
 typedef uint32_t (*type_SEVM_NewGCHandle)(SEVM*, uint64_t);
+typedef SEVM_Status (*type_SEVM_AllocGCHandle)(SEVMCpu*, uint64_t, uint32_t*);
 typedef uint64_t (*type_SEVM_GetGCHandle)(SEVM*, uint32_t);
 typedef SEVM_Status (*type_SEVM_FreeGCHandle)(SEVM*, uint32_t);
 typedef void (*type_SEVM_RequestStop)(SEVM*, int64_t);
@@ -45,6 +46,9 @@ typedef void (*type_SEVM_SetUserData)(SEVMCpu*, void*);
 typedef void* (*type_SEVM_GetUserData)(const SEVMCpu*);
 typedef const char* (*type_SEVM_GetLastErrorCPU)(const SEVMCpu*);
 typedef SEVM_Status (*type_SEVM_Trap)(SEVMCpu*, SEVM_Status, const char*);
+typedef SEVM_Status (*type_SEVM_Throw)(SEVMCpu*, const char*, const char*);
+typedef const char* (*type_SEVM_GetUncaughtType)(const SEVMCpu*);
+typedef const char* (*type_SEVM_GetUncaughtMessage)(const SEVMCpu*);
 typedef SEVM_Status (*type_SEVM_Call)(SEVMCpu*, const char*);
 typedef SEVM_Status (*type_SEVM_CallPtr)(SEVMCpu*, uint64_t);
 typedef SEVM_Status (*type_SEVM_CallCoroutine)(SEVMCpu*, const char*);
@@ -135,6 +139,7 @@ static void functions(void)
     { type_SEVM_EndThreads f = SEVM_EndThreads; CHECK(f != NULL); }
     { type_SEVM_GetGCInfo f = SEVM_GetGCInfo; CHECK(f != NULL); }
     { type_SEVM_NewGCHandle f = SEVM_NewGCHandle; CHECK(f != NULL); }
+    { type_SEVM_AllocGCHandle f = SEVM_AllocGCHandle; CHECK(f != NULL); }
     { type_SEVM_GetGCHandle f = SEVM_GetGCHandle; CHECK(f != NULL); }
     { type_SEVM_FreeGCHandle f = SEVM_FreeGCHandle; CHECK(f != NULL); }
     { type_SEVM_RequestStop f = SEVM_RequestStop; CHECK(f != NULL); }
@@ -151,6 +156,9 @@ static void functions(void)
     { type_SEVM_GetUserData f = SEVM_GetUserData; CHECK(f != NULL); }
     { type_SEVM_GetLastErrorCPU f = SEVM_GetLastErrorCPU; CHECK(f != NULL); }
     { type_SEVM_Trap f = SEVM_Trap; CHECK(f != NULL); }
+    { type_SEVM_Throw f = SEVM_Throw; CHECK(f != NULL); }
+    { type_SEVM_GetUncaughtType f = SEVM_GetUncaughtType; CHECK(f != NULL); }
+    { type_SEVM_GetUncaughtMessage f = SEVM_GetUncaughtMessage; CHECK(f != NULL); }
     { type_SEVM_Call f = SEVM_Call; CHECK(f != NULL); }
     { type_SEVM_CallPtr f = SEVM_CallPtr; CHECK(f != NULL); }
     { type_SEVM_CallCoroutine f = SEVM_CallCoroutine; CHECK(f != NULL); }
@@ -346,6 +354,12 @@ SAME(value_SEVM_EXC_HANDLER, SEVM_EXC_HANDLER == 1);
 SAME(value_SEVM_EXC_THROW, SEVM_EXC_THROW == 2);
 SAME(value_SEVM_EXC_NULL_POINTER, SEVM_EXC_NULL_POINTER == 1);
 SAME(value_SEVM_EXC_DIVIDE_BY_ZERO, SEVM_EXC_DIVIDE_BY_ZERO == 2);
+SAME(value_SEVM_EXC_HOST, SEVM_EXC_HOST == 3);
+SAME(value_SEVM_TRACE_NAMESPACE, SEVM_TRACE_NAMESPACE == 0xF1);
+SAME(value_SEVM_TRACE_FRAMES, SEVM_TRACE_FRAMES == 1);
+SAME(value_SEVM_TRACE_SYMBOL, SEVM_TRACE_SYMBOL == 2);
+SAME(value_SEVM_TRACE_THROWN, SEVM_TRACE_THROWN == 3);
+SAME(value_SEVM_TRACE_UNCAUGHT, SEVM_TRACE_UNCAUGHT == 4);
 SAME(value_SEVM_M2_ADD, SEVM_M2_ADD == 1);
 SAME(value_SEVM_M2_SUB, SEVM_M2_SUB == 2);
 SAME(value_SEVM_M2_MUL, SEVM_M2_MUL == 3);

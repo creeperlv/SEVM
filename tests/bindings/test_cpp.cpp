@@ -149,6 +149,34 @@ static void errors()
     CHECK_EQ(cpu.call<int>("divide", 1, 0).value_or(-1), -1);
 }
 
+/* Exceptions that the guest can catch */
+static void guest_exceptions()
+{
+    Vm vm = new_vm();
+    std::string panic;
+    vm.set_panic_handler([&panic](CpuView c, const Error&) { panic = c.uncaught_type(); });
+    Cpu cpu = vm.cpu().value();
+    CHECK_OK(vm.set_syscall(0x100, 1, [](std::int32_t id, std::int32_t) -> Result<int> {
+        if (id == 1)
+            return Error{Status::Trap, "no item 1", "Game.BadItem"};
+        return id;
+    }));
+    CHECK_EQ(cpu.call<int>("catch_syscall", 5, 0).value(), 5);
+    CHECK_EQ(cpu.call<int>("catch_syscall", 1, 0).value(), SEVM_EXC_HOST);
+    CHECK(cpu.uncaught_type().empty() && panic.empty());
+    CHECK_ERROR(cpu.call("call_syscall", 1, 0), Status::Trap, "Unhandled exception. Game.BadItem: no item 1");
+    CHECK(cpu.uncaught_type() == "Game.BadItem" && cpu.uncaught_message() == "no item 1" && panic == "Game.BadItem");
+
+    CHECK_OK(vm.set_syscall(0x100, 1, [](const HostCall&) -> Result<void> { return Error{Status::ReadonlyWrite, "a trap"}; }));
+    CHECK_ERROR(cpu.call("catch_syscall", 1, 0), Status::ReadonlyWrite, "a trap");
+    CHECK(cpu.uncaught_type().empty() && cpu.uncaught_message().empty());
+
+    const Ptr text = cpu.alloc(8).value();
+    CHECK_OK(cpu.write_bytes(text, "TypeText", 8));
+    CHECK_ERROR(cpu.call("uncaught", text, 4, text + 4, 4), Status::Trap, "division by zero");
+    CHECK(cpu.uncaught_type() == "Type" && cpu.uncaught_message() == "Text");
+}
+
 static void nested()
 {
     Vm vm = new_vm();
@@ -319,7 +347,7 @@ static void no_garbage_collector()
     CHECK_ERROR(vm.enable_gc(), Status::InvalidArgument, "without the garbage collector");
     CHECK_EQ(cpu.call<int>("has_gc").value(), 0);
     CHECK(!cpu.alloc_object(1, 8).ok());
-    CHECK(!cpu.collect().ok() && !cpu.reset_gc_stack().ok() && !vm.new_handle(1).ok());
+    CHECK(!cpu.collect().ok() && !cpu.reset_gc_stack().ok() && !vm.new_handle(1).ok() && !cpu.new_handle(1).ok());
 }
 #else
 static void garbage_collector()
@@ -331,7 +359,10 @@ static void garbage_collector()
     CHECK_EQ(cpu.call<int>("has_gc").value(), 1);
     CHECK_OK(cpu.reset_gc_stack());
     const Ptr object = cpu.call<Ptr>("new_object").value();
-    const std::uint32_t handle = vm.new_handle(object).value();
+    const std::uint32_t first = vm.new_handle(object).value();
+    const std::uint32_t handle = cpu.new_handle(object).value();
+    CHECK(first != handle);
+    CHECK_OK(vm.free_handle(first));
     CHECK(vm.handle_target(handle) == object);
     CHECK_OK(cpu.collect());
     CHECK(vm.gc_objects() == 1 && vm.gc_bytes() == 16 && vm.gc_collections() >= 1);
@@ -464,6 +495,7 @@ int main(int argc, char** argv)
     RUN(calls);
     RUN(host_functions);
     RUN(errors);
+    RUN(guest_exceptions);
     RUN(nested);
     RUN(coroutines);
     RUN(memory);
