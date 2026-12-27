@@ -377,6 +377,23 @@ static void garbage_collector()
     CHECK_OK(cpu.collect());
     CHECK(cpu.size(mine) == 0);
     CHECK_ERROR(cpu.alloc_object(0, 8), Status::Trap, "invalid layout");
+
+    CHECK_OK(vm.configure_gc(SEVM_GC_MINIMUM, 1));
+    CHECK_ERROR(vm.configure_gc(99, 1), Status::InvalidArgument, "no such option");
+    const std::uint32_t kept = vm.new_handle(cpu.alloc_object(layout, 24).value()).value();
+    for (int i = 0; i < 20; i++)
+        CHECK_OK(cpu.alloc_object(layout, 24));
+    CHECK_OK(vm.configure_gc(SEVM_GC_MINIMUM, 100000));
+    CHECK_OK(cpu.collect());
+    CHECK(!cpu.step_gc(10).value()); /* not worth it yet */
+    const std::uint64_t collections = vm.gc_collections();
+    for (int i = 0; i < 1000; i++)
+        CHECK_OK(cpu.alloc_object(layout, 24));
+    CHECK(cpu.step_gc(10).value() && vm.gc_collections() == collections + 1);
+    while (cpu.step_gc(std::chrono::microseconds(20)).value())
+        ;
+    CHECK(vm.gc_collections() == collections + 1 && vm.gc_objects() == 1);
+    CHECK_OK(vm.free_handle(kept));
 }
 
 static void garbage_collector_with_threads()

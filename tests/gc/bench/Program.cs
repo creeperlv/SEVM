@@ -1,6 +1,7 @@
 // Cost of objects in C#, with and without the collector. Not a test.
 //   sevm-urt gc_bench.sevm
 //   sevm-urt gc_bench_gc.sevm
+//   sevm-urt --gc-work 5000 gc_bench_gc.sevm
 using System;
 using Sevm.Net.Standard.Posix;
 
@@ -40,6 +41,33 @@ public static class Program
     {
         for (int i = 0; i < count; i++)
             kept = new Node { Next = kept, Value = i };
+    }
+
+    /* With 100,000 objects in use that change all the time. The system can interrupt the program too, so only
+     * the third longest counts. */
+    private static void Pauses()
+    {
+        const int count = 100000;
+        var all = new Node[count];
+        for (int i = 0; i < count; i++)
+            all[i] = new Node { Next = i > 0 ? all[i / 2] : null };
+        long first = 0, second = 0, third = 0;
+        int before = GC.CollectionCount(0);
+        for (int i = 0; i < 1000000; i++)
+        {
+            Time.ClockGettime(Clocks.MONOTONIC, out long from);
+            var n = new Node();
+            Time.ClockGettime(Clocks.MONOTONIC, out long to);
+            int at = (int)((uint)i * 2654435761u % count);
+            n.Next = all[at].Next;
+            all[at] = n;
+            long time = to - from;
+            if (time > first) { third = second; second = first; first = time; }
+            else if (time > second) { third = second; second = time; }
+            else if (time > third) third = time;
+        }
+        Console.WriteLine("longest allocation: " + (third / 1000).ToString() + " us, in " +
+            (GC.CollectionCount(0) - before).ToString() + " collections");
     }
 
     private static void Deep(int depth)
@@ -89,6 +117,7 @@ public static class Program
         Report("collection, for each object released", count);
 
         Deep(4000);
+        Pauses();
 
         string s = "";
         Start();

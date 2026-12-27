@@ -167,6 +167,7 @@ A C# program that was translated with `SevmGarbageCollector` needs a host that t
 - **Give the guest an object** that the collector releases with `SEVM_AllocGCObject`, `cpu.alloc_object` or `cpu.AllocateObject`. Memory from `SEVM_AllocMem` stays until somebody frees it.
 - **Keep an object** for later with a handle. Without one, the next call into the guest can release it.
 - **After a call that failed**, reset the CPU before you use it again.
+- **For short pauses**, let the collector work [in steps](Tools/GarbageCollector.md#collections-in-steps), for example `cpu.StepGC(TimeSpan.FromMilliseconds(0.5))` in each turn of a game.
 
 ```cpp
 std::uint32_t list = vm.new_handle(cpu.call<sevm::Ptr>("create_list").value()).value();

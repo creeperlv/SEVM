@@ -301,6 +301,24 @@ public:
     }
     /* Releases the objects of the garbage collector that nothing refers to. */
     Result<void> collect() const { return check(SEVM_CollectGarbage(cpu_)); }
+    /* Does a part of a collection, and begins one if the heap has grown half of the way to the next. A unit
+     * of work is 10 to 100 ns. False if there is nothing more to do now. */
+    Result<bool> step_gc(std::uint64_t work) const
+    {
+        std::int32_t active = 0;
+        const SEVM_Status s = SEVM_StepGC(cpu_, work, &active);
+        return s == SEVM_OK ? Result<bool>(active != 0) : Result<bool>(error(s));
+    }
+    /* The same for about this time. The first step also looks at the stacks and static data, all at once. */
+    Result<bool> step_gc(std::chrono::nanoseconds time) const
+    {
+        const auto end = std::chrono::steady_clock::now() + time;
+        Result<bool> r = false;
+        do
+            r = step_gc(std::uint64_t{1000});
+        while (r.ok() && *r && std::chrono::steady_clock::now() < end);
+        return r;
+    }
     /* For a CPU that is used again after an error: drops what the functions that did not return refer to. */
     Result<void> reset_gc_stack() const { return check(SEVM_ResetGCStack(cpu_)); }
     /* Size of the whole block, 0 if there is none. */
@@ -950,6 +968,13 @@ public:
         SEVM_Status s = SEVM_EnableGC(state_->vm);
         if (s != SEVM_OK)
             return state_->error(s);
+        return {};
+    }
+    /* SEVM_GC_WORK, SEVM_GC_MINIMUM and so on, see GarbageCollector.md. */
+    Result<void> configure_gc(std::uint32_t option, std::uint64_t value)
+    {
+        if (SEVM_ConfigureGC(state_->vm, option, value) != SEVM_OK)
+            return Error{Status::InvalidArgument, "the garbage collector has no such option"};
         return {};
     }
     /* Threads of the guest that take turns on the thread that calls the VM, which must be only one at a

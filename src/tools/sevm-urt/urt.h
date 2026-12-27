@@ -29,6 +29,7 @@ typedef struct urt_options {
     const char** lib_paths;
     size_t lib_path_count;
     uint32_t stack_size, max_depth;
+    uint32_t gc_work; /* 0: whole collections */
     int trace, allow_ffi, allow_unverified;
     int emulate_threads; /* those of the VM instead of the system */
     int no_processes; /* spawn and kill give EPERM */

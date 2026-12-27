@@ -6,6 +6,8 @@ if(SEVM_GC)
   sevm_c_test(fuzz_gc_replay fuzz/fuzz_gc.c)
   target_compile_definitions(fuzz_gc_replay PRIVATE SEVM_FUZZ_REPLAY)
   add_test(NAME gc-fuzz-corpus COMMAND fuzz_gc_replay ${corpus})
+  sevm_c_test(gc_bench_steps bench/steps.c) # prints times; run it by hand
+  set_target_properties(gc_bench_steps PROPERTIES C_STANDARD 11) # timespec_get
   if(SEVM_FUZZ)
     sevm_c_test(fuzz_gc fuzz/fuzz_gc.c)
     target_link_options(fuzz_gc PRIVATE -fsanitize=fuzzer)

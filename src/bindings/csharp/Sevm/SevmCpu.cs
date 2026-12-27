@@ -283,6 +283,32 @@ public sealed unsafe class SevmCpu : IDisposable
     /// <summary>Releases the objects of the garbage collector that nothing refers to.</summary>
     public void CollectGarbage() => Check(NativeMethods.SEVM_CollectGarbage(handle));
 
+    /// <summary>
+    /// Does a part of a collection, for hosts that have time to spare now and then. Begins one if the heap has grown half
+    /// of the way to the next. The first step also looks at the stacks and static data, all at once.
+    /// </summary>
+    /// <param name="work">Limits the length. A unit is 10 to 100 ns.</param>
+    /// <returns>False if there is nothing more to do now.</returns>
+    public bool StepGC(ulong work)
+    {
+        int active;
+        Check(NativeMethods.SEVM_StepGC(handle, work, &active));
+        return active != 0;
+    }
+
+    /// <summary>Does a part of a collection for about this time, as <see cref="StepGC(ulong)"/>.</summary>
+    /// <param name="time">Checked after every 1000 units of work, so it can take up to about 0.1 ms longer.</param>
+    /// <returns>False if there is nothing more to do now.</returns>
+    public bool StepGC(TimeSpan time)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        bool active;
+        do
+            active = StepGC(1000);
+        while (active && clock.Elapsed < time);
+        return active;
+    }
+
     /// <summary>For a CPU that is used again after an error: drops what the functions that did not return refer to.</summary>
     public void ResetGCStack() => Check(NativeMethods.SEVM_ResetGCStack(handle));
 

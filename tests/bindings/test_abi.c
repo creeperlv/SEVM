@@ -23,6 +23,8 @@ typedef SEVM_Status (*type_SEVM_EnableGC)(SEVM*);
 typedef SEVM_Status (*type_SEVM_AllocGCObject)(SEVMCpu*, uint64_t, size_t, uint64_t*);
 typedef SEVM_Status (*type_SEVM_CollectGarbage)(SEVMCpu*);
 typedef SEVM_Status (*type_SEVM_ResetGCStack)(SEVMCpu*);
+typedef SEVM_Status (*type_SEVM_StepGC)(SEVMCpu*, uint64_t, int32_t*);
+typedef SEVM_Status (*type_SEVM_ConfigureGC)(SEVM*, uint32_t, uint64_t);
 typedef SEVM_Status (*type_SEVM_EnableEmulatedThreads)(SEVM*, const SEVM_ThreadConfig*);
 typedef SEVM_Status (*type_SEVM_RunThreads)(SEVM*, uint64_t);
 typedef int32_t (*type_SEVM_GetThreadId)(const SEVMCpu*);
@@ -133,6 +135,8 @@ static void functions(void)
     { type_SEVM_AllocGCObject f = SEVM_AllocGCObject; CHECK(f != NULL); }
     { type_SEVM_CollectGarbage f = SEVM_CollectGarbage; CHECK(f != NULL); }
     { type_SEVM_ResetGCStack f = SEVM_ResetGCStack; CHECK(f != NULL); }
+    { type_SEVM_StepGC f = SEVM_StepGC; CHECK(f != NULL); }
+    { type_SEVM_ConfigureGC f = SEVM_ConfigureGC; CHECK(f != NULL); }
     { type_SEVM_EnableEmulatedThreads f = SEVM_EnableEmulatedThreads; CHECK(f != NULL); }
     { type_SEVM_RunThreads f = SEVM_RunThreads; CHECK(f != NULL); }
     { type_SEVM_GetThreadId f = SEVM_GetThreadId; CHECK(f != NULL); }

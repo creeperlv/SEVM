@@ -1,6 +1,6 @@
 # cmake -DDOTNET= -DSEVMJSC= -DURT= -DSOURCE= -DLIBS= -DDIR= -P run.cmake
 # Translates a program and compares what it prints with the file next to it that ends in .out:
-# with the usual runtime, with one that collects garbage all the time, and without optimisations.
+# with the usual runtime, with one that collects garbage all the time, at once or in steps, and without optimisations.
 # A first line "// exit: 1" is the expected exit code. "// modules: a b" are separate modules of the directory libraries.
 cmake_policy(VERSION 3.24)
 file(REMOVE_RECURSE ${DIR})
@@ -34,7 +34,7 @@ function(translate output)
 endfunction()
 
 function(run what program libraries)
-  execute_process(COMMAND ${URT} --lib-path ${LIBS}/${libraries} ${program} WORKING_DIRECTORY ${DIR}
+  execute_process(COMMAND ${URT} ${ARGN} --lib-path ${LIBS}/${libraries} ${program} WORKING_DIRECTORY ${DIR}
     OUTPUT_FILE ${DIR}/${what}.txt ERROR_VARIABLE errors RESULT_VARIABLE result TIMEOUT 300)
   execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files --ignore-eol ${home}/${name}.out ${DIR}/${what}.txt RESULT_VARIABLE differs ERROR_QUIET)
   if(NOT result STREQUAL expect OR differs)
@@ -54,5 +54,6 @@ endfunction()
 translate(${DIR}/${name}.sevm)
 run(normal ${DIR}/${name}.sevm normal)
 run(stress ${DIR}/${name}.sevm stress)
+run(steps ${DIR}/${name}.sevm stress --gc-work 5)
 translate(${DIR}/plain.sevm --no-optimize)
 run(plain ${DIR}/plain.sevm normal)

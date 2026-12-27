@@ -51,6 +51,7 @@ sevm-urt [options] <program.sevm> [arguments...]
   --lib-path <dir>               also look for modules here; can be repeated
   --stack-size <bytes>           slot 1 of each thread, default 65536
   --max-depth <n>                nested calls, default 4096
+  --gc-work <n>                  collect garbage in steps with this much work, such as 1000
   --root <dir>                   the program sees this directory as /, and no other files
   --mount <path>=<dir>           also this directory, as <path>; can be repeated
   --memory <path>                files at <path> are only in memory; can be repeated

@@ -123,6 +123,40 @@ public class ObjectTests
     }
 
     [Fact]
+    public void CollectionsInSteps()
+    {
+        using SevmVm vm = NewVm();
+        using SevmCpu cpu = vm.CreateCpu();
+        vm.EnableGC();
+        ulong o = cpu.Call<ulong>("new_object");
+        uint h = vm.NewHandle(o);
+        cpu.CollectGarbage();
+        vm.ConfigureGC(GCOption.Minimum, 100000);
+        cpu.CollectGarbage();
+        ulong before = vm.GCCollections;
+        Assert.False(cpu.StepGC(10)); /* not worth it yet */
+        while (vm.GCObjects < 1000)
+            cpu.Call<ulong>("new_object");
+        Assert.Equal(before, vm.GCCollections);
+        Assert.True(cpu.StepGC(10));
+        Assert.InRange(vm.GCObjects, 900ul, 1000ul); /* a small step */
+        Assert.Equal(before + 1, vm.GCCollections);
+        while (cpu.StepGC(TimeSpan.FromMilliseconds(0.02)))
+            Assert.Equal(o, vm.GetHandleTarget(h));
+        Assert.Equal((1ul, before + 1), (vm.GCObjects, vm.GCCollections));
+
+        vm.ConfigureGC(GCOption.Work, 50);
+        for (int i = 0; i < 10000; i++)
+        {
+            cpu.Call<ulong>("new_object");
+            Assert.True(vm.GCObjects < 5000);
+        }
+        Assert.True(vm.GCCollections > before + 3);
+        Assert.Equal(16u, cpu.GetSize(o));
+        Assert.Throws<ArgumentOutOfRangeException>(() => vm.ConfigureGC((GCOption)99, 1));
+    }
+
+    [Fact]
     public void ObjectsFromTheHost()
     {
         using var vm = new SevmVm(new SevmConfig { MemoryLimit = 10000 });

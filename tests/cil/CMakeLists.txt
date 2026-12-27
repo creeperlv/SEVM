@@ -213,6 +213,22 @@ foreach(mode gc gc-stress)
   add_test(NAME cil-hosted-${mode} COMMAND cil_test_hosted ${dir}/hosted.sevm collected)
 endforeach()
 
+# In steps, of which every allocation does a small one, so the program changes its objects during collections.
+foreach(program collected|collected sample_trees|../../samples/csharp/trees threads|threads tasks|tasks collected_threads|collected_threads)
+  string(REPLACE "|" ";" program ${program})
+  list(GET program 0 name)
+  list(GET program 1 source)
+  add_test(NAME cil-${name}-gc-steps COMMAND ${CMAKE_COMMAND} -DURT=$<TARGET_FILE:sevm-urt> "-DEXTRA=--gc-work$<SEMICOLON>5"
+    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/${source}/Program.cs -DPROGRAM=${out}/gc-stress/${name}.sevm
+    -DDIR=${out}/run/steps_${name} -P ${run})
+endforeach()
+foreach(config Release Debug)
+  add_test(NAME cil-differential-${config}-gc-steps COMMAND ${CMAKE_COMMAND} -DDOTNET=${DOTNET_EXECUTABLE}
+    -DNET=${cil_differential_net_DLL} -DURT=$<TARGET_FILE:sevm-urt> "-DEXTRA=--gc-work$<SEMICOLON>5"
+    -DSEVM=${out}/gc-stress/differential_${config}.sevm -DDIR=${out}/run/steps_differential_${config}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/diff.cmake)
+endforeach()
+
 if(NOT SEVM_SCHEDULER)
   return()
 endif()

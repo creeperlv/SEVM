@@ -36,10 +36,24 @@ static int overlaps_readonly(const SEVMModule* m, uint64_t start, uint64_t end)
     return lo < m->readonly_count && m->readonly[lo].start < end;
 }
 
-uint8_t* sevm_access(SEVMCpu* cpu, uint64_t ptr, uint64_t length, int write, SEVM_Status* status)
+#ifndef SEVM_NO_GC
+/* Not for the fast path of every store. */
+static void overwrite(SEVM* vm, sevm_block* b, uint32_t offset, uint64_t length, int locked)
+{
+    if (!locked)
+        sevm_lock(vm);
+    sevm_gc_overwrite(vm, b, offset, length);
+    if (!locked)
+        sevm_unlock(vm);
+}
+#endif
+
+/* `locked`: the caller holds the VM lock. */
+static uint8_t* access_block(SEVMCpu* cpu, uint64_t ptr, uint64_t length, int write, SEVM_Status* status,
+                             int locked)
 {
     uint32_t slot = SEVM_PTR_SLOT(ptr), offset = SEVM_PTR_OFFSET(ptr);
-    const sevm_block* block;
+    sevm_block* block;
 
     if (slot == SEVM_SLOT_STACK) {
         if (!cpu->stack || offset > cpu->stack_size || length > cpu->stack_size - offset)
@@ -57,10 +71,21 @@ uint8_t* sevm_access(SEVMCpu* cpu, uint64_t ptr, uint64_t length, int write, SEV
             return NULL;
         }
     }
+#ifndef SEVM_NO_GC
+    if (write && sevm_load_u32(&cpu->vm->gc.marking) && block->kind == SEVM_KIND_HEAP && block->u.layout)
+        overwrite(cpu->vm, block, offset, length, locked);
+#else
+    (void)locked;
+#endif
     return block->base + offset;
 bounds:
     *status = SEVM_ERR_OUT_OF_BOUNDS;
     return NULL;
+}
+
+uint8_t* sevm_access(SEVMCpu* cpu, uint64_t ptr, uint64_t length, int write, SEVM_Status* status)
+{
+    return access_block(cpu, ptr, length, write, status, 0);
 }
 
 /* ---- Slot ids (lock held) ------------------------------------------------- */
@@ -421,6 +446,7 @@ static uint64_t alloc_charged(SEVM* vm, uint64_t size, uint64_t layout)
 #ifndef SEVM_NO_GC
     else if (layout) {
         vm->gc.bytes += size + SEVM_GC_OVERHEAD;
+        vm->gc.fresh += size + SEVM_GC_OVERHEAD;
         vm->gc.objects++;
     }
 #else
@@ -463,6 +489,7 @@ SEVM_Status sevm_mem_free(SEVM* vm, SEVMCpu* cpu, uint64_t ptr)
     vm->slot_count--;
 #ifndef SEVM_NO_GC
     if (b->mark) {
+        sevm_gc_forget(vm, b);
         vm->gc.bytes -= (uint64_t)b->size + SEVM_GC_OVERHEAD;
         vm->gc.objects--;
     }
@@ -508,6 +535,7 @@ SEVM_Status sevm_mem_realloc(SEVM* vm, SEVMCpu* cpu, uint64_t ptr, uint64_t size
         b->mark = old->mark;
         b->u.layout = old->u.layout;
         vm->gc.bytes = vm->gc.bytes - old->size + size;
+        sevm_gc_replace(vm, old, b);
     }
 #endif
     memcpy(base, old->base, old->size < size ? old->size : (size_t)size);
@@ -537,17 +565,19 @@ void sevm_release(SEVM* vm, sevm_block* list)
     release(vm, list);
 }
 
-sevm_block* sevm_sweep(SEVM* vm, SEVMCpu* cpu)
+/* A unit of work is eight ids, or half of an object that goes. */
+sevm_block* sevm_sweep(SEVM* vm, SEVMCpu* cpu, uint64_t* work)
 {
-    uint32_t epoch = vm->epoch + 1, mark = vm->gc.mark, slot = SEVM_SLOT_FIRST_HEAP;
-    uint64_t released = 0;
-    while (slot < vm->next_slot) {
+    uint32_t epoch = vm->epoch + 1, mark = vm->gc.mark, slot = vm->gc.sweep_slot;
+    uint64_t released = 0, done = 0, limit = *work > UINT64_MAX / 8 ? UINT64_MAX : *work * 8;
+    while (slot < vm->next_slot && done < limit) {
         sevm_leaf* leaf = find_leaf(vm, slot);
         uint32_t end = (slot | (SEVM_LEAF_SIZE - 1u)) + 1;
         if (end > vm->next_slot || end == 0)
             end = vm->next_slot;
-        for (; leaf && slot < end; slot++) {
+        for (; leaf && slot < end && done < limit; slot++) {
             sevm_block* b = leaf->blocks[LEAF_INDEX(slot)];
+            done++;
             if (!b || b->mark == 0 || b->mark == mark)
                 continue;
             sevm_store_ptr(&leaf->blocks[LEAF_INDEX(slot)], NULL);
@@ -558,9 +588,13 @@ sevm_block* sevm_sweep(SEVM* vm, SEVMCpu* cpu)
             b->next_retired = vm->retired;
             vm->retired = b;
             released++;
+            done += 16;
         }
-        slot = end;
+        if (!leaf)
+            slot = end;
     }
+    vm->gc.sweep_slot = slot;
+    *work -= done / 8 < *work ? done / 8 : *work;
     if (!released)
         return NULL;
     vm->gc.objects -= released;
@@ -714,7 +748,7 @@ const void* SEVM_GetMemValuePtr(SEVMCpu* cpu, uint64_t ptr)
 {
     SEVM_Status s = SEVM_OK;
     int locked = guard(cpu);
-    const void* p = sevm_access(cpu, ptr, 0, 0, &s);
+    const void* p = access_block(cpu, ptr, 0, 0, &s, locked);
     unguard(cpu, locked);
     if (!p)
         access_error(cpu, ptr, 0, s);
@@ -725,7 +759,7 @@ void* SEVM_GetMemValuePtrMut(SEVMCpu* cpu, uint64_t ptr, uint32_t length)
 {
     SEVM_Status s = SEVM_OK;
     int locked = guard(cpu);
-    void* p = sevm_access(cpu, ptr, length, 1, &s);
+    void* p = access_block(cpu, ptr, length, 1, &s, locked);
     unguard(cpu, locked);
     if (!p)
         access_error(cpu, ptr, length, s);
@@ -736,7 +770,7 @@ SEVM_Status SEVM_GetMemValuePtrWrite(SEVMCpu* cpu, uint64_t ptr, uint32_t length
 {
     SEVM_Status s = SEVM_OK;
     int locked = guard(cpu);
-    const uint8_t* p = sevm_access(cpu, ptr, length, 0, &s);
+    const uint8_t* p = access_block(cpu, ptr, length, 0, &s, locked);
     if (p && length)
         memcpy(rec_ptr, p, length);
     unguard(cpu, locked);
@@ -747,7 +781,7 @@ SEVM_Status SEVM_WriteMemValuePtr(SEVMCpu* cpu, uint64_t vmptr, const void* ptr,
 {
     SEVM_Status s = SEVM_OK;
     int locked = guard(cpu);
-    uint8_t* p = sevm_access(cpu, vmptr, length, 1, &s);
+    uint8_t* p = access_block(cpu, vmptr, length, 1, &s, locked);
     if (p && length)
         memcpy(p, ptr, length);
     unguard(cpu, locked);
@@ -762,7 +796,7 @@ SEVM_Status SEVM_PinMem(SEVMCpu* cpu, uint64_t ptr, uint32_t length, int32_t wri
     *out_host = NULL;
     *out_pin = NULL;
     sevm_lock(cpu->vm);
-    p = sevm_access(cpu, ptr, length, writable, &s);
+    p = access_block(cpu, ptr, length, writable, &s, 1);
     if (p && SEVM_PTR_SLOT(ptr) != SEVM_SLOT_STACK) { /* the stack lives as long as the CPU */
         *out_pin = sevm_lookup(cpu->vm, SEVM_PTR_SLOT(ptr));
         (*out_pin)->pins++;

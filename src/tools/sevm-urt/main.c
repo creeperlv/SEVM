@@ -13,6 +13,7 @@ static const char usage[] =
     "  --mount <path>=<dir>           also this directory, as <path>; can be repeated\n"
     "  --memory <path>                files at <path> are only in memory; can be repeated\n"
     "  --emulate-threads              threads take turns on one thread of the system\n"
+    "  --gc-work <n>                  collect garbage in steps with this much work, such as 1000\n"
     "  --allow-unverified-signature   run signed modules without checking the signature\n"
     "  --allow-ffi                    let programs load and call native libraries\n"
     "  --trace                        print every syscall to stderr\n"
@@ -115,6 +116,9 @@ static int run_options(int argc, char** argv, urt_options* o, places* p)
             i++;
         } else if (!strcmp(a, "--max-depth")) {
             ok = number(value, &o->max_depth);
+            i++;
+        } else if (!strcmp(a, "--gc-work")) {
+            ok = number(value, &o->gc_work);
             i++;
         } else if (!strcmp(a, "--root") || !strcmp(a, "--mount") || !strcmp(a, "--memory")) {
             r = *value ? add_place(p, a, value) : -U_EINVAL;

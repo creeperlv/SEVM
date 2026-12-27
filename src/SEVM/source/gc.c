@@ -13,8 +13,12 @@
  * Every operation holds the VM lock while it uses blocks or the state of the
  * collector. A block that can be found under the lock is not released there.
  *
- * During a collection, no other CPU runs, except for host functions in a
- * blocking section. See "Stopping threads" there and the functions in memory.c. */
+ * While the collector works, no other CPU runs, except for host functions in a
+ * blocking section. See "Threads" there and the functions in memory.c.
+ *
+ * A collection can be done in steps, between which the guest goes on. It finds everything that was
+ * in use when it began: the roots are read at once, and before the guest changes an object that was
+ * not looked at, sevm_gc_overwrite looks at the part that changes. New objects have the mark already. */
 
 #ifdef SEVM_NO_GC
 
@@ -79,6 +83,23 @@ SEVM_Status SEVM_CollectGarbage(SEVMCpu* cpu)
     return SEVM_ERR_INVALID_ARGUMENT;
 }
 
+SEVM_Status SEVM_StepGC(SEVMCpu* cpu, uint64_t work, int32_t* active)
+{
+    (void)cpu;
+    (void)work;
+    if (active)
+        *active = 0;
+    return SEVM_ERR_INVALID_ARGUMENT;
+}
+
+SEVM_Status SEVM_ConfigureGC(SEVM* vm, uint32_t option, uint64_t value)
+{
+    (void)vm;
+    (void)option;
+    (void)value;
+    return SEVM_ERR_INVALID_ARGUMENT;
+}
+
 SEVM_Status SEVM_ResetGCStack(SEVMCpu* cpu)
 {
     (void)cpu;
@@ -102,7 +123,6 @@ typedef struct {
 
 typedef struct {
     SEVM* vm;
-    sevm_block* marked; /* found, but not looked at; linked by next_retired */
     layout last;        /* most objects have the layout of the one before */
     const char* problem;
     uint64_t where;
@@ -147,12 +167,33 @@ static int read_layout(collection* c, uint64_t address)
 
 static void mark(collection* c, uint32_t slot)
 {
+    sevm_gc* gc = &c->vm->gc;
     sevm_block* b = sevm_lookup(c->vm, slot);
-    if (!b || b->mark == 0 || b->mark == c->vm->gc.mark)
+    if (!b || b->mark == 0 || b->mark == gc->mark)
         return;
-    b->mark = c->vm->gc.mark;
-    b->next_retired = c->marked;
-    c->marked = b;
+    b->mark = gc->mark;
+    b->found = 1;
+    b->prev_found = NULL;
+    b->next_retired = gc->found;
+    if (gc->found)
+        gc->found->prev_found = b;
+    gc->found = b;
+}
+
+/* For an object with `found`. */
+static void unlink_found(sevm_gc* gc, sevm_block* b)
+{
+    b->found = 0;
+    if (gc->partial == b) {
+        gc->partial = NULL;
+        return;
+    }
+    if (b->next_retired)
+        b->next_retired->prev_found = b->prev_found;
+    if (b->prev_found)
+        b->prev_found->next_retired = b->next_retired;
+    else
+        gc->found = b->next_retired;
 }
 
 /* `size` is the number of bytes at `at`. */
@@ -266,14 +307,18 @@ static int scan_roots(collection* c)
 
 /* ---- Collection ---------------------------------------------------------------- */
 
+/* Nobody knows whether objects that were made during the collection are in use. If they counted here, a
+ * program with much garbage would double its heap each time. */
 static void set_threshold(sevm_gc* gc)
 {
     uint64_t growth = gc->growth ? gc->growth : DEFAULT_GROWTH;
-    uint64_t minimum = gc->minimum ? gc->minimum : DEFAULT_MINIMUM, part = gc->bytes / 100;
-    if (part > (UINT64_MAX - gc->bytes) / growth)
+    uint64_t minimum = gc->minimum ? gc->minimum : DEFAULT_MINIMUM;
+    uint64_t used = gc->bytes > gc->fresh ? gc->bytes - gc->fresh : 0, part = used / 100;
+    gc->base = used;
+    if (part > (UINT64_MAX - used) / growth)
         gc->threshold = UINT64_MAX;
     else
-        gc->threshold = gc->bytes + part * growth;
+        gc->threshold = used + part * growth;
     if (gc->threshold < minimum)
         gc->threshold = minimum;
     if (gc->stress)
@@ -285,14 +330,160 @@ static int is_full(const sevm_gc* gc, uint64_t size)
     return gc->bytes + size + SEVM_GC_OVERHEAD > gc->threshold;
 }
 
-/* The mark of an object is the number of the last collection that found it, so
- * a collection that stops because of bad data needs no cleaning up.
+static int is_full_now(const sevm_gc* gc)
+{
+    return is_full(gc, 0);
+}
+
+static void set_phase(sevm_gc* gc, sevm_gc_phase phase)
+{
+    gc->phase = phase;
+    sevm_store_u32(&gc->marking, phase == SEVM_GC_MARKING);
+}
+
+/* The mark of an object is the number of the last collection that found it, so one that did not end
+ * only leaves its list behind. */
+static void abandon(sevm_gc* gc)
+{
+    if (gc->partial)
+        unlink_found(gc, gc->partial);
+    while (gc->found)
+        unlink_found(gc, gc->found);
+    set_phase(gc, SEVM_GC_IDLE);
+}
+
+/* `kept` stays alive. */
+static int begin(collection* c, uint64_t kept)
+{
+    sevm_gc* gc = &c->vm->gc;
+    uint64_t room = gc->minimum ? gc->minimum : DEFAULT_MINIMUM;
+    if (room < gc->base)
+        room = gc->base;
+    gc->finish_at = room > UINT64_MAX - gc->bytes ? UINT64_MAX : gc->bytes + room;
+    gc->debt = 0;
+    gc->fresh = 0;
+    gc->collections++;
+    if (++gc->mark == 0)
+        gc->mark = 1;
+    set_phase(gc, SEVM_GC_MARKING);
+    mark(c, SEVM_PTR_SLOT(kept));
+    return scan_roots(c);
+}
+
+static void spend(uint64_t* work, uint64_t amount)
+{
+    *work -= amount < *work ? amount : *work;
+}
+
+/* Goes on with gc->partial. A unit of work is an object or a reference. */
+static int follow(collection* c, uint64_t* work)
+{
+    sevm_gc* gc = &c->vm->gc;
+    sevm_block* b = gc->partial;
+    const layout* l = &c->last;
+    uint64_t at = gc->partial_at;
+    if (!read_layout(c, b->u.layout))
+        return 0;
+    if (at == UINT64_MAX) {
+        if (!scan_fixed(c, b->base, b->size))
+            return 0;
+        spend(work, (uint64_t)1 + l->fixed_count);
+        at = l->fixed_size;
+    }
+    if (l->repeat_count) /* then stride is not 0 */
+        for (; at + l->stride <= b->size; at += l->stride) {
+            if (!*work) {
+                gc->partial_at = at;
+                return 1;
+            }
+            if (!scan(c, b->base + at, b->size - at, l->entries + (size_t)l->fixed_count * 4,
+                      l->repeat_count))
+                return 0;
+            spend(work, l->repeat_count);
+        }
+    unlink_found(gc, b);
+    return 1;
+}
+
+/* Works until the collection is over or `work` is used up. */
+static int proceed(collection* c, SEVMCpu* cpu, uint64_t work, sevm_block** released)
+{
+    sevm_gc* gc = &c->vm->gc;
+    while (work && gc->phase == SEVM_GC_MARKING) {
+        if (!gc->partial) {
+            sevm_block* b = gc->found;
+            if (!b) {
+                gc->sweep_slot = SEVM_SLOT_FIRST_HEAP;
+                set_phase(gc, SEVM_GC_SWEEPING);
+                break;
+            }
+            unlink_found(gc, b);
+            b->found = 1;
+            gc->partial = b;
+            gc->partial_at = UINT64_MAX;
+        }
+        if (!follow(c, &work))
+            return 0;
+    }
+    if (work && gc->phase == SEVM_GC_SWEEPING) {
+        *released = sevm_sweep(c->vm, cpu, &work);
+        if (gc->sweep_slot >= c->vm->next_slot) {
+            set_phase(gc, SEVM_GC_IDLE);
+            set_threshold(gc);
+        }
+    }
+    return 1;
+}
+
+/* Lock held, and no other CPU runs. Lets them continue, and releases the lock. */
+static SEVM_Status end_step(collection* c, SEVMCpu* cpu, int ok, sevm_block* released)
+{
+    SEVM* vm = c->vm;
+    if (!ok)
+        abandon(&vm->gc);
+    sevm_continue_others(vm);
+    sevm_unlock(vm);
+    sevm_release(vm, released);
+    return ok ? SEVM_OK
+              : sevm_trap(cpu, SEVM_ERR_TRAP, "garbage collector: %s (0x%08X:0x%08X)", c->problem,
+                          (unsigned)SEVM_PTR_SLOT(c->where), (unsigned)SEVM_PTR_OFFSET(c->where));
+}
+
+/* Whether SEVM_StepGC begins a collection. */
+static int is_half_full(const sevm_gc* gc)
+{
+    return gc->bytes > gc->threshold ||
+           (gc->threshold > gc->base && gc->bytes > gc->base &&
+            gc->bytes - gc->base >= (gc->threshold - gc->base) / 2);
+}
+
+/* One step of a collection. Begins one if there is none and `due` still agrees. */
+static SEVM_Status step(SEVMCpu* cpu, uint64_t work, int (*due)(const sevm_gc*))
+{
+    sevm_block* released = NULL;
+    collection c;
+    int ok;
+    memset(&c, 0, sizeof c);
+    c.vm = cpu->vm;
+    sevm_lock(c.vm);
+    sevm_await_collection(cpu);
+    if (c.vm->gc.phase == SEVM_GC_IDLE && !due(&c.vm->gc)) { /* nothing to do, or another thread did it */
+        sevm_unlock(c.vm);
+        return SEVM_OK;
+    }
+    sevm_stop_others(cpu);
+    ok = (c.vm->gc.phase != SEVM_GC_IDLE || begin(&c, 0)) && proceed(&c, cpu, work, &released);
+    return end_step(&c, cpu, ok, released);
+}
+
+/* A whole collection. One in progress is given up, because it keeps what was in use at its beginning.
  * With `size`, only collects if there is no room for an object of this size. `kept` stays alive. */
 static SEVM_Status collect_except(SEVMCpu* cpu, const uint64_t* size, uint64_t kept)
 {
     SEVM* vm = cpu->vm;
-    sevm_block* released;
+    sevm_block* released = NULL;
     collection c;
+    int ok;
     memset(&c, 0, sizeof c);
     c.vm = vm;
     sevm_lock(vm);
@@ -304,35 +495,92 @@ static SEVM_Status collect_except(SEVMCpu* cpu, const uint64_t* size, uint64_t k
         }
     }
     sevm_stop_others(cpu);
-    vm->gc.collections++;
-    if (++vm->gc.mark == 0)
-        vm->gc.mark = 1;
-    mark(&c, SEVM_PTR_SLOT(kept));
-    if (scan_roots(&c)) {
-        while (c.marked) {
-            const sevm_block* b = c.marked;
-            c.marked = b->next_retired;
-            if (!scan_object(&c, b))
-                break;
-        }
-    }
-    if (c.problem) {
-        sevm_continue_others(vm);
-        sevm_unlock(vm);
-        return sevm_trap(cpu, SEVM_ERR_TRAP, "garbage collector: %s (0x%08X:0x%08X)", c.problem,
-                         (unsigned)SEVM_PTR_SLOT(c.where), (unsigned)SEVM_PTR_OFFSET(c.where));
-    }
-    released = sevm_sweep(vm, cpu);
-    set_threshold(&vm->gc);
-    sevm_continue_others(vm);
-    sevm_unlock(vm);
-    sevm_release(vm, released);
-    return SEVM_OK;
+    abandon(&vm->gc);
+    ok = begin(&c, kept) && proceed(&c, cpu, UINT64_MAX, &released);
+    return end_step(&c, cpu, ok, released);
 }
 
 static SEVM_Status collect(SEVMCpu* cpu, const uint64_t* size)
 {
     return collect_except(cpu, size, 0);
+}
+
+/* ---- Changes while objects are being marked (lock held) ------------------------------ */
+
+/* An invalid layout is not reported here, but when the collection gets to the object. */
+
+#define MANY_ENTRIES 256u
+
+/* Follows the references that share a byte with [from, to). */
+static void scan_range(collection* c, const sevm_block* b, const uint8_t* entries, uint32_t count,
+                       uint64_t element, uint64_t from, uint64_t to)
+{
+    for (; count; count--, entries += 4) {
+        uint32_t entry = sevm_rd32(entries);
+        uint64_t at = element + (entry & ~TAGGED);
+        if (at < to && at + 8 > from)
+            scan(c, b->base + element, b->size - element, entries, 1);
+    }
+}
+
+void sevm_gc_overwrite(SEVM* vm, sevm_block* b, uint64_t offset, uint64_t length)
+{
+    collection c;
+    const layout* l = &c.last;
+    uint64_t end = offset + length, at;
+    if (vm->gc.phase != SEVM_GC_MARKING || !b->mark || (b->mark == vm->gc.mark && !b->found))
+        return;
+    memset(&c, 0, sizeof c);
+    c.vm = vm;
+    if (!read_layout(&c, b->u.layout))
+        return;
+    if (l->fixed_count > MANY_ENTRIES || l->repeat_count > MANY_ENTRIES) {
+        sevm_gc_forget(vm, b); /* once, instead of this many for each store */
+        return;
+    }
+    scan_range(&c, b, l->entries, l->fixed_count, 0, offset, end);
+    if (!l->repeat_count || end <= l->fixed_size)
+        return;
+    at = offset > l->fixed_size ? (offset - l->fixed_size) / l->stride * l->stride + l->fixed_size : l->fixed_size;
+    for (; at < end && at + l->stride <= b->size; at += l->stride)
+        scan_range(&c, b, l->entries + (size_t)l->fixed_count * 4, l->repeat_count, at, offset, end);
+}
+
+void sevm_gc_forget(SEVM* vm, sevm_block* b)
+{
+    collection c;
+    if (vm->gc.phase != SEVM_GC_MARKING || (b->mark == vm->gc.mark && !b->found))
+        return;
+    memset(&c, 0, sizeof c);
+    c.vm = vm;
+    if (b->found)
+        unlink_found(&vm->gc, b);
+    b->mark = vm->gc.mark; /* first, because it can refer to itself */
+    scan_object(&c, b);
+}
+
+void sevm_gc_replace(SEVM* vm, sevm_block* from, sevm_block* to)
+{
+    sevm_gc* gc = &vm->gc;
+    if (to->size < from->size)
+        sevm_gc_overwrite(vm, from, to->size, from->size - to->size);
+    to->mark = from->mark;
+    if (!from->found)
+        return;
+    to->found = 1;
+    from->found = 0;
+    if (gc->partial == from) {
+        gc->partial = to;
+        return;
+    }
+    to->next_retired = from->next_retired;
+    to->prev_found = from->prev_found;
+    if (to->next_retired)
+        to->next_retired->prev_found = to;
+    if (to->prev_found)
+        to->prev_found->next_retired = to;
+    else
+        gc->found = to;
 }
 
 /* ---- Functions of the guest ------------------------------------------------------- */
@@ -342,10 +590,27 @@ static SEVM_Status out_of_memory(SEVMCpu* cpu)
     return sevm_trap(cpu, SEVM_ERR_OUT_OF_MEMORY, "garbage collector: out of memory");
 }
 
+/* Lock held. How much work an allocation has to do for the collector, 0 for none. Every two bytes pay for
+ * a unit, but not more than gc->work at once. An object costs at most a sixth of a unit for each byte,
+ * so the heap grows by about a third during a collection. */
+static uint64_t owed(sevm_gc* gc, uint64_t size)
+{
+    if (gc->phase == SEVM_GC_IDLE)
+        return is_full(gc, size) ? gc->work : 0;
+    if (gc->bytes > gc->finish_at)
+        return UINT64_MAX; /* large objects can be faster than the steps */
+    gc->debt += size + SEVM_GC_OVERHEAD;
+    if (gc->debt / 2 < gc->work && !gc->stress)
+        return 0;
+    gc->debt -= gc->debt / 2 < gc->work ? gc->debt : gc->work * 2;
+    return gc->work;
+}
+
 static SEVM_Status alloc(SEVMCpu* cpu, uint64_t address, uint64_t size, uint64_t* ret)
 {
     SEVM* vm = cpu->vm;
     collection c;
+    uint64_t work = 0;
     int tries, full, charged = 0;
     *ret = 0;
     if (size > UINT32_MAX)
@@ -358,10 +623,20 @@ static SEVM_Status alloc(SEVMCpu* cpu, uint64_t address, uint64_t size, uint64_t
         return sevm_trap(cpu, SEVM_ERR_TRAP, "garbage collector: invalid layout (0x%08X:0x%08X)",
                          (unsigned)SEVM_PTR_SLOT(address), (unsigned)SEVM_PTR_OFFSET(address));
     }
-    full = is_full(&vm->gc, size);
-    if (!full)
+    if (vm->gc.work)
+        work = owed(&vm->gc, size);
+    full = !vm->gc.work && is_full(&vm->gc, size);
+    if (!full && !work)
         charged = sevm_charge(vm, size);
     sevm_unlock(vm);
+    if (work) {
+        SEVM_Status s = step(cpu, work, is_full_now);
+        if (s != SEVM_OK)
+            return s;
+        sevm_lock(vm);
+        charged = sevm_charge(vm, size);
+        sevm_unlock(vm);
+    }
     for (tries = 0; tries < 2; tries++) {
         if (full || tries) {
             SEVM_Status s = collect(cpu, tries ? NULL : &size);
@@ -516,6 +791,11 @@ uint32_t SEVM_NewGCHandle(SEVM* vm, uint64_t ptr)
     if (handle) {
         gc->handles[handle - 1].value = ptr;
         gc->handles[handle - 1].used = 1;
+        if (gc->phase == SEVM_GC_MARKING) { /* the handles were read already */
+            collection c;
+            c.vm = vm;
+            mark(&c, SEVM_PTR_SLOT(ptr));
+        }
     }
     sevm_unlock(vm);
     return handle;
@@ -600,6 +880,7 @@ static uint64_t configure(SEVM* vm, uint64_t option, uint64_t value)
         gc->stress = value != 0;
         gc->threshold = 0;
         break;
+    case 5: gc->work = value < UINT32_MAX ? value : UINT32_MAX; break;
     default: known = 0;
     }
     sevm_unlock(vm);
@@ -651,6 +932,28 @@ SEVM_Status SEVM_AllocGCHandle(SEVMCpu* cpu, uint64_t ptr, uint32_t* out)
 SEVM_Status SEVM_CollectGarbage(SEVMCpu* cpu)
 {
     return cpu && cpu->vm->gc.enabled ? collect(cpu, NULL) : SEVM_ERR_INVALID_ARGUMENT;
+}
+
+SEVM_Status SEVM_StepGC(SEVMCpu* cpu, uint64_t work, int32_t* active)
+{
+    sevm_gc* gc;
+    SEVM_Status s = SEVM_OK;
+    if (active)
+        *active = 0;
+    if (!cpu || !active || !cpu->vm->gc.enabled)
+        return SEVM_ERR_INVALID_ARGUMENT;
+    gc = &cpu->vm->gc;
+    if (work)
+        s = step(cpu, work, is_half_full);
+    sevm_lock(cpu->vm);
+    *active = gc->phase != SEVM_GC_IDLE;
+    sevm_unlock(cpu->vm);
+    return s;
+}
+
+SEVM_Status SEVM_ConfigureGC(SEVM* vm, uint32_t option, uint64_t value)
+{
+    return vm && configure(vm, option, value) ? SEVM_OK : SEVM_ERR_INVALID_ARGUMENT;
 }
 
 SEVM_Status SEVM_ResetGCStack(SEVMCpu* cpu)

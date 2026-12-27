@@ -130,6 +130,13 @@ int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
                 remember(&in, SEVM_GetRegValue_uint64(cpu, 0));
             if (what == SEVM_GC_ATTACH && in.values[VALUES - 1] == 0) /* never overwritten */
                 in.values[VALUES - 1] = SEVM_GetMemValue_uint64(cpu, SEVM_MAKE_PTR(SEVM_SLOT_STACK, 0));
+        } else if (what == FUNCTIONS + 1) { /* a part of a collection; now and then, allocations do it too */
+            int32_t active;
+            if (b % 4 == 0)
+                SEVM_ConfigureGC(vm, SEVM_GC_WORK, b / 4 % 16);
+            if (b % 4 == 1)
+                SEVM_ConfigureGC(vm, SEVM_GC_MINIMUM, 1);
+            SEVM_StepGC(cpu, a % 64, &active);
         } else if (what < 20) {
             SEVM_SetMemValue_uint32(cpu, a, (uint32_t)b);
         } else if (what < 28) {

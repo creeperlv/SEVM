@@ -72,6 +72,8 @@ SEVM_ReAllocMem
 SEVM_RegisterNative
 SEVM_RequestStop
 SEVM_ResetGCStack
+SEVM_StepGC
+SEVM_ConfigureGC
 SEVM_Run
 SEVM_RunThreads
 SEVM_SetMemValue_double

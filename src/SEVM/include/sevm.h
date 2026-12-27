@@ -255,6 +255,13 @@ SEVM_API uint64_t SEVM_GetGCHandle(SEVM* vm, uint32_t handle); /* the object; 0 
 SEVM_API SEVM_Status SEVM_FreeGCHandle(SEVM* vm, uint32_t handle);
 /* Collects now. The CPU traps if data that the guest gave to the collector is invalid. */
 SEVM_API SEVM_Status SEVM_CollectGarbage(SEVMCpu* cpu);
+/* Does a part of a collection, for hosts that have time to spare now and then. Begins one if the heap has
+ * grown half of the way to the next. `work` limits the length: a unit is 10 to 100 ns, but the first step
+ * also looks at the stacks and static data. `*active` becomes 0 if there is nothing more to do now. */
+SEVM_API SEVM_Status SEVM_StepGC(SEVMCpu* cpu, uint64_t work, int32_t* active);
+/* The options of gc_configure. With SEVM_GC_WORK, allocations collect in steps with this much work, too. */
+enum { SEVM_GC_STACK_SIZE = 1, SEVM_GC_MINIMUM, SEVM_GC_GROWTH, SEVM_GC_STRESS, SEVM_GC_WORK };
+SEVM_API SEVM_Status SEVM_ConfigureGC(SEVM* vm, uint32_t option, uint64_t value);
 /* Call this after a trap, before the CPU is used again. Functions that did not return would
  * otherwise keep their variables, and what these refer to. */
 SEVM_API SEVM_Status SEVM_ResetGCStack(SEVMCpu* cpu);

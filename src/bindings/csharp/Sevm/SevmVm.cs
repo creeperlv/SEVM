@@ -325,6 +325,13 @@ public sealed unsafe class SevmVm : IDisposable
     /// </summary>
     public void EnableGC() => Check(NativeMethods.SEVM_EnableGC(handle));
 
+    /// <summary>Changes the garbage collector, for example the length of its pauses with <see cref="GCOption.Work"/>.</summary>
+    public void ConfigureGC(GCOption option, ulong value)
+    {
+        if (NativeMethods.SEVM_ConfigureGC(handle, (uint)option, value) != SevmStatus.Ok)
+            throw new ArgumentOutOfRangeException(nameof(option));
+    }
+
     /// <summary>
     /// Gives guests threads that take turns on the thread that calls the VM. Call it before any call into the guest. From
     /// then on, only one thread at a time may use the VM, and <see cref="SevmCpu.Call(string, SevmValue[])"/> also runs

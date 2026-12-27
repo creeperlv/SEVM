@@ -17,7 +17,7 @@ public class InteropTests
         ["Void"] = ["void"], ["SByte"] = ["int8_t"], ["Int16"] = ["int16_t"], ["Int32"] = ["int32_t"], ["Int64"] = ["int64_t"],
         ["Byte"] = ["uint8_t"], ["UInt16"] = ["uint16_t"], ["UInt32"] = ["uint32_t"], ["UInt64"] = ["uint64_t"],
         ["Single"] = ["float"], ["Double"] = ["double"], ["UIntPtr"] = ["size_t"], ["SevmStatus"] = ["SEVM_Status"],
-        ["Byte*"] = ["char*", "uint8_t*"], ["UInt32*"] = ["uint32_t*"], ["UInt64*"] = ["uint64_t*"], ["Void*"] = ["void*"], ["Void**"] = ["void**"],
+        ["Byte*"] = ["char*", "uint8_t*"], ["Int32*"] = ["int32_t*"], ["UInt32*"] = ["uint32_t*"], ["UInt64*"] = ["uint64_t*"], ["Void*"] = ["void*"], ["Void**"] = ["void**"],
         ["SevmConfig*"] = ["SEVM_Config*"], ["NativeThreadConfig*"] = ["SEVM_ThreadConfig*"], ["VmHandle"] = ["SEVM*"], ["CpuHandle"] = ["SEVMCpu*"],
         ["IntPtr*"] = ["SEVM**", "SEVMCpu**", "SEVMModule**", "SEVMPin**"],
         ["IntPtr"] = ["SEVM*", "SEVMCpu*", "SEVMModule*", "SEVMPin*", "SEVM_HostFunc", "SEVM_PanicHandler", "SEVM_FreeMemHandler",

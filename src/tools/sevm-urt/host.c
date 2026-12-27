@@ -220,6 +220,8 @@ int urt_init(urt* u)
         return 0; /* a VM without the collector still runs all programs that do not need it */
     if (s != SEVM_OK)
         return 0;
+    if (u->options.gc_work)
+        SEVM_ConfigureGC(u->vm, SEVM_GC_WORK, u->options.gc_work);
     SEVM_SetPanicHandler(u->vm, on_panic, u);
     SEVM_SetModuleResolverFunc(u->vm, resolve, u);
     SEVM_SetSignatureVerifier(u->vm, NULL, NULL, u->options.allow_unverified);

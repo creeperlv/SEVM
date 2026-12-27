@@ -1,6 +1,6 @@
 # DESIGN: Garbage collector
 
-**Status:** implemented, [Phases 7 and 9 of the plan](../IMPLEMENTATION_PLAN.md#15-phase-9-native-collector-before-phase-8), decisions D-38 to D-41.
+**Status:** implemented, [Phases 7 and 9 of the plan](../IMPLEMENTATION_PLAN.md#15-phase-9-native-collector-before-phase-8), decisions D-38 to D-41, and D-60 for collections in steps.
 
 The VM has an optional garbage collector. Compiled JavaScript needs it, and C# programs can use it. A host turns it on with `SEVM_EnableGC(vm)` before the first CPU runs, `enable_gc()` in C++ or `EnableGC()` in C#. `sevm-urt` always does. Guests reach it through [syscalls](#syscalls).
 
@@ -8,11 +8,11 @@ The CMake option `SEVM_GC=OFF`, which defines `SEVM_NO_GC`, leaves it out for sm
 
 | Property | Choice | Reason |
 | :--- | :--- | :--- |
-| Algorithm | Mark and sweep, whole heap, stops the program | Simple. Handles cycles |
+| Algorithm | Mark and sweep, whole heap. Stops the program, for the whole collection or for [short steps](#collections-in-steps) | Simple. Handles cycles |
 | Moving | Never | A reference stays valid in registers, and `ref` into an object needs no care |
 | Object | One VM block each | The VM checks every access and detects use after free |
 | Finding live references | Registers, and a shadow stack for variables in memory | Calls cost nothing extra for references in registers |
-| When | Only inside an allocation or an explicit collection of any CPU | |
+| When | Only inside an allocation, an explicit collection or a step of any CPU | |
 | Threads | Any number. All CPUs [stop](#threads) for a collection | |
 
 It knows nothing about C# or JavaScript. Compilers describe their data to it.
@@ -23,7 +23,7 @@ The VM keeps the layout and the mark of an object in its record of the block, no
 - **A pointer into an object keeps it alive**, because only the memory id counts.
 - **Blocks from `ALLOC` do not belong to the collector.** They are neither followed nor released. The `FREE` and `REALLOC` instructions work on objects too.
 
-A collection needs no memory: the mark stack is a link in the same record.
+A collection needs no memory: the mark stack is a list in the same records.
 
 ## Layouts
 
@@ -101,7 +101,7 @@ A word in a frame can hold its old value until the function returns, and then ke
 6. The entry function and every exported function call `gc_attach` if the CPU has no shadow stack. These are the only ways into a module from outside.
 7. A module checks with `SYSCALLT` for the collector when it is used first, and otherwise reports that the host has none.
 
-`gc_configure` has a stress mode, which collects at every allocation. It shows errors in these rules at once. All tests also run in it.
+`gc_configure` has a stress mode, which collects at every allocation. It shows errors in these rules at once. All tests also run in it. Together with option 5, every allocation does one step.
 
 ## Syscalls
 
@@ -120,7 +120,7 @@ Namespace `0x00F0`. All sizes are `uint64`. A wrong number of arguments traps.
 | `0x09` | `gc_handle_new(ptr) -> handle` | Keeps an object alive. Collects first if there is no memory for the handle; `ptr` stays |
 | `0x0A` | `gc_handle_get(handle) -> ptr` | |
 | `0x0B` | `gc_handle_free(handle)` | |
-| `0x0C` | `gc_configure(option, value) -> known` | `1`: size of new shadow stacks (default 256 KiB). `2`: smallest heap before a collection (default 1 MiB). `3`: growth in percent (default 100). `4`: stress mode, 0 or 1. For the first three, 0 sets the default. Returns 0 for any other option |
+| `0x0C` | `gc_configure(option, value) -> known` | `1`: size of new shadow stacks (default 256 KiB). `2`: smallest heap before a collection (default 1 MiB). `3`: growth in percent (default 100). `4`: stress mode, 0 or 1. `5`: [work of a step](#collections-in-steps), 0 (default) for whole collections. For the first three, 0 sets the default. Returns 0 for any other option |
 | `0x0D` | `gc_info(what) -> value` | `1`: bytes in objects. `2`: number of objects. `3`: number of collections |
 
 The lists of static data and handles count for `memory_limit`.
@@ -135,6 +135,8 @@ The lists of static data and handles count for `memory_limit`.
 | `SEVM_GetGCHandle(vm, handle)` | `vm.handle_target` | `vm.GetHandleTarget` | The object, 0 if this is not a handle |
 | `SEVM_FreeGCHandle(vm, handle)` | `vm.free_handle` | `vm.FreeHandle` | |
 | `SEVM_CollectGarbage(cpu)` | `cpu.collect` | `cpu.CollectGarbage` | Collects now. Traps like the syscall if data of the guest is [invalid](#untrusted-data) |
+| `SEVM_StepGC(cpu, work, &active)` | `cpu.step_gc` | `cpu.StepGC` | [One step](#collections-in-steps) of a collection, limited by work, or by time in C++ and C# |
+| `SEVM_ConfigureGC(vm, option, value)` | `vm.configure_gc` | `vm.ConfigureGC` | As `gc_configure` |
 | `SEVM_ResetGCStack(cpu)` | `cpu.reset_gc_stack` | `cpu.ResetGCStack` | For a CPU that is used again after a trap. The functions that did not return have left their frames on the shadow stack, which keep objects alive and take space |
 | `SEVM_GetGCInfo(vm, what)` | `vm.gc_bytes`, `gc_objects`, `gc_collections` | `vm.GCBytes`, `GCObjects`, `GCCollections` | As `gc_info` |
 
@@ -159,6 +161,37 @@ Layouts, shadow stacks and static data are guest memory and can have any content
 A violation traps the CPU that called the collector. A collection that stops this way releases nothing, and the next one starts from the beginning.
 
 Every operation holds the lock of the VM. A guest that breaks the rules can lose objects, but cannot harm the host.
+
+## Collections in steps
+
+A whole collection stops the program for 2 ms with 100,000 small objects, and for 40 ms if they are spread over the memory. A host that needs shorter pauses has two ways, which work together:
+
+- **In its idle time**, it calls `SEVM_StepGC(cpu, work, &active)`, for example once in each turn of a game. A step does nothing until the heap has grown half of the way to the next collection. Then it begins one, and later steps go on with it. `active` is 0 when there is nothing more to do now. Usually, no allocation has to collect then.
+- **In allocations**, with `SEVM_ConfigureGC(vm, SEVM_GC_WORK, work)`. An allocation that finds the heap full then only begins a collection. The next ones do a step of this size for every `2 * work` bytes, so that the collection ends before the heap has grown by about a third.
+
+```csharp
+vm.EnableGC();
+vm.ConfigureGC(GCOption.Work, 1000);               // an allocation takes up to about 0.1 ms for this
+// in each turn:
+cpu.StepGC(TimeSpan.FromMilliseconds(0.5));
+```
+
+One unit of work is an object, a reference in it, half of a released object, or eight memory ids. That is 10 ns on a fast core if the objects are in its cache, and up to 100 ns if not.
+
+These parts are not divided:
+
+- The beginning of a collection reads all [roots](#roots): registers, shadow stacks, static data and handles.
+- The part of a layout for the beginning of an object. Only its elements are divided, so large arrays are.
+- A large object that is released or resized.
+
+The collection is done in one go in these cases: `gc_collect` and `SEVM_CollectGarbage`, the memory limit, and a heap that grew as much as it had in use, but by at least the smallest heap, while the steps went on. This happens with many large objects. The first two begin again from the start, so they release all garbage.
+
+**How it works.** A collection keeps everything that was in use when it began, and all objects made since then. What becomes garbage in the meantime goes with the next one, so a program needs somewhat more memory. The program can move a reference to a place that was already read. Therefore, while objects are being marked, the VM looks at the old content before it changes an object that was not looked at, and marks what this refers to. It does so in every store, `MEMCPY`, resize, release and access of the host, so **compilers and existing modules need nothing for it**. Outside of this time, a store only reads one more word.
+
+Two rules follow for hosts:
+
+- "Before the next collection" means before it begins, which can be in any allocation or step.
+- A pointer for writing, from `SEVM_GetMemValuePtrMut` or `SEVM_PinMem`, must not overwrite references later than in the host function that got it, or after a blocking section. `SEVM_WriteMemValuePtr` and `SEVM_SetMemValue_*` always work.
 
 ## Threads
 
@@ -212,7 +245,17 @@ Measured with `tests/gc/bench`, in nanoseconds, with the loop around it, on a fa
 | Collection, for each object that is released | – | 55 | – | 27 |
 | Collection, for each nested call | – | 267 | – | 298 |
 
-A collection stops the program for its whole length: with 100,000 small objects in use, about 2 ms.
+A whole collection stops the program for its length: with 100,000 small objects in use, about 2 ms if they were made one after the other. Objects that a program has replaced in any order are spread over the memory, and then most of the time goes into waiting for it.
+
+[Steps](#collections-in-steps), measured with `gc_bench_steps` for such objects, with 1000 units of work each:
+
+| Objects in use | Whole collection | Unit: marking | Unit: releasing | 99 % of the steps |
+| :--- | :--- | :--- | :--- | :--- |
+| 13,000 | 1.6 ms | 16 ns | 14 ns | at most 0.06 ms |
+| 130,000 | 43 ms | 65 ns | 23 ns | at most 0.09 ms |
+| 1,300,000 | 600 ms | 92 ns | 25 ns | at most 0.19 ms |
+
+The longest allocations of `gc_bench` took 44 ms without steps, 0.6 ms with `--gc-work 5000` and 0.2 ms with `--gc-work 1000`. The program as a whole did not get slower. The check in every store costs about 1 ns, also for programs without the collector: 6 % in a loop that only loads and stores.
 
 **Threads** share the work around their objects, but not the allocations, because each one holds the lock of the VM. `tests/gc/bench_threads` makes a million small objects in 1, 2, 4 and 8 threads together. For each object, that takes:
 

@@ -22,7 +22,7 @@ The VM core and the assembler tools work. The VM can run guest threads in turns,
 | 9 Native collector, before Phase 8 | Done | 9 / 9 |
 | 8 JavaScript: `sevmjsc`, `jsrt` | Done | 14 / 14 |
 | 6 .NET BCL as a library for every host | Done | 17 / 17 |
-| 10 Wishes of hosts | Done | 4 / 4 (HOST-05 deferred) |
+| 10 Wishes of hosts | Done | 5 / 5 |
 
 ## Tasks of the current phase
 
@@ -34,7 +34,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 | HOST-02 | done | `SEVM_Throw` for exceptions that a guest can catch, `System.HostException`, and type and message of an exception that nothing catches |
 | HOST-03 | done | `sevmciltc --source-lines` and `SevmSourceLines`: files and lines in stack traces |
 | HOST-04 | done | `GetType()` with names, `NoInlining` |
-| HOST-05 | deferred | Shorter pauses of the collector. The owner wants it when a real program needs it |
+| HOST-05 | done | `SEVM_StepGC` and `SEVM_GC_WORK`: collections in steps. Without them, everything is as before |
 | BCL-01 | done | `sevmbcl` with file systems for directories and memory, and tests with a C host |
 | BCL-02 | done | `sevm-urt --root`, `--mount`, `--memory` |
 | BCL-05 | done | `System.IO`, `StringBuilder`, dates and more; compared with .NET, and one program runs in several hosts |
@@ -68,7 +68,7 @@ States: `todo`, `doing`, `blocked`, `done`.
 
 ## Next steps
 
-All planned phases are done. HOST-05 waits for a program that needs it.
+All planned phases are done.
 
 ## Decisions
 
@@ -99,6 +99,7 @@ Full text: [section 2 of the plan](docs/IMPLEMENTATION_PLAN.md#2-decisions-on-sp
 | D-30 | FFI passing rules: the transpiler, not the runtime, skips length headers; native pointers are mapped explicitly with a length; closures can be freed |
 | – | No GitHub Actions workflow. Windows x64 and Linux x64 (WSL) are verified for every task, Linux arm64 and macOS arm64 from time to time |
 
+| D-60 | The collector can work in steps. The VM watches the stores for it, not the compiled code |
 | D-56 to D-59 | Hosts can throw exceptions that a guest catches, and learn type and message of one that nothing catches. Source lines are a table in the data of the module. `GetType()` has only names |
 
 **Decided during the work on the BCL, open to changes by the owner:**
@@ -127,8 +128,8 @@ Rules: [AGENTS.md](AGENTS.md#stubs). Next free ID: **S-006**.
 | :--- | :--- | :--- |
 | Windows x64 | MSVC 14.52 | All C and C# tests pass |
 | Linux x64 (WSL) | GCC 14.2, Clang 19 | All C and C# tests pass, the C tests also with ASan/UBSan and TSan |
-| Linux arm64 (Debian 12) | GCC 12.2 | Basic tests pass on 2026-12-27, with TLS: CTest without the comparisons with .NET (except network and TLS), fuzz replay, stress, Debug, MSBuild and CMake project tests. The C# unit tests were not run |
-| macOS arm64 (15) | Apple Clang 17 | CTest without the fuzz replay and all C# tests pass on 2026-12-27, on .NET 10. TLS uses OpenSSL 3 from Homebrew; 1.3 was checked by hand, because servers of .NET have only 1.2 there |
+| Linux arm64 (Debian 12) | GCC 12.2 | Basic tests pass on 2026-12-27, before phase 10, with TLS: CTest without the comparisons with .NET (except network and TLS), fuzz replay, stress, Debug, MSBuild and CMake project tests. The C# unit tests were not run |
+| macOS arm64 (15) | Apple Clang 17 | CTest without the fuzz replay and all C# tests pass on 2026-12-27, before phase 10, on .NET 10. TLS uses OpenSSL 3 from Homebrew; 1.3 was checked by hand, because servers of .NET have only 1.2 there |
 | All other Tier-1 platforms | Not verified for now | Not verified for now |
 
 Tools found on the current development machine:

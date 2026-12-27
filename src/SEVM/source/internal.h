@@ -63,6 +63,10 @@ struct SEVMPin {
     int retired;
     int release_slot; /* the id becomes free together with the memory */
     SEVMPin* next_retired; /* the collector uses it for published blocks */
+#ifndef SEVM_NO_GC
+    SEVMPin* prev_found; /* the other direction of the collector's list */
+    int found;           /* marked, but its references were not all followed */
+#endif
 };
 typedef struct SEVMPin sevm_block;
 
@@ -150,10 +154,23 @@ typedef struct {
     uint32_t next, used;
 } sevm_handle;
 
+typedef enum { SEVM_GC_IDLE, SEVM_GC_MARKING, SEVM_GC_SWEEPING } sevm_gc_phase;
+
 /* Guarded by the VM lock. */
 typedef struct {
     int enabled;   /* never changes while a CPU runs */
     uint32_t mark; /* of objects that the last collection found, and of new ones */
+    sevm_gc_phase phase;
+    uint32_t marking;    /* atomic, written while no other CPU runs: stores need sevm_gc_overwrite */
+    sevm_block* found;   /* linked by next_retired and prev_found */
+    sevm_block* partial; /* an object that is not in the list, because it is looked at now */
+    uint64_t partial_at; /* its next element, or UINT64_MAX for the beginning */
+    uint32_t sweep_slot;
+    uint64_t work;     /* of each step inside of an allocation; 0: they collect in one go */
+    uint64_t debt;     /* bytes allocated since the last step */
+    uint64_t finish_at; /* a collection in progress must not let the heap grow further */
+    uint64_t base;     /* bytes that the last collection found in use */
+    uint64_t fresh;    /* bytes of objects that are newer than the collection in progress */
     int stress;
     uint32_t stopping; /* atomic, written under the lock: all CPUs wait until this is 0 */
     uint64_t bytes, objects, collections; /* bytes: with SEVM_GC_OVERHEAD */
@@ -322,9 +339,14 @@ SEVM_Status sevm_mem_realloc(SEVM* vm, SEVMCpu* cpu, uint64_t ptr, uint64_t size
 int sevm_charge(SEVM* vm, uint64_t size);
 /* After sevm_charge, without the lock. The block belongs to the collector. */
 uint64_t sevm_mem_alloc_charged(SEVM* vm, uint64_t size, uint64_t layout);
-/* Lock held. Retires every object without the current mark. The result goes to
- * sevm_release after unlocking. */
-sevm_block* sevm_sweep(SEVM* vm, SEVMCpu* cpu);
+/* Lock held. Retires objects without the current mark, from gc.sweep_slot on, until all are done or
+ * `*work` is used up. The result goes to sevm_release after unlocking. */
+sevm_block* sevm_sweep(SEVM* vm, SEVMCpu* cpu, uint64_t* work);
+/* gc.c. Lock held. While objects are being marked, call this before `length` bytes of an object change. */
+void sevm_gc_overwrite(SEVM* vm, sevm_block* b, uint64_t offset, uint64_t length);
+/* The same before an object goes, and when `to` takes the place of `from`. */
+void sevm_gc_forget(SEVM* vm, sevm_block* b);
+void sevm_gc_replace(SEVM* vm, sevm_block* from, sevm_block* to);
 void sevm_release(SEVM* vm, sevm_block* list);
 /* Lock held, but free while waiting. The CPU holds no raw guest pointers, and all its references are
  * in registers or in guest memory. After the first two, no other CPU stops the rest. */
